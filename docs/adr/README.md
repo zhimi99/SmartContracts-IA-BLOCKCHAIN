@@ -1,0 +1,16 @@
+# Registro de decisiones de arquitectura (ADR)
+
+Cada decisión relevante se documenta con el formato: contexto, decisión, alternativas y consecuencias. Una ADR aceptada no se edita; si cambia, se crea una nueva que la reemplaza.
+
+| # | Decisión | Estado |
+| --- | --- | --- |
+| [0001](0001-modulo-api-first.md) | Módulo API-first independiente de la plataforma existente | Aceptada |
+| [0002](0002-monorepo.md) | Monorepo pnpm + Turborepo con servicios TypeScript y Python | Aceptada |
+| [0003](0003-arquitectura-hexagonal.md) | Arquitectura hexagonal en la API | Aceptada |
+| [0004](0004-autenticacion-supabase.md) | Autenticación con JWT de Supabase Auth | Aceptada |
+| [0005](0005-datos-personales-off-chain.md) | Datos personales solo off-chain | Aceptada |
+| [0006](0006-besu-qbft.md) | Hyperledger Besu con consenso QBFT | Aceptada |
+| [0007](0007-atestaciones-eas-eip712.md) | Atestaciones con EAS y firmas EIP-712 | Aceptada |
+| [0008](0008-oraculo-unico-escritor.md) | Oráculo como único escritor on-chain con billeteras custodiadas | Aceptada |
+| [0009](0009-mensajeria-outbox.md) | Comunicación asíncrona con outbox + Redis/BullMQ | Aceptada |
+| [0010](0010-stack-ia.md) | IA con PyTorch, PaddleOCR y VLM detrás de `ExtractorPort` | Aceptada |

@@ -1,0 +1,15 @@
+{
+  "name": "@gobernanza/api-contract",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Contrato OpenAPI v1 y esquemas de eventos del módulo de gobernanza",
+  "scripts": {
+    "lint": "redocly lint openapi.yaml",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^2.0.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  }
+}

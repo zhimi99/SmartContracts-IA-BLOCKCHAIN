@@ -1,0 +1,39 @@
+# Node
+node_modules/
+dist/
+.turbo/
+coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Foundry
+packages/contracts/out/
+packages/contracts/cache/
+packages/contracts/broadcast/
+
+# ML
+mlruns/
+*.onnx
+datasets/raw/
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Infra local
+infra/data/
+
+# Sistema
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

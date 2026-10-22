@@ -1,0 +1,75 @@
+# Arquitectura del módulo
+
+El módulo es un servicio API-first que la plataforma existente consume por REST y webhooks. Se divide en dos zonas: **off-chain** (datos personales cifrados, IA, expedientes) y **on-chain** (hashes, estados, atestaciones y lógica del arriendo). El oráculo es el único puente entre ambas.
+
+## Componentes
+
+```mermaid
+flowchart TB
+  app["App existente<br/>React + Vite / Next.js API"] --> gw["API Gateway (Traefik)<br/>JWT Supabase, rate limiting"]
+  gw --> api["API del módulo (NestJS)<br/>REST /v1 + webhooks, Prisma"]
+  gw --> idp["Motor IDP (FastAPI)<br/>OpenCV, PaddleOCR, VLM, PyTorch"]
+  api <--> idp
+  api <--> data[("PostgreSQL, Supabase Storage,<br/>Redis + BullMQ, Vault")]
+  data -- "evento: documento validado" --> oracle["Microservicio Oráculo<br/>verifica firma IA, EIP-712, viem"]
+  oracle -- "sincroniza estado" --> api
+  oracle <-- "tx firmadas / eventos" --> besu
+  subgraph besu ["Hyperledger Besu (QBFT, 4 nodos)"]
+    gov[GovernanceRegistry]
+    eas[EAS / DocumentRegistry]
+    lease[LeaseAgreement + Factory]
+    escrow["Escrow (ERC-20 garantía)"]
+  end
+  api -- "webhooks HMAC" --> app
+```
+
+## Flujo TO-BE de validación y contratación
+
+```mermaid
+flowchart TD
+  a[Arrendador crea el expediente] --> b[Las partes suben sus documentos]
+  b --> c["Motor IA valida<br/>OpenCV, PaddleOCR, VLM, reglas + NER<br/>score firmado EIP-712"]
+  c --> d{Score}
+  d -- bajo --> r[Rechazado: nuevo documento]
+  r -- vuelve a subir --> b
+  d -- medio --> h[Revisión humana: Admin aprueba o rechaza]
+  h -- rechaza --> r
+  h -- aprueba --> e[Oráculo emite atestación EAS]
+  d -- alto --> e
+  e -- todos los documentos aprobados --> f[Contrato generado y firmado]
+  f --> g["Contrato activo on-chain<br/>LeaseAgreement + depósito en Escrow"]
+```
+
+## Máquina de estados del contrato
+
+```mermaid
+stateDiagram-v2
+  [*] --> Borrador
+  Borrador --> Validado: IA aprueba todos los documentos
+  Validado --> Firmado: ambas partes firman
+  Firmado --> Activo: depósito bloqueado en Escrow
+  Activo --> EnMora: vence el plazo de gracia
+  EnMora --> Activo: paga + multa
+  Activo --> Terminado: fin de plazo o terminación
+  EnMora --> Terminado: liquida con depósito
+  Terminado --> [*]
+```
+
+Solo el oráculo puede mover estados on-chain. La mora y la multa usan la versión de política vigente al firmar.
+
+## Modelo de dominio (esquema `gobernanza`)
+
+| Entidad | Campos principales | Relación |
+| --- | --- | --- |
+| `Expediente` | id, externalPropertyId, estado, policyVersion, createdBy | Raíz; tiene Partes, Documentos y un Contrato |
+| `Parte` | id, externalUserId, rol, walletAddress | Pertenece a un Expediente |
+| `Documento` | id, tipo, storageKey, sha256, salt, mime, estado | Pertenece a una Parte |
+| `Extraccion` | documentoId, ocrText (cifrado), campos (cifrado), motor, modelVersion | 1 a 1 con Documento |
+| `Validacion` | documentoId, decision, score, hallazgos, firmaEip712 | 1 a N con Documento |
+| `RevisionHumana` | validacionId, adminId, decision, motivo | Opcional por Validación |
+| `Atestacion` | documentoId, easUid, txHash, bloque, revocada | 1 a 1 con Documento aprobado |
+| `Contrato` | id, leaseAddress, tokenId, canon, deposito, inicio, fin, estado | 1 a 1 con Expediente |
+| `Pago` | contratoId, periodo, monto, fecha, txHash, mora | N por Contrato |
+| `EventoAuditoria` | actor, accion, entidad, payloadHash, prevHash | Bitácora encadenada |
+
+Soporte: `Politica` (versionada), `WebhookSubscription`, `OutboxEvent`.
