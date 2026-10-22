@@ -23,6 +23,25 @@ jobs:
       - run: pnpm --filter @gobernanza/api-contract lint
       - run: pnpm --filter @gobernanza/api-contract test
 
+  idp:
+    name: Motor IDP (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/idp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/idp/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff format --check src tests
+      - run: uv run ruff check src tests
+      - run: uv run mypy src
+      - run: uv run pytest --cov=idp --cov-report=term --cov-fail-under=90
+      - run: docker build -t gobernanza-idp:ci .
+
   infra:
     name: Docker Compose
     runs-on: ubuntu-latest

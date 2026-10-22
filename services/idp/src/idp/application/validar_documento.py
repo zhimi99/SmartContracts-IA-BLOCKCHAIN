@@ -1,0 +1,90 @@
+"""Caso de uso: validar un documento y devolver el resultado firmado para el oráculo."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from idp.domain.modelos import (
+    ContextoValidacion,
+    DatosDeclarados,
+    ImagenDocumento,
+    ResultadoFirmado,
+    ResultadoValidacion,
+    TextoOcr,
+    TipoDocumento,
+)
+from idp.domain.politica import PoliticaValidacion
+from idp.domain.puertos import ExtractorPort, FirmantePort, OcrPort, PreprocesadorPort
+from idp.domain.reglas.motor import evaluar
+
+
+@dataclass(frozen=True)
+class SolicitudValidacion:
+    tipo: TipoDocumento
+    contenido: bytes
+    media_type: str
+    declarado: DatosDeclarados = field(default_factory=DatosDeclarados)
+
+
+class ValidarDocumento:
+    def __init__(
+        self,
+        preprocesador: PreprocesadorPort,
+        extractor: ExtractorPort,
+        firmante: FirmantePort,
+        politica: PoliticaValidacion | None = None,
+        ocr: OcrPort | None = None,
+        reloj: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._preprocesador = preprocesador
+        self._extractor = extractor
+        self._firmante = firmante
+        self._politica = politica or PoliticaValidacion()
+        self._ocr = ocr
+        self._reloj = reloj
+
+    @property
+    def model_version(self) -> str:
+        """Identificador que viaja on-chain como `bytes32 modelVersion`."""
+        return f"{self._extractor.version}/p{self._politica.version}"
+
+    @property
+    def firmante(self) -> str:
+        return self._firmante.direccion
+
+    def ejecutar(self, solicitud: SolicitudValidacion) -> ResultadoFirmado:
+        ahora = self._reloj()
+        paginas = self._preprocesador.preparar(solicitud.contenido, solicitud.media_type)
+        texto_ocr = _leer(self._ocr, paginas) if self._ocr else None
+
+        documento = self._extractor.extraer(solicitud.tipo, paginas, texto_ocr.texto if texto_ocr else None)
+        contexto = ContextoValidacion(
+            fecha_referencia=ahora.date(), declarado=solicitud.declarado, texto_ocr=texto_ocr
+        )
+        hallazgos = evaluar(documento, contexto, self._politica)
+        decision, score = self._politica.decidir(documento, hallazgos)
+
+        resultado = ResultadoValidacion(
+            doc_hash=hashlib.sha256(solicitud.contenido).digest(),
+            tipo=solicitud.tipo,
+            decision=decision,
+            score=score,
+            hallazgos=tuple(hallazgos),
+            campos={nombre: campo.valor for nombre, campo in documento.campos.items()},
+            model_version=self.model_version,
+            emitido_en=ahora,
+        )
+        return self._firmante.firmar(resultado)
+
+
+def _leer(ocr: OcrPort, paginas: list[ImagenDocumento]) -> TextoOcr:
+    lecturas = [ocr.reconocer(p) for p in paginas]
+    if not lecturas:
+        return TextoOcr("", 0.0)
+    return TextoOcr(
+        texto="\n".join(lectura.texto for lectura in lecturas),
+        confianza=sum(lectura.confianza for lectura in lecturas) / len(lecturas),
+    )

@@ -1,0 +1,48 @@
+"""Puertos de la arquitectura hexagonal (ADR 0003). Los adaptadores viven en `idp.infrastructure`."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Protocol
+
+from idp.domain.modelos import (
+    DocumentoExtraido,
+    ImagenDocumento,
+    ResultadoFirmado,
+    ResultadoValidacion,
+    TextoOcr,
+    TipoDocumento,
+)
+
+
+class PreprocesadorPort(Protocol):
+    def preparar(self, contenido: bytes, media_type: str) -> list[ImagenDocumento]:
+        """Convierte el archivo recibido en páginas normalizadas."""
+        ...
+
+
+class OcrPort(Protocol):
+    nombre: str
+
+    def reconocer(self, imagen: ImagenDocumento) -> TextoOcr: ...
+
+
+class ExtractorPort(Protocol):
+    """Extrae los campos de un tipo de documento. Implementado por una API de LLM o un modelo local."""
+
+    @property
+    def version(self) -> str: ...
+
+    def extraer(
+        self,
+        tipo: TipoDocumento,
+        paginas: Sequence[ImagenDocumento],
+        texto_ocr: str | None,
+    ) -> DocumentoExtraido: ...
+
+
+class FirmantePort(Protocol):
+    @property
+    def direccion(self) -> str: ...
+
+    def firmar(self, resultado: ResultadoValidacion) -> ResultadoFirmado: ...
