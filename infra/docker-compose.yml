@@ -1,4 +1,4 @@
-# Infraestructura local de desarrollo. La red Besu (4 nodos QBFT) y Blockscout se agregan en OE3.
+# Infraestructura local de desarrollo. La red Besu (4 nodos QBFT) y Blockscout están en infra/besu.
 name: gobernanza
 
 services:

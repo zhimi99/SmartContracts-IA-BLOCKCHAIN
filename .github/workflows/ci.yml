@@ -47,6 +47,34 @@ jobs:
         env:
           FOUNDRY_PROFILE: ci
 
+  red-besu:
+    name: Red Besu (QBFT)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - uses: astral-sh/setup-uv@v6
+      - run: infra/besu/red.sh generar
+      - name: Validar compose con el explorador
+        run: docker compose -f infra/besu/docker-compose.yml --env-file infra/besu/red/red.env --profile explorador config --quiet
+      - run: infra/besu/red.sh iniciar
+      - run: infra/besu/red.sh esperar
+      - run: infra/besu/red.sh desplegar
+      - run: infra/besu/red.sh verificar
+      - name: Logs de Besu
+        if: failure()
+        run: docker compose -f infra/besu/docker-compose.yml --env-file infra/besu/red/red.env logs --tail 150
+      - if: always()
+        run: infra/besu/red.sh detener
+
   infra:
     name: Docker Compose
     runs-on: ubuntu-latest

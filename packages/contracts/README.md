@@ -40,6 +40,8 @@ BEMANI_ADMIN=0x... ORACLE_ADDRESS=0x... forge script script/DeployGobernanza.s.s
 # Las direcciones quedan en deployments/<chainId>.json
 ```
 
+En la red Besu local, `infra/besu/red.sh desplegar` ejecuta este despliegue con las cuentas generadas y `red.sh verificar` comprueba los roles ([infra/besu](../../infra/besu/README.md)).
+
 ## Calidad y seguridad
 
 - 34 pruebas: 29 unitarias, 2 fuzz (512 corridas; 2048 en CI) y 3 invariantes (custodia = depósitos vigentes, oferta = depósitos activados, conservación del token).
