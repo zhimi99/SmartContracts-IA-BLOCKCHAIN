@@ -92,7 +92,7 @@ verificar() {
 
   # Una cuenta fuera de la lista no puede transaccionar aunque tenga saldo.
   local intrusa intrusa_dir
-  intrusa=$(cast wallet new --json | jq -r '.[0].private_key')
+  intrusa="0x$(openssl rand -hex 32)"
   intrusa_dir=$(cast wallet address --private-key "$intrusa")
   cast send "$intrusa_dir" --value 1ether --private-key "$DESPLEGADOR_KEY" \
     --rpc-url "$RPC" --legacy --gas-price 1gwei > /dev/null
