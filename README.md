@@ -44,5 +44,5 @@ pnpm --filter @gobernanza/api-contract test    # valida los esquemas de eventos
 
 - [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1
 - [ ] OE2: motor IA
-- [ ] OE3: smart contracts
+- [ ] OE3: smart contracts (contratos base listos; falta red Besu)
 - [ ] OE4: oráculo, integración y pruebas

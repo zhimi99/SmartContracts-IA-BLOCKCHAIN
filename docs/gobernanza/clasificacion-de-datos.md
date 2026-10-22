@@ -10,6 +10,6 @@ Regla única: **nada que identifique a una persona entra a la cadena** (ver [ADR
 | Bitácora de auditoría | Interno | PostgreSQL, solo inserción | Encadenada por hash; raíz anclada on-chain a diario |
 | Hash SHA-256 del documento + salt | Público, no personal | On-chain (atestación EAS) | El salt impide adivinar el documento por fuerza bruta |
 | Resultado de la atestación | Público | On-chain | Firmado por el oráculo |
-| Id del contrato, estado, fechas, canon, depósito | Público entre participantes | On-chain (`LeaseAgreement`) | Red permisionada; sin datos de las partes |
+| Id del contrato, estado, fechas, canon, depósito | Público entre participantes | On-chain (`LeaseManager`) | Red permisionada; sin datos de las partes |
 | Direcciones de las partes | Seudónimo | On-chain | Custodiadas, sin vínculo público a la cédula |
 | Vínculo dirección ↔ usuario | Personal | PostgreSQL | Solo el módulo lo resuelve |

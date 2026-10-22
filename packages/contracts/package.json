@@ -1,0 +1,19 @@
+{
+  "name": "@gobernanza/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Contratos inteligentes del m\u00f3dulo de gobernanza (Solidity + Foundry)",
+  "scripts": {
+    "build": "forge build",
+    "test": "forge test",
+    "lint": "forge fmt --check"
+  },
+  "dependencies": {
+    "@ethereum-attestation-service/eas-contracts": "1.9.0",
+    "@openzeppelin/contracts": "5.6.1",
+    "@openzeppelin/contracts-upgradeable": "5.6.1"
+  },
+  "devDependencies": {
+    "forge-std": "github:foundry-rs/forge-std#v1.10.0"
+  }
+}

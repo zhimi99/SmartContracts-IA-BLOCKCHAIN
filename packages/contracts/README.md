@@ -1,12 +1,48 @@
 # packages/contracts: Contratos inteligentes (Solidity + Foundry)
 
-Se implementa en OE3 sobre Hyperledger Besu con QBFT ([ADR 0006](../../docs/adr/0006-besu-qbft.md)).
+Contratos del OE3 para Hyperledger Besu (QBFT, EVM `cancun`). Solidity 0.8.29, OpenZeppelin 5.6 y Ethereum Attestation Service (EAS) 1.9.
+
+## Contratos
 
 | Contrato | Responsabilidad |
 | --- | --- |
-| `GovernanceRegistry` | Roles y permisos on-chain (OpenZeppelin 5 `AccessManager`) |
-| `DocumentRegistry` / EAS | Esquema `DocumentoValidado` y atestaciones por hash ([ADR 0007](../../docs/adr/0007-atestaciones-eas-eip712.md)) |
-| `LeaseAgreement` + `LeaseFactory` | Máquina de estados del arriendo (UUPS actualizable), contrato como token ERC-721 intransferible (ERC-5192) |
-| `Escrow` | Depósito, pagos, multa por mora y liquidación con token ERC-20 de garantía simulado |
+| `AccessManager` (OpenZeppelin) | Gobernanza on-chain: roles `ADMIN_ROLE` (Administrador BEMANI), `ORACLE` y `GUARANTEE_MINTER` |
+| `SchemaRegistry` + `EAS` | Registro del esquema `DocumentoValidado(bytes32 docHash, uint8 docType, uint16 score, bytes32 modelVersion)` y atestaciones ([ADR 0007](../../docs/adr/0007-atestaciones-eas-eip712.md)) |
+| [`OracleAttesterResolver`](src/OracleAttesterResolver.sol) | Resolver del esquema: solo cuentas con rol `ORACLE` pueden atestar o revocar |
+| [`GuaranteeToken`](src/GuaranteeToken.sol) | Token ERC-20 de garantía simulado (2 decimales, 1 unidad = USD 0,01); solo lo emite el `LeaseManager` |
+| [`LeaseManager`](src/LeaseManager.sol) | Máquina de estados del arriendo, firmas EIP-712, custodia del depósito, pagos, mora y liquidación. Cada arriendo es un ERC-721 intransferible (ERC-5192). Actualizable (UUPS) solo por el Administrador ([ADR 0011](../../docs/adr/0011-lease-manager-unico.md)) |
 
-Calidad: pruebas unitarias, fuzzing e invariantes con Foundry; análisis estático con Slither y Aderyn; cobertura mayor al 90%.
+## Ciclo de vida
+
+| Función (rol `ORACLE`) | De → a | Qué valida |
+| --- | --- | --- |
+| `createLease(terms, attestationUids)` | — → Validated | Términos coherentes; atestaciones vigentes del esquema, al menos una por parte, ninguna de terceros |
+| `sign(leaseId, signature)` | Validated → Signed | Firma EIP-712 del arrendador y del arrendatario sobre los términos |
+| `activate(leaseId)` | Signed → Active | Registra el depósito (emite token de garantía en custodia) y emite el token del arriendo al arrendador |
+| `recordPayment(leaseId, dueAt, paidAt)` | Active/Delinquent → Active | Pago del siguiente período; fuera del plazo de gracia acumula multa (`lateFeeBps`, tope 20%) |
+| `markDelinquent(leaseId, dueAt)` | Active → Delinquent | Que el plazo de gracia del período pendiente haya vencido |
+| `settleDebt(leaseId, amount)` | — | Pago de multas registrado fuera de la cadena |
+| `terminate(leaseId, reason)` | Active/Delinquent → Terminated | Fin de plazo solo tras `endsAt`; la deuda se cobra del depósito y el resto vuelve al arrendatario |
+
+El estado Borrador existe solo off-chain. El calendario de vencimientos (`dueAt`) lo calcula la API con la política vigente y lo envía el oráculo.
+
+## Uso
+
+```bash
+pnpm install                 # instala OpenZeppelin, EAS y forge-std
+forge build
+forge test                   # unitarias, fuzz e invariantes
+forge coverage --no-match-coverage "(script|test)"
+
+# Despliegue (nodo local o red Besu)
+BEMANI_ADMIN=0x... ORACLE_ADDRESS=0x... forge script script/DeployGobernanza.s.sol \
+  --rpc-url $BESU_RPC_URL --broadcast --private-key $DEPLOYER_KEY
+# Las direcciones quedan en deployments/<chainId>.json
+```
+
+## Calidad y seguridad
+
+- 34 pruebas: 29 unitarias, 2 fuzz (512 corridas; 2048 en CI) y 3 invariantes (custodia = depósitos vigentes, oferta = depósitos activados, conservación del token).
+- Cobertura de `src/`: 99% de líneas, 98% de sentencias, 100% de funciones.
+- Slither 0.11 (102 detectores): sin hallazgos altos ni medios. Hallazgos informativos aceptados: uso de `block.timestamp` (granularidad de días, por diseño), llamadas externas en bucle a EAS (contrato de confianza, lista acotada por el oráculo) y `assembly` para el almacenamiento ERC-7201.
+- Ningún dato personal on-chain ([ADR 0005](../../docs/adr/0005-datos-personales-off-chain.md)): solo hashes, direcciones seudónimas, montos y fechas.
