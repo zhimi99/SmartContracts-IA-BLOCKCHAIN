@@ -6,6 +6,13 @@ name: gobernanza-besu
 x-besu: &besu
   image: hyperledger/besu:26.9.0
   restart: unless-stopped
+  # Besu reescribe el archivo de permisos al arrancar (y con perm_* por RPC), así que cada nodo usa una
+  # copia propia dentro de su data-path; /red queda de solo lectura. El entrypoint oficial luego cede
+  # la data-path al usuario besu.
+  entrypoint:
+    - /bin/bash
+    - -c
+    - mkdir -p /opt/besu/data && { [ -f /opt/besu/data/permisos.toml ] || cp /red/permisos.toml /opt/besu/data/; } && exec besu-entry.sh
   volumes:
     - ./red:/red:ro
 
@@ -20,9 +27,9 @@ x-besu-env: &besu-env
   BESU_HOST_ALLOWLIST: "*"
   BESU_REVERT_REASON_ENABLED: "true"
   BESU_PERMISSIONS_NODES_CONFIG_FILE_ENABLED: "true"
-  BESU_PERMISSIONS_NODES_CONFIG_FILE: /red/permisos.toml
+  BESU_PERMISSIONS_NODES_CONFIG_FILE: /opt/besu/data/permisos.toml
   BESU_PERMISSIONS_ACCOUNTS_CONFIG_FILE_ENABLED: "true"
-  BESU_PERMISSIONS_ACCOUNTS_CONFIG_FILE: /red/permisos.toml
+  BESU_PERMISSIONS_ACCOUNTS_CONFIG_FILE: /opt/besu/data/permisos.toml
   BESU_RPC_HTTP_API: ETH,NET,WEB3,QBFT,ADMIN
 
 services:

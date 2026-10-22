@@ -40,11 +40,18 @@ iniciar() {
   fi
 }
 
+estado() {
+  for puerto in "${PUERTOS[@]}"; do
+    echo "  :$puerto pares=$(rpc "$puerto" net_peerCount 2>/dev/null || echo sin-respuesta)" \
+      "bloque=$(rpc "$puerto" eth_blockNumber 2>/dev/null || echo sin-respuesta)" >&2
+  done
+}
+
 esperar() {
-  local limite=$((SECONDS + ${ESPERA_SEGUNDOS:-180}))
+  local limite=$((SECONDS + ${ESPERA_SEGUNDOS:-300}))
   for puerto in "${PUERTOS[@]}"; do
     until pares=$(rpc "$puerto" net_peerCount 2>/dev/null) && [[ $((pares)) -ge 3 ]]; do
-      (( SECONDS < limite )) || { echo "Nodo :$puerto sin 3 pares a tiempo" >&2; exit 1; }
+      (( SECONDS < limite )) || { echo "Nodo :$puerto sin 3 pares a tiempo" >&2; estado; exit 1; }
       sleep 2
     done
   done

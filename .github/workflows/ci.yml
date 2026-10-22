@@ -71,7 +71,15 @@ jobs:
       - run: infra/besu/red.sh verificar
       - name: Logs de Besu
         if: failure()
-        run: docker compose -f infra/besu/docker-compose.yml --env-file infra/besu/red/red.env logs --tail 150
+        run: |
+          compose="docker compose -f infra/besu/docker-compose.yml --env-file infra/besu/red/red.env"
+          $compose ps -a
+          for nodo in besu-1 besu-2 besu-3 besu-4; do
+            $compose logs --no-color --tail 150 "$nodo"
+            # Anotación con las últimas líneas para leer el fallo sin descargar el log completo.
+            resumen=$($compose logs --no-color --no-log-prefix --tail 25 "$nodo" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=$nodo::$resumen"
+          done
       - if: always()
         run: infra/besu/red.sh detener
 
