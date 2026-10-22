@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gobernanza.smartuz.net/schemas/evento-webhook.json",
+  "title": "EventoWebhook",
+  "description": "Evento de dominio entregado al backend de la plataforma. Debe coincidir con components.schemas.EventoWebhook de openapi.yaml.",
+  "type": "object",
+  "required": ["id", "type", "occurredAt", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "type": {
+      "enum": [
+        "documento.validado",
+        "documento.requiere_revision",
+        "documento.rechazado",
+        "expediente.aprobado",
+        "contrato.firmado",
+        "contrato.activo",
+        "pago.registrado",
+        "contrato.en_mora",
+        "contrato.terminado"
+      ]
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "required": ["expedienteId"],
+      "properties": {
+        "expedienteId": { "type": "string", "format": "uuid" },
+        "externalPropertyId": { "type": "string" },
+        "documentoId": { "type": "string", "format": "uuid" },
+        "contratoId": { "type": "string", "format": "uuid" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "pattern": "^documento\\." } } },
+      "then": { "properties": { "data": { "required": ["documentoId"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "pattern": "^(contrato|pago)\\." } } },
+      "then": { "properties": { "data": { "required": ["contratoId"] } } }
+    }
+  ]
+}

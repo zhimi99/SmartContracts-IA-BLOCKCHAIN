@@ -1,0 +1,20 @@
+{
+  "name": "gobernanza-bemani",
+  "private": true,
+  "description": "Módulo de Gobernanza Digital para la validación y contratación inteligente de arrendamientos (IA + Blockchain)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "contract:lint": "pnpm --filter @gobernanza/api-contract lint",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0"
+  }
+}

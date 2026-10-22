@@ -1,0 +1,5 @@
+extends:
+  - recommended
+rules:
+  # El servidor de desarrollo local es intencional en esta etapa.
+  no-server-example.com: off
