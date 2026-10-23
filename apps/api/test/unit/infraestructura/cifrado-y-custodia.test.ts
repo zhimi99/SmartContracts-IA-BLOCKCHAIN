@@ -2,6 +2,18 @@ import { createHash } from "node:crypto";
 import atestarRevision from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.atestar-documento.revision.json" with {
   type: "json",
 };
+import activar from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.activar.json" with {
+  type: "json",
+};
+import liquidarDeuda from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.liquidar-deuda.json" with {
+  type: "json",
+};
+import registrarPago from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.registrar-pago.json" with {
+  type: "json",
+};
+import terminar from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.terminar.json" with {
+  type: "json",
+};
 import { recoverTypedDataAddress } from "viem";
 import { describe, expect, it } from "vitest";
 import type { Hex, MensajeResultadoIdp } from "../../../src/domain/modelos.js";
@@ -9,7 +21,10 @@ import { CifradorAesGcm, ProveedorClavesLocal } from "../../../src/infrastructur
 import {
   CustodiaHkdf,
   derivarClave,
+  dominioArriendo,
+  TIPOS_ARRIENDO,
   TIPOS_DECISION,
+  TIPOS_DECISION_ARRIENDO,
   TIPOS_REVOCACION,
 } from "../../../src/infrastructure/custodia/custodia-hkdf.js";
 import { GeneradorAleatorio, HuellasSha256 } from "../../../src/infrastructure/sistema.js";
@@ -129,5 +144,99 @@ describe("cuentas custodiadas (ADR 0018)", () => {
         signature: revocada.firma,
       }),
     ).toBe(custodia.direccion("admin-1"));
+  });
+});
+
+describe("firmas del arriendo (ADR 0016)", () => {
+  const custodia = new CustodiaHkdf(new Uint8Array(32).fill(1), 1337);
+  const leaseManager: Hex = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+
+  it("calcula parametrosHash igual que los vectores compartidos con el oráculo", () => {
+    expect(custodia.hashParametrosArriendo({ operacion: "ACTIVAR" })).toBe(
+      activar.decisionAdministrador.parametrosHash,
+    );
+    expect(
+      custodia.hashParametrosArriendo({ operacion: "REGISTRAR_PAGO", ...registrarPago.parametros }),
+    ).toBe(registrarPago.decisionAdministrador.parametrosHash);
+    expect(
+      custodia.hashParametrosArriendo({
+        operacion: "LIQUIDAR_DEUDA",
+        monto: BigInt(liquidarDeuda.parametros.monto),
+      }),
+    ).toBe(liquidarDeuda.decisionAdministrador.parametrosHash);
+    expect(custodia.hashParametrosArriendo({ operacion: "TERMINAR", motivo: "MUTUO_ACUERDO" })).toBe(
+      terminar.decisionAdministrador.parametrosHash,
+    );
+  });
+
+  it("verifica la decisión del vector con el dominio GobernanzaBEMANI", async () => {
+    const d = registrarPago.decisionAdministrador;
+    expect(
+      await recoverTypedDataAddress({
+        domain: { name: "GobernanzaBEMANI", version: "1", chainId: 1337 },
+        types: TIPOS_DECISION_ARRIENDO,
+        primaryType: "DecisionArriendo",
+        message: {
+          operacionId: registrarPago.operacionId,
+          leaseId: BigInt(d.leaseId),
+          operacion: 4,
+          parametrosHash: d.parametrosHash as Hex,
+          motivoHash: d.motivoHash as Hex,
+          decididoEn: BigInt(d.decididoEn),
+        },
+        signature: d.firma as Hex,
+      }),
+    ).toBe(d.firmante);
+  });
+
+  it("firma la decisión del administrador y los términos que acepta cada parte", async () => {
+    const decision = {
+      operacionId: "op-1",
+      leaseId: "7",
+      operacion: 3,
+      parametrosHash: custodia.hashParametrosArriendo({ operacion: "ACTIVAR" }),
+      motivoHash: custodia.hashMotivo("Depósito recibido"),
+      decididoEn: 1_801_526_400,
+    };
+    const firmada = await custodia.firmarDecisionArriendo("admin-1", decision);
+    expect(
+      await recoverTypedDataAddress({
+        domain: { name: "GobernanzaBEMANI", version: "1", chainId: 1337 },
+        types: TIPOS_DECISION_ARRIENDO,
+        primaryType: "DecisionArriendo",
+        message: { ...decision, leaseId: 7n, decididoEn: BigInt(decision.decididoEn) },
+        signature: firmada.firma,
+      }),
+    ).toBe(custodia.direccion("admin-1"));
+
+    const terminos = {
+      leaseId: "7",
+      landlord: custodia.direccion("arrendador"),
+      tenant: custodia.direccion("arrendatario"),
+      rent: 45_000n,
+      deposit: 90_000n,
+      startsAt: 1_801_440_000,
+      endsAt: 1_832_976_000,
+      periods: 12,
+      graceDays: 5,
+      lateFeeBps: 500,
+      policyVersion: 1,
+    };
+    const aceptada = await custodia.firmarArriendo("arrendatario", leaseManager, terminos);
+    expect(aceptada.firmante).toBe(terminos.tenant);
+    expect(
+      await recoverTypedDataAddress({
+        domain: dominioArriendo(1337, leaseManager),
+        types: TIPOS_ARRIENDO,
+        primaryType: "LeaseSignature",
+        message: {
+          ...terminos,
+          leaseId: 7n,
+          startsAt: BigInt(terminos.startsAt),
+          endsAt: BigInt(terminos.endsAt),
+        },
+        signature: aceptada.firma,
+      }),
+    ).toBe(terminos.tenant);
   });
 });

@@ -169,6 +169,170 @@ export interface Revocacion {
   readonly actualizadaEn: Date;
 }
 
+export type EstadoContrato = "BORRADOR" | "VALIDADO" | "FIRMADO" | "ACTIVO" | "EN_MORA" | "TERMINADO";
+
+/** Estado del arriendo en el `LeaseManager`: el del contrato desde que existe on-chain. */
+export type EstadoArriendo = Exclude<EstadoContrato, "BORRADOR">;
+
+/** Operaciones del `LeaseManager` que ejecuta el oráculo (ADR 0016). */
+export type TipoOperacion =
+  | "CREAR"
+  | "FIRMAR"
+  | "ACTIVAR"
+  | "REGISTRAR_PAGO"
+  | "MARCAR_MORA"
+  | "LIQUIDAR_DEUDA"
+  | "TERMINAR";
+
+/** Códigos on-chain del `uint8 operacion` de `DecisionArriendo`: los mismos que en el oráculo. */
+export const CODIGO_OPERACION: Readonly<Record<TipoOperacion, number>> = {
+  CREAR: 1,
+  FIRMAR: 2,
+  ACTIVAR: 3,
+  REGISTRAR_PAGO: 4,
+  MARCAR_MORA: 5,
+  LIQUIDAR_DEUDA: 6,
+  TERMINAR: 7,
+};
+
+export type MotivoTerminacion = "FIN_DE_PLAZO" | "MUTUO_ACUERDO" | "INCUMPLIMIENTO";
+
+/** `TerminationReason` del `LeaseManager`, en el mismo orden. */
+export const CODIGO_MOTIVO_TERMINACION: Readonly<Record<MotivoTerminacion, number>> = {
+  FIN_DE_PLAZO: 0,
+  MUTUO_ACUERDO: 1,
+  INCUMPLIMIENTO: 2,
+};
+
+/** Fecha de calendario `AAAA-MM-DD`. On-chain viaja como los segundos Unix de sus 00:00 UTC. */
+export type Fecha = string;
+
+export interface Vencimiento {
+  /** Mes en que empieza el período, `AAAA-MM`. */
+  readonly periodo: string;
+  readonly vence: Fecha;
+}
+
+export type RolFirmante = "ARRENDADOR" | "ARRENDATARIO";
+
+/** Firma de una parte confirmada on-chain (`LeaseSigned`). */
+export interface FirmaParte {
+  readonly rol: RolFirmante;
+  readonly firmante: Hex;
+  readonly txHash: Hex;
+  readonly firmadoEn: Date;
+}
+
+/** Arriendo registrado en el `LeaseManager`, con su estado leído del último resultado aplicado. */
+export interface ArriendoRegistrado {
+  readonly leaseId: string;
+  /** Transacción de `createLease`. */
+  readonly txHash: Hex;
+  readonly registradoEn: Date;
+  readonly periodosPagados: number;
+  /** Deuda por multas, en centavos. */
+  readonly deuda: bigint;
+  /** Bloque del último resultado aplicado: uno de un bloque anterior no pisa el estado. */
+  readonly bloque: number;
+}
+
+/**
+ * Contrato de arriendo (1 a 1 con el expediente). Montos en centavos de USD, que son las unidades del token
+ * de garantía. Las direcciones son las cuentas custodiadas de las partes: nunca datos personales (ADR 0005).
+ */
+export interface Contrato {
+  readonly id: string;
+  readonly expedienteId: string;
+  readonly estado: EstadoContrato;
+  readonly canon: bigint;
+  readonly deposito: bigint;
+  readonly inicio: Fecha;
+  readonly fin: Fecha;
+  readonly diaDePago: number;
+  readonly calendario: readonly Vencimiento[];
+  readonly politicaVersion: number;
+  readonly diasGracia: number;
+  readonly multaBps: number;
+  readonly arrendador: Hex;
+  readonly arrendatario: Hex;
+  /** UID EAS de los documentos atestados del arrendador y del arrendatario. */
+  readonly atestaciones: readonly Hex[];
+  readonly creadoPor: string;
+  /** Rechazo del registro on-chain; solo en BORRADOR. */
+  readonly motivoRechazo?: string;
+  readonly arriendo?: ArriendoRegistrado;
+  readonly firmas: readonly FirmaParte[];
+  readonly creadoEn: Date;
+  readonly actualizadoEn: Date;
+}
+
+/**
+ * PENDIENTE_APROBACION: la pidió una parte y espera la decisión del administrador. ENVIADA: va al oráculo.
+ * EJECUTADA y RECHAZADA: el desenlace.
+ */
+export type EstadoOperacion = "PENDIENTE_APROBACION" | "ENVIADA" | "EJECUTADA" | "RECHAZADA";
+
+/** Lo que pide cada operación, en términos del contrato. */
+export type ParametrosOperacion =
+  | { readonly tipo: "CREAR" }
+  | { readonly tipo: "FIRMAR"; readonly rol: RolFirmante }
+  | { readonly tipo: "ACTIVAR"; readonly fechaRecepcion: Fecha; readonly referencia: string }
+  | {
+      readonly tipo: "REGISTRAR_PAGO";
+      /** Índice del período en el calendario, desde 0. */
+      readonly periodo: number;
+      readonly monto: bigint;
+      readonly fechaPago: Fecha;
+      readonly referencia?: string;
+    }
+  | { readonly tipo: "MARCAR_MORA"; readonly periodo: number }
+  | {
+      readonly tipo: "LIQUIDAR_DEUDA";
+      readonly monto: bigint;
+      readonly fechaPago: Fecha;
+      readonly referencia?: string;
+    }
+  | { readonly tipo: "TERMINAR"; readonly motivo: MotivoTerminacion };
+
+/** Decisión del administrador sobre una operación; solo una aprobación se firma (`DecisionArriendo`). */
+export interface DecisionOperacion {
+  readonly adminId: string;
+  readonly decision: DecisionHumana;
+  readonly motivo: string;
+  readonly motivoHash: Hex;
+  readonly decididoEn: Date;
+  readonly parametrosHash?: Hex;
+  readonly firma?: Hex;
+  readonly firmante?: Hex;
+}
+
+/** Lo que informan los eventos del `LeaseManager` en la transacción. Montos en centavos. */
+export interface EfectoOperacion {
+  readonly firmante?: Hex;
+  readonly periodo?: number;
+  readonly multa?: bigint;
+  readonly aArrendador?: bigint;
+  readonly aArrendatario?: bigint;
+}
+
+/** Una operación de negocio sobre el arriendo. Su `id` es el `operacionId` que recibe el oráculo (ADR 0016). */
+export interface OperacionContrato {
+  readonly id: string;
+  readonly contratoId: string;
+  readonly parametros: ParametrosOperacion;
+  readonly estado: EstadoOperacion;
+  /** Actor que la pidió, por ejemplo `usuario:<id>` o `sistema:vigilante-mora`. */
+  readonly solicitadaPor: string;
+  readonly decision?: DecisionOperacion;
+  readonly txHash?: Hex;
+  readonly bloque?: number;
+  readonly efecto?: EfectoOperacion;
+  readonly autorizador?: Hex;
+  readonly motivoRechazo?: string;
+  readonly creadaEn: Date;
+  readonly actualizadaEn: Date;
+}
+
 export interface SuscripcionWebhook {
   readonly id: string;
   readonly clienteId: string;

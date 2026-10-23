@@ -19,6 +19,7 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0013](0013-versionado-y-publicacion.md) | Versionado semántico único y publicación con tags y GitHub Releases | Aceptada |
 | [0014](0014-oraculo-idempotente.md) | Oráculo idempotente: transacción prefirmada, estado en PostgreSQL y mensajes internos versionados | Aceptada; punto 1 modificado por [0015](0015-revision-humana-y-revocacion.md) |
 | [0015](0015-revision-humana-y-revocacion.md) | Decisiones firmadas del administrador para la revisión humana y la revocación de atestaciones | Aceptada |
-| [0016](0016-operaciones-del-arriendo.md) | Operaciones del arriendo en el oráculo, con decisiones firmadas y calendario fijado al crear | Aceptada |
+| [0016](0016-operaciones-del-arriendo.md) | Operaciones del arriendo en el oráculo, con decisiones firmadas y calendario fijado al crear | Aceptada; el vigilante de mora queda en la API por [0019](0019-contratos-y-pagos-en-la-api.md) |
 | [0017](0017-api-de-integracion.md) | API de integración con NestJS y Prisma, outbox transaccional y validación desde el contrato | Aceptada |
 | [0018](0018-custodia-cifrado-y-huella.md) | Cuentas custodiadas, cifrado de documentos y huella con sal | Aceptada |
+| [0019](0019-contratos-y-pagos-en-la-api.md) | Contratos y pagos en la API, con solicitudes que aprueba el administrador, vigilancia de mora y SDK generado del contrato | Aceptada |

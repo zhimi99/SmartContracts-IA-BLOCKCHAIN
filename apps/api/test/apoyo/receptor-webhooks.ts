@@ -41,15 +41,17 @@ export class ReceptorWebhooks {
     return receptor;
   }
 
-  /** Espera la entrega de un evento de ese tipo, para ese documento o expediente. */
+  /** Espera la entrega de un evento de ese tipo, para ese documento, expediente o contrato. */
   esperar(tipo: EventoDominio["type"], id: string, ms?: number): Promise<EntregaRecibida> {
-    return hasta(
-      async () =>
-        this.entregas.find(
-          (e) =>
-            e.evento.type === tipo && (e.evento.data.documentoId === id || e.evento.data.expedienteId === id),
-        ),
-      { ms, descripcion: `webhook ${tipo} de ${id}` },
+    return hasta(async () => this.de(tipo, id)[0], { ms, descripcion: `webhook ${tipo} de ${id}` });
+  }
+
+  /** Las entregas ya recibidas de ese tipo para ese documento, expediente o contrato. */
+  de(tipo: EventoDominio["type"], id: string): EntregaRecibida[] {
+    const { entregas } = this;
+    return entregas.filter(
+      ({ evento: { type, data } }) =>
+        type === tipo && (data.documentoId === id || data.expedienteId === id || data.contratoId === id),
     );
   }
 

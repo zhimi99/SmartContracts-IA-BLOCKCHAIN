@@ -14,6 +14,17 @@ import {
 } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ListarAuditoria } from "../../application/auditoria.js";
+import type {
+  ActivarContrato,
+  DecidirSolicitud,
+  FirmarContrato,
+  GenerarContrato,
+  ListarPagos,
+  ObtenerContrato,
+  RegistrarPago,
+  RegistrarPagoMulta,
+  TerminarContrato,
+} from "../../application/contratos.js";
 import type { AgregarParte, CrearExpediente, ObtenerExpediente } from "../../application/expedientes.js";
 import type { DecidirRevision, ObtenerValidacion } from "../../application/revision.js";
 import type { RevocarAtestacion } from "../../application/revocar-atestacion.js";
@@ -21,7 +32,14 @@ import type { SubirDocumento } from "../../application/subir-documento.js";
 import type { VerificarDocumento } from "../../application/verificar-documento.js";
 import type { SuscribirWebhook } from "../../application/webhooks.js";
 import { SolicitudInvalida, TipoDeArchivoNoSoportado } from "../../domain/errores.js";
-import type { DecisionHumana, Hex, RolParte, TipoDocumento, TipoEvento } from "../../domain/modelos.js";
+import type {
+  DecisionHumana,
+  Hex,
+  MotivoTerminacion,
+  RolParte,
+  TipoDocumento,
+  TipoEvento,
+} from "../../domain/modelos.js";
 import type { Principal } from "../../domain/principal.js";
 import { ErrorOauth, ServicioTokens } from "../auth/tokens.js";
 import { jsonCanonico, sha256Hex } from "../persistencia/canonico.js";
@@ -43,6 +61,20 @@ export interface CasosHttp {
   readonly verificarDocumento: VerificarDocumento;
   readonly listarAuditoria: ListarAuditoria;
   readonly suscribirWebhook: SuscribirWebhook;
+  readonly generarContrato: GenerarContrato;
+  readonly obtenerContrato: ObtenerContrato;
+  readonly listarPagos: ListarPagos;
+  readonly firmarContrato: FirmarContrato;
+  readonly activarContrato: ActivarContrato;
+  readonly registrarPago: RegistrarPago;
+  readonly registrarPagoMulta: RegistrarPagoMulta;
+  readonly terminarContrato: TerminarContrato;
+  readonly decidirSolicitud: DecidirSolicitud;
+}
+
+interface Dinero {
+  monto: string;
+  moneda: "USD";
 }
 
 /** El cuerpo cumple el `requestBody` de la operación en `openapi.yaml`, o la petición falla con 400. */
@@ -195,6 +227,143 @@ export class ControladorDocumentos {
     const datos = segunContrato<{ url: string; eventos: TipoEvento[] }>("suscribirWebhook", cuerpo);
     return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
       this.casos.suscribirWebhook.ejecutar(principal, datos),
+    );
+  }
+}
+
+/**
+ * Contrato de arriendo, pagos y solicitudes (ADR 0016 y 0019). Las operaciones on-chain responden 202: el
+ * desenlace llega por webhook (`contrato.*` y `pago.*`).
+ */
+@Controller("v1")
+export class ControladorContratos {
+  constructor(
+    @Inject(CASOS) private readonly casos: CasosHttp,
+    @Inject(Idempotencia) private readonly idempotencia: Idempotencia,
+  ) {}
+
+  @Post("expedientes/:expedienteId/contrato")
+  generar(
+    @PrincipalActual() principal: Principal,
+    @Param("expedienteId", uuid) expedienteId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{
+      canonMensual: Dinero;
+      deposito: Dinero;
+      inicio: string;
+      fin: string;
+      diaDePago: number;
+    }>("generarContrato", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
+      this.casos.generarContrato.ejecutar(principal, expedienteId, datos),
+    );
+  }
+
+  @Get("contratos/:contratoId")
+  obtener(@PrincipalActual() principal: Principal, @Param("contratoId", uuid) contratoId: string) {
+    return this.casos.obtenerContrato.ejecutar(principal, contratoId);
+  }
+
+  @Post("contratos/:contratoId/firmas")
+  firmar(
+    @PrincipalActual() principal: Principal,
+    @Param("contratoId", uuid) contratoId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ aceptaTerminos: true }>("firmarContrato", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 202, () =>
+      this.casos.firmarContrato.ejecutar(principal, contratoId, datos),
+    );
+  }
+
+  @Get("contratos/:contratoId/pagos")
+  pagos(@PrincipalActual() principal: Principal, @Param("contratoId", uuid) contratoId: string) {
+    return this.casos.listarPagos.ejecutar(principal, contratoId);
+  }
+
+  @Post("contratos/:contratoId/pagos")
+  registrarPago(
+    @PrincipalActual() principal: Principal,
+    @Param("contratoId", uuid) contratoId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{
+      periodo: string;
+      monto: Dinero;
+      fechaPago: string;
+      referenciaExterna?: string;
+    }>("registrarPago", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 202, () =>
+      this.casos.registrarPago.ejecutar(principal, contratoId, datos),
+    );
+  }
+
+  @Post("contratos/:contratoId/activacion")
+  activar(
+    @PrincipalActual() principal: Principal,
+    @Param("contratoId", uuid) contratoId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ fechaRecepcion: string; referenciaExterna: string }>(
+      "activarContrato",
+      cuerpo,
+    );
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 202, () =>
+      this.casos.activarContrato.ejecutar(principal, contratoId, datos),
+    );
+  }
+
+  @Post("contratos/:contratoId/pagos-multa")
+  registrarPagoMulta(
+    @PrincipalActual() principal: Principal,
+    @Param("contratoId", uuid) contratoId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ monto: Dinero; fechaPago: string; referenciaExterna?: string }>(
+      "registrarPagoMulta",
+      cuerpo,
+    );
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 202, () =>
+      this.casos.registrarPagoMulta.ejecutar(principal, contratoId, datos),
+    );
+  }
+
+  @Post("contratos/:contratoId/terminacion")
+  terminar(
+    @PrincipalActual() principal: Principal,
+    @Param("contratoId", uuid) contratoId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ motivo: MotivoTerminacion }>("terminarContrato", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 202, () =>
+      this.casos.terminarContrato.ejecutar(principal, contratoId, datos),
+    );
+  }
+
+  @Post("solicitudes/:solicitudId/decision")
+  decidir(
+    @PrincipalActual() principal: Principal,
+    @Param("solicitudId", uuid) solicitudId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ decision: DecisionHumana; motivo: string }>("decidirSolicitud", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 200, () =>
+      this.casos.decidirSolicitud.ejecutar(principal, solicitudId, datos),
     );
   }
 }

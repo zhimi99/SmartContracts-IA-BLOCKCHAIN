@@ -1,11 +1,18 @@
+import { aMonto } from "../domain/contrato.js";
 import type {
+  Contrato,
   Documento,
   EventoAuditoria,
   Expediente,
+  Fecha,
   Hallazgo,
   Hex,
+  MotivoTerminacion,
+  OperacionContrato,
   Parte,
+  RolFirmante,
   Validacion,
+  Vencimiento,
 } from "../domain/modelos.js";
 
 /** Representaciones de respuesta: siguen `components.schemas` de `openapi.yaml`. */
@@ -40,7 +47,7 @@ export interface ExpedienteVista {
   readonly policyVersion: number;
   readonly partes: ParteVista[];
   readonly documentos: DocumentoVista[];
-  readonly contratoId: null;
+  readonly contratoId: string | null;
 }
 
 export interface ValidacionVista {
@@ -52,6 +59,64 @@ export interface ValidacionVista {
   readonly camposExtraidos?: Readonly<Record<string, string | null>>;
   readonly modelVersion: string;
   readonly revisionHumana: { decision: string; motivo: string; adminId: string } | null;
+}
+
+export interface DineroVista {
+  readonly monto: string;
+  readonly moneda: "USD";
+}
+
+export interface SolicitudVista {
+  readonly id: string;
+  readonly tipo: "PAGO" | "PAGO_MULTA" | "TERMINACION";
+  readonly solicitadaEn: string;
+  readonly periodo?: string;
+  readonly monto?: DineroVista;
+  readonly fechaPago?: Fecha;
+  readonly motivo?: MotivoTerminacion;
+}
+
+export interface ContratoVista {
+  readonly id: string;
+  readonly expedienteId: string;
+  readonly estado: Contrato["estado"];
+  readonly canonMensual: DineroVista;
+  readonly deposito: DineroVista;
+  readonly inicio: Fecha;
+  readonly fin: Fecha;
+  readonly diaDePago: number;
+  readonly politicaVersion: number;
+  readonly calendario: readonly Vencimiento[];
+  readonly motivoRechazo?: string;
+  readonly onChain: {
+    readonly leaseAddress?: Hex;
+    readonly tokenId: string;
+    readonly periodosPagados: number;
+    readonly deuda: DineroVista;
+    readonly txHash: Hex;
+    readonly explorerUrl?: string;
+  } | null;
+  readonly firmas: { readonly rol: RolFirmante; readonly firmadoEn: string; readonly txHash: Hex }[];
+  readonly solicitudesPendientes: SolicitudVista[];
+}
+
+export interface PagoVista {
+  readonly id: string;
+  readonly periodo: string;
+  readonly vence: Fecha;
+  readonly fechaPago: Fecha;
+  readonly monto: DineroVista;
+  readonly multa?: DineroVista;
+  readonly estado: "PENDIENTE_APROBACION" | "PENDIENTE_ONCHAIN" | "REGISTRADO" | "RECHAZADO";
+  readonly txHash: Hex | null;
+  readonly motivoRechazo?: string;
+}
+
+/** Datos del despliegue que completan la vista on-chain del contrato. */
+export interface ContextoCadena {
+  readonly leaseManager?: Hex;
+  /** Explorador de bloques (Blockscout): `<url>/tx/<hash>`. */
+  readonly exploradorUrl?: string;
 }
 
 export interface EventoAuditoriaVista {
@@ -91,7 +156,11 @@ export function vistaDocumento(documento: Documento): DocumentoVista {
   };
 }
 
-export function vistaExpediente(expediente: Expediente, documentos: readonly Documento[]): ExpedienteVista {
+export function vistaExpediente(
+  expediente: Expediente,
+  documentos: readonly Documento[],
+  contratoId: string | null = null,
+): ExpedienteVista {
   return {
     id: expediente.id,
     externalPropertyId: expediente.externalPropertyId,
@@ -99,7 +168,97 @@ export function vistaExpediente(expediente: Expediente, documentos: readonly Doc
     policyVersion: expediente.politicaVersion,
     partes: expediente.partes.map(vistaParte),
     documentos: documentos.map(vistaDocumento),
-    contratoId: null,
+    contratoId,
+  };
+}
+
+export const dinero = (centavos: bigint): DineroVista => ({ monto: aMonto(centavos), moneda: "USD" });
+
+/** El contrato con su estado on-chain y las solicitudes de las partes que esperan decisión. */
+export function vistaContrato(
+  contrato: Contrato,
+  operaciones: readonly OperacionContrato[],
+  cadena: ContextoCadena,
+): ContratoVista {
+  const { arriendo } = contrato;
+  return {
+    id: contrato.id,
+    expedienteId: contrato.expedienteId,
+    estado: contrato.estado,
+    canonMensual: dinero(contrato.canon),
+    deposito: dinero(contrato.deposito),
+    inicio: contrato.inicio,
+    fin: contrato.fin,
+    diaDePago: contrato.diaDePago,
+    politicaVersion: contrato.politicaVersion,
+    calendario: contrato.calendario,
+    ...(contrato.motivoRechazo ? { motivoRechazo: contrato.motivoRechazo } : {}),
+    onChain: arriendo
+      ? {
+          ...(cadena.leaseManager ? { leaseAddress: cadena.leaseManager } : {}),
+          tokenId: arriendo.leaseId,
+          periodosPagados: arriendo.periodosPagados,
+          deuda: dinero(arriendo.deuda),
+          txHash: arriendo.txHash,
+          ...(cadena.exploradorUrl
+            ? { explorerUrl: `${cadena.exploradorUrl.replace(/\/+$/, "")}/tx/${arriendo.txHash}` }
+            : {}),
+        }
+      : null,
+    firmas: contrato.firmas.map((f) => ({
+      rol: f.rol,
+      firmadoEn: f.firmadoEn.toISOString(),
+      txHash: f.txHash,
+    })),
+    solicitudesPendientes: operaciones
+      .filter((o) => o.estado === "PENDIENTE_APROBACION")
+      .map((o) => vistaSolicitud(contrato, o)),
+  };
+}
+
+function vistaSolicitud(contrato: Contrato, o: OperacionContrato): SolicitudVista {
+  const base = { id: o.id, solicitadaEn: o.creadaEn.toISOString() };
+  const p = o.parametros;
+  switch (p.tipo) {
+    case "REGISTRAR_PAGO":
+      return {
+        ...base,
+        tipo: "PAGO",
+        periodo: contrato.calendario[p.periodo]?.periodo ?? String(p.periodo),
+        monto: dinero(p.monto),
+        fechaPago: p.fechaPago,
+      };
+    case "LIQUIDAR_DEUDA":
+      return { ...base, tipo: "PAGO_MULTA", monto: dinero(p.monto), fechaPago: p.fechaPago };
+    case "TERMINAR":
+      return { ...base, tipo: "TERMINACION", motivo: p.motivo };
+    default:
+      throw new Error(`${p.tipo} no se solicita a un administrador`);
+  }
+}
+
+const ESTADO_PAGO: Readonly<Record<OperacionContrato["estado"], PagoVista["estado"]>> = {
+  PENDIENTE_APROBACION: "PENDIENTE_APROBACION",
+  ENVIADA: "PENDIENTE_ONCHAIN",
+  EJECUTADA: "REGISTRADO",
+  RECHAZADA: "RECHAZADO",
+};
+
+/** Un pago mensual es la operación REGISTRAR_PAGO: el id del pago es el de la operación (ADR 0019). */
+export function vistaPago(contrato: Contrato, o: OperacionContrato): PagoVista {
+  const p = o.parametros;
+  if (p.tipo !== "REGISTRAR_PAGO") throw new Error(`La operación ${o.id} no es un pago mensual`);
+  const vencimiento = contrato.calendario[p.periodo];
+  return {
+    id: o.id,
+    periodo: vencimiento?.periodo ?? String(p.periodo),
+    vence: vencimiento?.vence ?? contrato.fin,
+    fechaPago: p.fechaPago,
+    monto: dinero(p.monto),
+    ...(o.efecto?.multa !== undefined ? { multa: dinero(o.efecto.multa) } : {}),
+    estado: ESTADO_PAGO[o.estado],
+    txHash: o.estado === "EJECUTADA" ? (o.txHash ?? null) : null,
+    ...(o.motivoRechazo ? { motivoRechazo: o.motivoRechazo } : {}),
   };
 }
 

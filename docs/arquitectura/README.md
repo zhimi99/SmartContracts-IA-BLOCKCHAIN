@@ -6,7 +6,7 @@ El módulo es un servicio API-first que la plataforma existente consume por REST
 
 ```mermaid
 flowchart TB
-  app["App existente<br/>React + Vite / Next.js API"] --> gw["API Gateway (Traefik)<br/>JWT Supabase, rate limiting"]
+  app["App existente<br/>React + Vite / Next.js API<br/>cliente @gobernanza/sdk"] --> gw["API Gateway (Traefik)<br/>JWT Supabase, rate limiting"]
   gw --> api["API del módulo (NestJS)<br/>REST /v1 + webhooks, Prisma"]
   api -- "red privada, token de servicio" --> idp["Motor IDP (FastAPI)<br/>OpenCV, PaddleOCR,<br/>Claude + VLM local, reglas"]
   api <--> data[("PostgreSQL, Supabase Storage,<br/>Redis + BullMQ, Vault")]
@@ -45,17 +45,23 @@ flowchart TD
 ```mermaid
 stateDiagram-v2
   [*] --> Borrador
-  Borrador --> Validado: IA aprueba todos los documentos
+  Borrador --> Validado: el oráculo registra el arriendo con las atestaciones de ambas partes
   Validado --> Firmado: ambas partes firman
   Firmado --> Activo: Admin confirma el depósito, en custodia del LeaseManager
-  Activo --> EnMora: vence el plazo de gracia
+  Activo --> EnMora: vence el plazo de gracia (vigilante de mora)
   EnMora --> Activo: paga + multa
   Activo --> Terminado: fin de plazo o terminación
   EnMora --> Terminado: liquida con depósito
   Terminado --> [*]
 ```
 
-Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-unico.md)); Borrador existe solo off-chain. Solo el oráculo puede mover estados on-chain, y cada transición con efecto económico (activar, pagos, pagos de multas y terminación) exige la decisión firmada de un administrador ([ADR 0016](../adr/0016-operaciones-del-arriendo.md)). La mora y la multa usan la versión de política vigente al firmar, y los vencimientos salen del calendario fijado al registrar el contrato on-chain.
+Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-unico.md)); Borrador existe solo off-chain.
+
+- **Quién mueve los estados.** Solo el oráculo los mueve on-chain. Cada transición con efecto económico (activar, pagos, pagos de multas y terminación) exige la decisión firmada de un administrador ([ADR 0016](../adr/0016-operaciones-del-arriendo.md)).
+- **Solicitudes de las partes.** Cuando una parte pide un pago o la terminación, la solicitud espera la aprobación del administrador en la API ([ADR 0019](../adr/0019-contratos-y-pagos-en-la-api.md)).
+- **Mora.** El vigilante de mora de la API pide marcarla cuando termina el plazo de gracia.
+- **Política y vencimientos.** La mora y la multa usan la versión de política vigente al generar el contrato, y los vencimientos salen del calendario fijado al registrarlo on-chain.
+- **Estado en la API.** La API refleja el estado que informa el oráculo después de cada transacción.
 
 ## Modelo de dominio (esquema `gobernanza`)
 
@@ -68,8 +74,8 @@ Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-u
 | `Validacion` | documentoId, decision, score, hallazgos, firmaEip712 | 1 a N con Documento |
 | `RevisionHumana` | validacionId, adminId, decision, motivo, firmaEip712 | Opcional por Validación |
 | `Atestacion` | documentoId, easUid, txHash, bloque, revisor, revocada, revocador | 1 a 1 con Documento aprobado |
-| `Contrato` | id, leaseAddress, tokenId, canon, deposito, inicio, fin, calendario, estado | 1 a 1 con Expediente |
-| `Pago` | contratoId, periodo, monto, fecha, estado, aprobadoPor, txHash, multa | N por Contrato |
+| `Contrato` | id, leaseId, canon, deposito, inicio, fin, diaDePago, calendario, politicaVersion, estado, firmas, periodosPagados, deuda | 1 a 1 con Expediente |
+| `OperacionContrato` | contratoId, tipo, parámetros, estado, decisión firmada del administrador, txHash, efecto (multa o reparto del depósito) | N por Contrato; un pago es una operación `REGISTRAR_PAGO` |
 | `EventoAuditoria` | actor, accion, entidad, payloadHash, prevHash | Bitácora encadenada |
 
-Soporte: `Politica` (versionada), `WebhookSubscription`, `OutboxEvent`, `Idempotencia` y `Revocacion`. En la versión 0.6.0, los campos extraídos viven cifrados en `Validacion` y `Extraccion` queda para cuando se guarde el texto OCR ([ADR 0017](../adr/0017-api-de-integracion.md)).
+Soporte: `Politica` (versionada), `WebhookSubscription`, `OutboxEvent`, `Idempotencia` y `Revocacion`. En la versión 0.6.0, los campos extraídos viven cifrados en `Validacion` y `Extraccion` queda para cuando se guarde el texto OCR ([ADR 0017](../adr/0017-api-de-integracion.md)). Desde la versión 0.7.0, los pagos, las firmas, las solicitudes de las partes y la terminación son filas de `OperacionContrato` ([ADR 0019](../adr/0019-contratos-y-pagos-en-la-api.md)).

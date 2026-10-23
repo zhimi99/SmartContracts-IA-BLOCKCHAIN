@@ -77,6 +77,38 @@ enum EstadoRevocacion {
   @@schema("gobernanza")
 }
 
+enum EstadoContrato {
+  BORRADOR
+  VALIDADO
+  FIRMADO
+  ACTIVO
+  EN_MORA
+  TERMINADO
+
+  @@schema("gobernanza")
+}
+
+enum TipoOperacion {
+  CREAR
+  FIRMAR
+  ACTIVAR
+  REGISTRAR_PAGO
+  MARCAR_MORA
+  LIQUIDAR_DEUDA
+  TERMINAR
+
+  @@schema("gobernanza")
+}
+
+enum EstadoOperacion {
+  PENDIENTE_APROBACION
+  ENVIADA
+  EJECUTADA
+  RECHAZADA
+
+  @@schema("gobernanza")
+}
+
 enum EstadoIdempotencia {
   EN_CURSO
   COMPLETADA
@@ -96,6 +128,7 @@ model Expediente {
   actualizadoEn      DateTime         @map("actualizado_en") @db.Timestamptz(3)
   partes             Parte[]
   documentos         Documento[]
+  contrato           Contrato?
 
   @@index([externalPropertyId])
   @@map("expediente")
@@ -225,6 +258,78 @@ model Revocacion {
 
   @@index([documentoId])
   @@map("revocacion")
+  @@schema("gobernanza")
+}
+
+/// Contrato de arriendo, 1 a 1 con el expediente (ADR 0016 y 0019). Montos en centavos de USD; las partes,
+/// por su cuenta custodiada. Desde que existe on-chain, `estado`, `periodos_pagados` y `deuda` reflejan el
+/// arriendo en el bloque `bloque_estado`.
+model Contrato {
+  id              String         @id @db.Uuid
+  expedienteId    String         @unique @map("expediente_id") @db.Uuid
+  estado          EstadoContrato
+  canon           BigInt
+  deposito        BigInt
+  inicio          DateTime       @db.Date
+  fin             DateTime       @db.Date
+  diaDePago       Int            @map("dia_de_pago")
+  /// [{ periodo: "AAAA-MM", vence: "AAAA-MM-DD" }], fijado on-chain al registrar el arriendo.
+  calendario      Json
+  politicaVersion Int            @map("politica_version")
+  diasGracia      Int            @map("dias_gracia")
+  multaBps        Int            @map("multa_bps")
+  arrendador      String         @db.Char(42)
+  arrendatario    String         @db.Char(42)
+  atestaciones    String[]
+  creadoPor       String         @map("creado_por")
+  motivoRechazo   String?        @map("motivo_rechazo")
+  leaseId         String?        @unique @map("lease_id")
+  registroTx      String?        @map("registro_tx") @db.Char(66)
+  registradoEn    DateTime?      @map("registrado_en") @db.Timestamptz(3)
+  periodosPagados Int            @default(0) @map("periodos_pagados")
+  deuda           BigInt         @default(0)
+  bloqueEstado    BigInt?        @map("bloque_estado")
+  /// [{ rol, firmante, txHash, firmadoEn }]: firmas de las partes confirmadas on-chain.
+  firmas          Json           @default("[]")
+  creadoEn        DateTime       @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime       @map("actualizado_en") @db.Timestamptz(3)
+  expediente      Expediente     @relation(fields: [expedienteId], references: [id], onDelete: Cascade)
+  operaciones     OperacionContrato[]
+
+  @@index([estado])
+  @@map("contrato")
+  @@schema("gobernanza")
+}
+
+/// Operación de negocio sobre el arriendo; su id es el `operacionId` del oráculo (ADR 0016 y 0019).
+/// `clave` marca las que solo pueden existir una vez vigentes por contrato (índice parcial en la migración).
+model OperacionContrato {
+  id              String          @id @db.Uuid
+  contratoId      String          @map("contrato_id") @db.Uuid
+  tipo            TipoOperacion
+  estado          EstadoOperacion
+  clave           String?
+  parametros      Json
+  solicitadaPor   String          @map("solicitada_por")
+  decisionAdminId String?         @map("decision_admin_id")
+  decision        DecisionHumana?
+  decisionMotivo  String?         @map("decision_motivo")
+  motivoHash      String?         @map("motivo_hash") @db.Char(66)
+  decididoEn      DateTime?       @map("decidido_en") @db.Timestamptz(3)
+  parametrosHash  String?         @map("parametros_hash") @db.Char(66)
+  firma           String?         @db.Char(132)
+  firmante        String?         @db.Char(42)
+  txHash          String?         @map("tx_hash") @db.Char(66)
+  bloque          BigInt?
+  efecto          Json?
+  autorizador     String?         @db.Char(42)
+  motivoRechazo   String?         @map("motivo_rechazo")
+  creadaEn        DateTime        @map("creada_en") @db.Timestamptz(3)
+  actualizadaEn   DateTime        @map("actualizada_en") @db.Timestamptz(3)
+  contrato        Contrato        @relation(fields: [contratoId], references: [id], onDelete: Cascade)
+
+  @@index([contratoId, creadaEn])
+  @@map("operacion_contrato")
   @@schema("gobernanza")
 }
 

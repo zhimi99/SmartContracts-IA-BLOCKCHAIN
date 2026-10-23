@@ -1,4 +1,5 @@
 import type {
+  Contrato,
   DecisionIa,
   Documento,
   EstadoExpediente,
@@ -8,6 +9,8 @@ import type {
   Hallazgo,
   Hex,
   MensajeResultadoIdp,
+  MotivoTerminacion,
+  OperacionContrato,
   Parte,
   RevisionHumana,
   Revocacion,
@@ -108,6 +111,41 @@ export interface RevocacionFirmable {
   readonly decididoEn: number;
 }
 
+/**
+ * Mensaje EIP-712 `LeaseSignature` del `LeaseManager` (dominio LeaseManager v1): el struct `Terms` con el
+ * `leaseId`. Montos en centavos y fechas en segundos Unix.
+ */
+export interface TerminosFirmables {
+  readonly leaseId: string;
+  readonly landlord: Hex;
+  readonly tenant: Hex;
+  readonly rent: bigint;
+  readonly deposit: bigint;
+  readonly startsAt: number;
+  readonly endsAt: number;
+  readonly periods: number;
+  readonly graceDays: number;
+  readonly lateFeeBps: number;
+  readonly policyVersion: number;
+}
+
+/** Mensaje EIP-712 `DecisionArriendo` (dominio GobernanzaBEMANI v1, ADR 0016). */
+export interface DecisionArriendoFirmable {
+  readonly operacionId: string;
+  readonly leaseId: string;
+  readonly operacion: number;
+  readonly parametrosHash: Hex;
+  readonly motivoHash: Hex;
+  readonly decididoEn: number;
+}
+
+/** Parámetros on-chain que ata la decisión del administrador, sin el `leaseId` (ADR 0016). */
+export type ParametrosDecision =
+  | { readonly operacion: "ACTIVAR" }
+  | { readonly operacion: "REGISTRAR_PAGO"; readonly periodo: number; readonly pagadoEn: number }
+  | { readonly operacion: "LIQUIDAR_DEUDA"; readonly monto: bigint }
+  | { readonly operacion: "TERMINAR"; readonly motivo: MotivoTerminacion };
+
 export interface Firmado {
   readonly firma: Hex;
   readonly firmante: Hex;
@@ -118,6 +156,9 @@ export interface Custodia {
   direccion(usuarioId: string): Hex;
   firmarDecisionRevision(usuarioId: string, mensaje: DecisionRevisionFirmable): Promise<Firmado>;
   firmarRevocacion(usuarioId: string, mensaje: RevocacionFirmable): Promise<Firmado>;
+  /** Aceptación de los términos por una parte, verificable por el `LeaseManager` en `leaseManager`. */
+  firmarArriendo(usuarioId: string, leaseManager: Hex, terminos: TerminosFirmables): Promise<Firmado>;
+  firmarDecisionArriendo(usuarioId: string, mensaje: DecisionArriendoFirmable): Promise<Firmado>;
 }
 
 export interface FirmasEip712 {
@@ -125,6 +166,8 @@ export interface FirmasEip712 {
   hashMotivo(motivo: string): Hex;
   /** Digest EIP-712 del `ResultadoValidacion` del IDP: ata la decisión del administrador a ese resultado. */
   digestResultadoIdp(mensaje: MensajeResultadoIdp): Hex;
+  /** keccak-256 de `abi.encode` de los parámetros on-chain, como lo calcula el oráculo. */
+  hashParametrosArriendo(parametros: ParametrosDecision): Hex;
 }
 
 export interface RepositorioExpedientes {
@@ -156,6 +199,27 @@ export interface RepositorioRevocaciones {
   enCurso(documentoId: string): Promise<Revocacion | null>;
   crear(revocacion: Revocacion): Promise<void>;
   actualizar(revocacion: Revocacion): Promise<void>;
+}
+
+export interface RepositorioContratos {
+  buscar(id: string): Promise<Contrato | null>;
+  /** Como `buscar`, pero bloquea la fila hasta el fin de la transacción: serializa las operaciones. */
+  bloquear(id: string): Promise<Contrato | null>;
+  buscarPorExpediente(expedienteId: string): Promise<Contrato | null>;
+  crear(contrato: Contrato): Promise<void>;
+  /** Guarda todo el contrato: términos, estado, arriendo on-chain y firmas. */
+  actualizar(contrato: Contrato): Promise<void>;
+  /** Ids de los contratos ACTIVO, para la vigilancia de mora. */
+  listarActivos(): Promise<string[]>;
+}
+
+export interface RepositorioOperaciones {
+  buscar(id: string): Promise<OperacionContrato | null>;
+  /** En orden de creación. */
+  listarPorContrato(contratoId: string): Promise<OperacionContrato[]>;
+  /** Falla con `Conflicto` si ya hay una operación vigente que solo puede existir una vez (ADR 0019). */
+  crear(operacion: OperacionContrato): Promise<void>;
+  actualizar(operacion: OperacionContrato): Promise<void>;
 }
 
 export interface RepositorioSuscripciones {
@@ -196,7 +260,7 @@ export type MensajeSaliente =
     }
   | {
       readonly destino: "oraculo.atestaciones";
-      readonly trabajo: "atestar-documento" | "revocar-atestacion";
+      readonly trabajo: "atestar-documento" | "revocar-atestacion" | "operar-arriendo";
       readonly datos: Readonly<Record<string, unknown>>;
     }
   | { readonly destino: "api.eventos"; readonly trabajo: "evento-dominio"; readonly datos: EventoDominio };
@@ -211,6 +275,8 @@ export interface Repositorios {
   readonly documentos: RepositorioDocumentos;
   readonly validaciones: RepositorioValidaciones;
   readonly revocaciones: RepositorioRevocaciones;
+  readonly contratos: RepositorioContratos;
+  readonly operaciones: RepositorioOperaciones;
   readonly suscripciones: RepositorioSuscripciones;
   readonly bitacora: Bitacora;
   readonly bandeja: Bandeja;

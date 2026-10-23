@@ -11,6 +11,7 @@ import { GuardiaAutenticacion } from "./autenticacion.js";
 import {
   CASOS,
   type CasosHttp,
+  ControladorContratos,
   ControladorDocumentos,
   ControladorExpedientes,
   ControladorOauth,
@@ -35,7 +36,13 @@ export interface PiezasHttp {
  */
 export async function crearAplicacionHttp(piezas: PiezasHttp): Promise<NestFastifyApplication> {
   @Module({
-    controllers: [ControladorExpedientes, ControladorDocumentos, ControladorOauth, ControladorSalud],
+    controllers: [
+      ControladorExpedientes,
+      ControladorDocumentos,
+      ControladorContratos,
+      ControladorOauth,
+      ControladorSalud,
+    ],
     providers: [
       { provide: CASOS, useValue: piezas.casos },
       { provide: ServicioTokens, useValue: piezas.tokens },

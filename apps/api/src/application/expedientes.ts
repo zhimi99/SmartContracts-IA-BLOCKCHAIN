@@ -78,7 +78,12 @@ export class ObtenerExpediente {
       const expediente = await r.expedientes.buscar(expedienteId);
       if (!expediente) throw new NoEncontrado("El expediente no existe");
       autorizarLectura(expediente, principal, actor(principal));
-      return vistaExpediente(expediente, await r.documentos.listarPorExpediente(expedienteId));
+      const contrato = await r.contratos.buscarPorExpediente(expedienteId);
+      return vistaExpediente(
+        expediente,
+        await r.documentos.listarPorExpediente(expedienteId),
+        contrato?.id ?? null,
+      );
     });
   }
 }
