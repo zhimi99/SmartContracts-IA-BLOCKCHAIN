@@ -271,7 +271,7 @@ paths:
       tags: [Contratos]
       operationId: generarContrato
       summary: Generar el contrato en estado Borrador
-      description: Roles permitidos - Admin, Arrendador. Requiere que el expediente esté aprobado.
+      description: Roles permitidos - Admin, Arrendador del expediente. Requiere el expediente APROBADO. La API fija el calendario con la política vigente (un vencimiento por mes, el día `diaDePago` de cada período, con las fechas a las 00:00 UTC) y pide al oráculo registrar el arriendo on-chain con las atestaciones del arrendador y del arrendatario (ADR 0016). El contrato queda BORRADOR hasta que el oráculo lo confirma (webhook contrato.validado). Si el registro on-chain se rechaza, sigue BORRADOR con motivoRechazo y se puede generar otra vez.
       parameters:
         - $ref: '#/components/parameters/ExpedienteId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -292,6 +292,10 @@ paths:
           $ref: '#/components/responses/Problem'
         '401':
           $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
         '422':
@@ -301,7 +305,7 @@ paths:
       tags: [Contratos]
       operationId: obtenerContrato
       summary: Consultar el contrato con su estado off-chain y on-chain
-      description: Roles permitidos - Partes, Admin, Auditor.
+      description: Roles permitidos - Partes, Admin, Auditor y la cuenta de servicio que creó el expediente.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
       responses:
@@ -311,6 +315,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Contrato'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}/firmas:
@@ -330,7 +338,7 @@ paths:
               $ref: '#/components/schemas/Firma'
       responses:
         '202':
-          description: Firma registrada
+          description: Firma en registro on-chain
           content:
             application/json:
               schema:
@@ -341,16 +349,44 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
         '422':
           $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}/pagos:
+    get:
+      tags: [Contratos]
+      operationId: listarPagos
+      summary: Listar los pagos mensuales del contrato
+      description: Roles permitidos - Partes, Admin, Auditor y la cuenta de servicio que creó el expediente. Incluye los pagos pendientes de aprobación y los rechazados, del más antiguo al más reciente.
+      parameters:
+        - $ref: '#/components/parameters/ContratoId'
+      responses:
+        '200':
+          description: Pagos del contrato
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Pago'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
     post:
       tags: [Contratos]
       operationId: registrarPago
       summary: Registrar un pago mensual y evaluar mora
-      description: Roles permitidos - Arrendatario, Admin. El oráculo registra el pago on-chain solo con la decisión firmada de un administrador (EIP-712 DecisionArriendo, ADR 0016). El pago que informa un arrendatario queda PENDIENTE_APROBACION hasta que un administrador lo aprueba; el que registra un administrador pasa directo a PENDIENTE_ONCHAIN. El vencimiento de cada período sale del calendario fijado al crear el contrato on-chain, y la multa por mora se calcula on-chain.
+      description: Roles permitidos - Arrendatario, Admin. El oráculo registra el pago on-chain solo con la decisión firmada de un administrador (EIP-712 DecisionArriendo, ADR 0016). El pago que informa un arrendatario queda PENDIENTE_APROBACION y aparece en solicitudesPendientes del contrato hasta que un administrador lo decide con POST /v1/solicitudes/{solicitudId}/decision (el id de la solicitud es el del pago); el que registra un administrador pasa directo a PENDIENTE_ONCHAIN. El monto debe ser el canon completo, los períodos se registran en orden y la fecha de pago no puede ser futura. El vencimiento de cada período sale del calendario fijado al crear el contrato on-chain, y la multa por mora se calcula on-chain. Con el pago registrado se notifica el webhook pago.registrado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -362,7 +398,7 @@ paths:
               $ref: '#/components/schemas/RegistrarPago'
       responses:
         '202':
-          description: Pago en registro on-chain
+          description: Pago pendiente de aprobación o en registro on-chain
           content:
             application/json:
               schema:
@@ -370,6 +406,10 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
@@ -403,6 +443,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
         '422':
@@ -412,7 +454,7 @@ paths:
       tags: [Contratos]
       operationId: registrarPagoMulta
       summary: Registrar el pago de multas acumuladas
-      description: Roles permitidos - Arrendatario, Admin. Descuenta de la deuda por mora un pago hecho fuera del sistema. Igual que un pago mensual, el oráculo lo registra on-chain solo con la decisión firmada de un administrador (ADR 0016), y el monto no puede superar la deuda vigente.
+      description: Roles permitidos - Arrendatario, Admin. Descuenta de la deuda por mora un pago hecho fuera del sistema. Igual que un pago mensual, el oráculo lo registra on-chain solo con la decisión firmada de un administrador (ADR 0016); el que informa un arrendatario queda en solicitudesPendientes hasta esa decisión. El monto no puede superar la deuda vigente. Con el pago registrado se notifica el webhook pago.registrado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -424,7 +466,7 @@ paths:
               $ref: '#/components/schemas/RegistrarPagoMulta'
       responses:
         '202':
-          description: Pago de multas en registro on-chain
+          description: Pago de multas pendiente de aprobación o en registro on-chain
           content:
             application/json:
               schema:
@@ -435,6 +477,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
         '422':
@@ -444,7 +488,7 @@ paths:
       tags: [Contratos]
       operationId: terminarContrato
       summary: Terminar el contrato y liquidar el depósito
-      description: Roles permitidos - Partes, Admin. El oráculo ejecuta la terminación on-chain solo con la decisión firmada de un administrador (ADR 0016); la que solicita una parte queda pendiente hasta esa decisión. La deuda por multas se cobra del depósito y el resto vuelve al arrendatario.
+      description: Roles permitidos - Arrendador, Arrendatario, Admin. El oráculo ejecuta la terminación on-chain solo con la decisión firmada de un administrador (ADR 0016); la que solicita una parte queda en solicitudesPendientes hasta que un administrador la decide con POST /v1/solicitudes/{solicitudId}/decision. FIN_DE_PLAZO exige que haya llegado la fecha de fin. La deuda por multas se cobra del depósito y el resto vuelve al arrendatario; el desenlace llega por el webhook contrato.terminado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -457,11 +501,10 @@ paths:
               required: [motivo]
               properties:
                 motivo:
-                  type: string
-                  enum: [FIN_DE_PLAZO, MUTUO_ACUERDO, INCUMPLIMIENTO]
+                  $ref: '#/components/schemas/MotivoTerminacion'
       responses:
         '202':
-          description: Liquidación en curso
+          description: Terminación pendiente de aprobación o liquidación en curso
           content:
             application/json:
               schema:
@@ -469,6 +512,49 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+  /v1/solicitudes/{solicitudId}/decision:
+    post:
+      tags: [Contratos]
+      operationId: decidirSolicitud
+      summary: Aprobar o rechazar la solicitud de una parte
+      description: Roles permitidos - Admin. Resuelve un pago, un pago de multas o una terminación que solicitó una parte (solicitudesPendientes del contrato). El motivo es obligatorio y queda en la bitácora. Una aprobación se firma con EIP-712 (DecisionArriendo, ADR 0016) con la cuenta custodiada del administrador, atada a la operación, al arriendo y a sus parámetros, y el oráculo la ejecuta on-chain de forma asíncrona. Un rechazo no llega a la cadena.
+      parameters:
+        - name: solicitudId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionSolicitud'
+      responses:
+        '200':
+          description: Decisión registrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrato'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
@@ -992,12 +1078,16 @@ components:
         contratoId:
           type: [string, 'null']
           format: uuid
+    MotivoTerminacion:
+      type: string
+      enum: [FIN_DE_PLAZO, MUTUO_ACUERDO, INCUMPLIMIENTO]
     GenerarContrato:
       type: object
       required: [canonMensual, deposito, inicio, fin, diaDePago]
       properties:
         canonMensual:
           $ref: '#/components/schemas/Dinero'
+          description: Mayor que cero.
         deposito:
           $ref: '#/components/schemas/Dinero'
         inicio:
@@ -1006,10 +1096,12 @@ components:
         fin:
           type: string
           format: date
+          description: Posterior a inicio. Hay un período por cada mes que empieza antes de esta fecha.
         diaDePago:
           type: integer
           minimum: 1
           maximum: 28
+          description: Día del mes en que vence cada período; el primero que cae desde el inicio del período.
     Contrato:
       type: object
       required: [id, expedienteId, estado, canonMensual, deposito, inicio, fin]
@@ -1032,12 +1124,28 @@ components:
         fin:
           type: string
           format: date
+        diaDePago:
+          type: integer
+          minimum: 1
+          maximum: 28
+        politicaVersion:
+          type: integer
+          description: Versión de la política de gobernanza que fijó el plazo de gracia y la multa por mora.
+        calendario:
+          type: array
+          description: Vencimiento de cada período, fijado on-chain al registrar el contrato (ADR 0016).
+          items:
+            $ref: '#/components/schemas/Vencimiento'
+        motivoRechazo:
+          type: string
+          description: Por qué el oráculo rechazó registrar el contrato on-chain (solo en BORRADOR).
         onChain:
           type: [object, 'null']
           properties:
             leaseAddress:
               type: string
               pattern: '^0x[a-fA-F0-9]{40}$'
+              description: Dirección del LeaseManager que guarda el arriendo (ADR 0011).
             tokenId:
               type: string
               description: leaseId del arriendo en el LeaseManager, que también es el id de su token ERC-721.
@@ -1048,11 +1156,13 @@ components:
               $ref: '#/components/schemas/Dinero'
             txHash:
               type: string
+              description: Transacción que registró el arriendo.
             explorerUrl:
               type: string
               format: uri
         firmas:
           type: array
+          description: Firmas de las partes ya registradas on-chain.
           items:
             type: object
             properties:
@@ -1061,6 +1171,60 @@ components:
               firmadoEn:
                 type: string
                 format: date-time
+              txHash:
+                type: string
+        solicitudesPendientes:
+          type: array
+          description: Solicitudes de las partes que esperan la decisión de un administrador.
+          items:
+            $ref: '#/components/schemas/SolicitudContrato'
+    Vencimiento:
+      type: object
+      required: [periodo, vence]
+      properties:
+        periodo:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          description: Mes en que empieza el período.
+        vence:
+          type: string
+          format: date
+    SolicitudContrato:
+      type: object
+      required: [id, tipo, solicitadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Id para POST /v1/solicitudes/{solicitudId}/decision; en un pago, es el id del pago.
+        tipo:
+          type: string
+          enum: [PAGO, PAGO_MULTA, TERMINACION]
+        solicitadaEn:
+          type: string
+          format: date-time
+        periodo:
+          type: string
+          description: Solo PAGO.
+        monto:
+          $ref: '#/components/schemas/Dinero'
+        fechaPago:
+          type: string
+          format: date
+        motivo:
+          $ref: '#/components/schemas/MotivoTerminacion'
+    DecisionSolicitud:
+      type: object
+      required: [decision, motivo]
+      properties:
+        decision:
+          type: string
+          enum: [APROBADO, RECHAZADO]
+        motivo:
+          type: string
+          minLength: 10
+          maxLength: 1000
+          description: Queda en la bitácora; on-chain solo viaja su hash firmado. No debe contener datos personales.
     Firma:
       type: object
       required: [aceptaTerminos]
@@ -1082,7 +1246,8 @@ components:
           format: date
         referenciaExterna:
           type: string
-          description: Referencia del pago real realizado fuera del sistema.
+          maxLength: 200
+          description: Referencia del pago real realizado fuera del sistema. Queda en la bitácora y on-chain solo viaja su hash; no debe contener datos personales.
     ConfirmacionDeposito:
       type: object
       required: [fechaRecepcion, referenciaExterna]
@@ -1093,6 +1258,7 @@ components:
         referenciaExterna:
           type: string
           minLength: 3
+          maxLength: 200
           description: Referencia de la transferencia o del recibo. Queda en la bitácora y on-chain solo viaja su hash; no debe contener datos personales.
     RegistrarPagoMulta:
       type: object
@@ -1105,7 +1271,8 @@ components:
           format: date
         referenciaExterna:
           type: string
-          description: Referencia del pago real realizado fuera del sistema.
+          maxLength: 200
+          description: Referencia del pago real realizado fuera del sistema. Queda en la bitácora y on-chain solo viaja su hash; no debe contener datos personales.
     Pago:
       type: object
       required: [id, periodo, monto, estado]
@@ -1115,15 +1282,25 @@ components:
           format: uuid
         periodo:
           type: string
+        vence:
+          type: string
+          format: date
+        fechaPago:
+          type: string
+          format: date
         monto:
           $ref: '#/components/schemas/Dinero'
         multa:
           $ref: '#/components/schemas/Dinero'
+          description: Multa por mora que el pago sumó a la deuda, calculada on-chain.
         estado:
           type: string
           enum: [PENDIENTE_APROBACION, PENDIENTE_ONCHAIN, REGISTRADO, RECHAZADO]
         txHash:
           type: [string, 'null']
+        motivoRechazo:
+          type: string
+          description: Rechazo del administrador o del oráculo.
     Verificacion:
       type: object
       required: [valido]

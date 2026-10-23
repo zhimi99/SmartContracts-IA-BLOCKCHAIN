@@ -1,3 +1,4 @@
+import type { Hex } from "../domain/modelos.js";
 import type {
   Almacen,
   Cifrador,
@@ -18,6 +19,10 @@ export interface Opciones {
   readonly exigirMfaAdmin: boolean;
   /** Se aceptan URL `http` para webhooks (solo desarrollo). */
   readonly webhooksHttp: boolean;
+  /** Proxy del `LeaseManager`: dominio EIP-712 de las firmas de las partes. Sin él no se puede firmar. */
+  readonly leaseManager?: Hex;
+  /** Explorador de bloques para los enlaces `explorerUrl` del contrato. */
+  readonly exploradorUrl?: string;
 }
 
 export interface Dependencias {

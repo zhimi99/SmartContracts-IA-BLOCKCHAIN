@@ -3,8 +3,20 @@ import type { Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { createRemoteJWKSet } from "jose";
 import { type Logger, pino } from "pino";
+import { AplicarResultadoOperacion } from "./application/aplicar-resultado-operacion.js";
 import { AplicarResultadoOraculo } from "./application/aplicar-resultado-oraculo.js";
 import { ListarAuditoria } from "./application/auditoria.js";
+import {
+  ActivarContrato,
+  DecidirSolicitud,
+  FirmarContrato,
+  GenerarContrato,
+  ListarPagos,
+  ObtenerContrato,
+  RegistrarPago,
+  RegistrarPagoMulta,
+  TerminarContrato,
+} from "./application/contratos.js";
 import type { Dependencias } from "./application/dependencias.js";
 import { AgregarParte, CrearExpediente, ObtenerExpediente } from "./application/expedientes.js";
 import { DecidirRevision, ObtenerValidacion } from "./application/revision.js";
@@ -12,6 +24,7 @@ import { RevocarAtestacion } from "./application/revocar-atestacion.js";
 import { SubirDocumento } from "./application/subir-documento.js";
 import { ValidarDocumento } from "./application/validar-documento.js";
 import { VerificarDocumento } from "./application/verificar-documento.js";
+import { VigilarMora } from "./application/vigilar-mora.js";
 import { EntregarWebhook, RepartirEvento, SuscribirWebhook } from "./application/webhooks.js";
 import type { Configuracion } from "./config.js";
 import { POLITICA_VIGENTE, politica } from "./domain/politica.js";
@@ -31,13 +44,16 @@ import { RepositorioIdempotencia } from "./infrastructure/persistencia/idempoten
 import type { PrismaClient } from "./infrastructure/persistencia/prisma/client.js";
 import { UnidadDeTrabajoPrisma } from "./infrastructure/persistencia/repositorios.js";
 import { GeneradorAleatorio, HuellasSha256, RelojSistema } from "./infrastructure/sistema.js";
+import { TareaPeriodica } from "./infrastructure/tareas/tarea-periodica.js";
 
 export interface Api {
   readonly http: NestFastifyApplication;
   readonly despachador: DespachadorOutbox;
+  /** Vigilancia de mora (ADR 0019); `ejecutar()` hace una pasada a demanda. */
+  readonly vigilanteMora: TareaPeriodica;
   readonly prisma: PrismaClient;
   readonly registro: Logger;
-  /** Arranca el despachador del outbox y los consumidores de las colas. */
+  /** Arranca el despachador del outbox, los consumidores de las colas y la vigilancia de mora. */
   iniciar(): Promise<void>;
   detener(): Promise<void>;
 }
@@ -72,8 +88,16 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
     entregas,
     reloj,
     ids: new GeneradorAleatorio(),
-    opciones: { exigirMfaAdmin: config.exigirMfaAdmin, webhooksHttp: config.webhooksHttp },
+    opciones: {
+      exigirMfaAdmin: config.exigirMfaAdmin,
+      webhooksHttp: config.webhooksHttp,
+      ...(config.leaseManager ? { leaseManager: config.leaseManager } : {}),
+      ...(config.exploradorUrl ? { exploradorUrl: config.exploradorUrl } : {}),
+    },
   };
+  if (!config.leaseManager) {
+    registro.warn("Sin API_LEASE_MANAGER: las partes no podrán firmar contratos hasta configurarlo");
+  }
 
   const tokens = new ServicioTokens({
     claveSupabase: config.supabase.jwksUrl
@@ -98,6 +122,15 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
       verificarDocumento: new VerificarDocumento(d),
       listarAuditoria: new ListarAuditoria(d),
       suscribirWebhook: new SuscribirWebhook(d),
+      generarContrato: new GenerarContrato(d),
+      obtenerContrato: new ObtenerContrato(d),
+      listarPagos: new ListarPagos(d),
+      firmarContrato: new FirmarContrato(d),
+      activarContrato: new ActivarContrato(d),
+      registrarPago: new RegistrarPago(d),
+      registrarPagoMulta: new RegistrarPagoMulta(d),
+      terminarContrato: new TerminarContrato(d),
+      decidirSolicitud: new DecidirSolicitud(d),
     },
     tokens,
     idempotencia: new RepositorioIdempotencia(prisma),
@@ -108,11 +141,19 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
 
   const colas = crearColas(conexion);
   const despachador = new DespachadorOutbox(prisma, colas, registro);
+  const vigilarMora = new VigilarMora(d);
+  const vigilanteMora = new TareaPeriodica(
+    "vigilancia-mora",
+    config.vigilanciaMoraMs,
+    () => vigilarMora.ejecutar(),
+    registro,
+  );
   let trabajadores: Worker[] = [];
 
   return {
     http,
     despachador,
+    vigilanteMora,
     prisma,
     registro,
     async iniciar() {
@@ -121,6 +162,7 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
         {
           validar: new ValidarDocumento(d),
           aplicarResultado: new AplicarResultadoOraculo(d),
+          aplicarResultadoOperacion: new AplicarResultadoOperacion(d),
           repartir: new RepartirEvento(d),
           entregar: new EntregarWebhook(d),
         },
@@ -128,8 +170,10 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
       );
       for (const trabajador of trabajadores) void trabajador.run();
       despachador.iniciar();
+      vigilanteMora.iniciar();
     },
     async detener() {
+      await vigilanteMora.detener();
       await despachador.detener();
       await Promise.all(trabajadores.map((t) => t.close()));
       await Promise.all([...colas.values()].map(({ cola }) => cola.close()));

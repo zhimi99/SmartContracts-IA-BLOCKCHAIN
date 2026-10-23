@@ -4,6 +4,8 @@
 //   node scripts/version.mjs preparar <x.y.z> [--fecha AAAA-MM-DD]   mueve [Sin publicar] a una versión nueva
 //   node scripts/version.mjs notas <x.y.z>                           imprime las notas de esa versión
 //   node scripts/version.mjs verificar                               valida el CHANGELOG contra package.json
+//
+// Los paquetes que se publican con cada versión (PAQUETES_PUBLICADOS) llevan la misma versión que el módulo.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,6 +14,9 @@ const SIN_PUBLICAR = "Sin publicar";
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const ENCABEZADO = /^## \[([^\]]+)\](?: - (\d{4}-\d{2}-\d{2}))?\s*$/;
 const ENLACE = /^\[([^\]]+)\]: (\S+)\s*$/;
+
+/** Paquetes que se adjuntan a cada GitHub Release; su versión es la del módulo. */
+export const PAQUETES_PUBLICADOS = ["packages/sdk/package.json"];
 
 export class ErrorDeVersion extends Error {}
 
@@ -94,12 +99,23 @@ export function verificar(changelog, version) {
   return errores;
 }
 
+/** Errores de los paquetes publicados cuya versión no es la del módulo; vacío si están alineados. */
+export function desalineados(version, paquetes) {
+  return Object.entries(paquetes)
+    .filter(([, paquete]) => paquete.version !== version)
+    .map(([ruta, paquete]) => `${ruta} declara ${paquete.version}, pero el módulo está en ${version}`);
+}
+
 function main([comando, ...args]) {
   const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
   const rutaChangelog = join(raiz, "CHANGELOG.md");
   const rutaPaquete = join(raiz, "package.json");
   const changelog = readFileSync(rutaChangelog, "utf8");
   const paquete = JSON.parse(readFileSync(rutaPaquete, "utf8"));
+  const publicados = Object.fromEntries(
+    PAQUETES_PUBLICADOS.map((ruta) => [ruta, JSON.parse(readFileSync(join(raiz, ruta), "utf8"))]),
+  );
+  const guardar = (ruta, datos) => writeFileSync(ruta, `${JSON.stringify(datos, null, 2)}\n`);
 
   switch (comando) {
     case "preparar": {
@@ -108,15 +124,22 @@ function main([comando, ...args]) {
       const fecha = i === -1 ? new Date().toISOString().slice(0, 10) : args[i + 1];
       writeFileSync(rutaChangelog, preparar(changelog, version, fecha));
       paquete.version = version;
-      writeFileSync(rutaPaquete, `${JSON.stringify(paquete, null, 2)}\n`);
-      console.log(`Versión ${version} preparada en CHANGELOG.md y package.json`);
+      guardar(rutaPaquete, paquete);
+      for (const [ruta, publicado] of Object.entries(publicados)) {
+        publicado.version = version;
+        guardar(join(raiz, ruta), publicado);
+      }
+      console.log(`Versión ${version} preparada en CHANGELOG.md, package.json y los paquetes publicados`);
       return;
     }
     case "notas":
       console.log(seccion(changelog, args[0]));
       return;
     case "verificar": {
-      const errores = verificar(changelog, paquete.version);
+      const errores = [
+        ...verificar(changelog, paquete.version),
+        ...desalineados(paquete.version, publicados),
+      ];
       if (errores.length) throw new ErrorDeVersion(errores.join("\n"));
       console.log(`CHANGELOG coherente con la versión ${paquete.version}`);
       return;

@@ -16,6 +16,8 @@ import { ReceptorWebhooks } from "./receptor-webhooks.js";
 import { SupabaseSimulado } from "./supabase-simulado.js";
 
 export const CHAIN_ID = 31_337;
+/** Proxy del `LeaseManager` simulado: dominio EIP-712 de las firmas de las partes. */
+export const LEASE_MANAGER: Hex = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 export const PLATAFORMA = { clienteId: "plataforma-bemani", secreto: "secreto-de-la-plataforma-de-pruebas" };
 export const SOLO_LECTURA = { clienteId: "tablero-solo-lectura", secreto: "secreto-del-tablero-de-pruebas" };
 
@@ -84,6 +86,9 @@ export class EntornoApi {
       IDP_URL: idp.url,
       IDP_TOKEN_SERVICIO: TOKEN_IDP,
       API_WEBHOOKS_HTTP: "true",
+      API_LEASE_MANAGER: LEASE_MANAGER,
+      API_EXPLORADOR_URL: "http://explorador.local/",
+      API_VIGILANCIA_MORA_S: "0",
       ...ajustes,
     });
     const api = await crearApi(config, { registro: pino({ level: "silent" }) });
@@ -94,7 +99,7 @@ export class EntornoApi {
       supabase,
       idp,
       receptor,
-      new OraculoSimulado(redis, CHAIN_ID, () => entorno.administradores),
+      new OraculoSimulado(redis, CHAIN_ID, () => entorno.administradores, LEASE_MANAGER),
       new CustodiaHkdf(Buffer.from(semilla, "hex"), CHAIN_ID),
       redis,
       directorio,

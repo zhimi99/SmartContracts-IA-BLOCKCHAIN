@@ -4,6 +4,27 @@ import atestar from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.a
 import atestarRevision from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.atestar-documento.revision.json" with {
   type: "json",
 };
+import operarActivar from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.activar.json" with {
+  type: "json",
+};
+import operarCrear from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.crear.json" with {
+  type: "json",
+};
+import operarFirmar from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.firmar.json" with {
+  type: "json",
+};
+import operarLiquidarDeuda from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.liquidar-deuda.json" with {
+  type: "json",
+};
+import operarMarcarMora from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.marcar-mora.json" with {
+  type: "json",
+};
+import operarRegistrarPago from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.registrar-pago.json" with {
+  type: "json",
+};
+import operarTerminar from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.operar-arriendo.terminar.json" with {
+  type: "json",
+};
 import resultado from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.resultado-atestacion.json" with {
   type: "json",
 };
@@ -17,6 +38,15 @@ import revocacionRechazada from "@gobernanza/api-contract/events/internos/ejempl
   type: "json",
 };
 import revocado from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.resultado-atestacion.revocado.json" with {
+  type: "json",
+};
+import resultadoCrear from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.resultado-operacion.crear.json" with {
+  type: "json",
+};
+import resultadoOperacion from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.resultado-operacion.json" with {
+  type: "json",
+};
+import resultadoRechazado from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.resultado-operacion.rechazada.json" with {
   type: "json",
 };
 import revocar from "@gobernanza/api-contract/events/internos/ejemplos/oraculo.revocar-atestacion.json" with {
@@ -33,6 +63,7 @@ import {
 import type { MensajeSaliente } from "../../../src/domain/puertos.js";
 import {
   aEventoDominio,
+  aResultadoOperacion,
   aResultadoOraculo,
   MensajeInvalido,
   validarSaliente,
@@ -55,6 +86,19 @@ describe("mensajes internos con el oráculo", () => {
     expect(() =>
       validarSaliente({ destino: "oraculo.atestaciones", trabajo: "revocar-atestacion", datos: revocar }),
     ).not.toThrow();
+    for (const datos of [
+      operarActivar,
+      operarCrear,
+      operarFirmar,
+      operarLiquidarDeuda,
+      operarMarcarMora,
+      operarRegistrarPago,
+      operarTerminar,
+    ]) {
+      expect(() =>
+        validarSaliente({ destino: "oraculo.atestaciones", trabajo: "operar-arriendo", datos }),
+      ).not.toThrow();
+    }
   });
 
   it("falla dentro del caso de uso si un mensaje saliente no cumple el contrato", () => {
@@ -88,7 +132,53 @@ describe("mensajes internos con el oráculo", () => {
     expect(aResultadoOraculo({ ...rechazado, detalle: "revert" })).toHaveProperty("detalle", "revert");
   });
 
+  it("convierte el resultado de cada operación del arriendo con los montos en centavos", () => {
+    expect(aResultadoOperacion(resultadoOperacion)).toEqual({
+      estado: "EJECUTADA",
+      operacionId: resultadoOperacion.operacionId,
+      contratoId: resultadoOperacion.contratoId,
+      tipo: "REGISTRAR_PAGO",
+      ocurridoEn: new Date(resultadoOperacion.ocurridoEn),
+      leaseId: "7",
+      txHash: resultadoOperacion.txHash,
+      bloque: 41_877,
+      efecto: { periodo: 2, multa: 2_250n },
+      arriendo: { estado: "ACTIVO", periodosPagados: 3, deuda: 2_250n },
+      autorizador: resultadoOperacion.autorizador.toLowerCase(),
+    });
+    expect(aResultadoOperacion(resultadoCrear)).toMatchObject({ tipo: "CREAR", efecto: {} });
+    expect(
+      aResultadoOperacion({
+        ...resultadoCrear,
+        operacion: "TERMINAR",
+        efecto: { aArrendador: "1250", aArrendatario: "88750", firmante: operarFirmar.parametros.firmante },
+      }),
+    ).toMatchObject({
+      efecto: {
+        aArrendador: 1_250n,
+        aArrendatario: 88_750n,
+        firmante: operarFirmar.parametros.firmante.toLowerCase(),
+      },
+    });
+    expect(aResultadoOperacion(resultadoRechazado)).toEqual({
+      estado: "RECHAZADA",
+      operacionId: resultadoRechazado.operacionId,
+      contratoId: resultadoRechazado.contratoId,
+      tipo: "REGISTRAR_PAGO",
+      ocurridoEn: new Date(resultadoRechazado.ocurridoEn),
+      motivo: "PERIODO_NO_PENDIENTE",
+      detalle: resultadoRechazado.detalle,
+    });
+    expect(aResultadoOperacion({ ...resultadoRechazado, txHash: resultadoCrear.txHash })).toHaveProperty(
+      "txHash",
+      resultadoCrear.txHash,
+    );
+  });
+
   it("no reintenta mensajes que no cumplen el contrato", () => {
+    expect(() => aResultadoOperacion({ ...resultadoOperacion, arriendo: undefined })).toThrow(
+      MensajeInvalido,
+    );
     expect(() => aResultadoOraculo({ ...resultado, estado: "DESCONOCIDO" })).toThrow(MensajeInvalido);
     expect(() => aEventoDominio({ id: "x", type: "documento.validado" })).toThrow(MensajeInvalido);
   });

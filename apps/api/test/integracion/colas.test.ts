@@ -144,6 +144,7 @@ describe("mensajes que no se reintentan", () => {
   it.each([
     [COLA_RESULTADOS_ORACULO, "resultado-atestacion", { documentoId: "no-es-uuid" }],
     [COLA_RESULTADOS_ORACULO, "resultado-operacion", { operacionId: randomUUID() }],
+    [COLA_RESULTADOS_ORACULO, "resultado-desconocido", {}],
     [COLA_EVENTOS, "evento-desconocido", {}],
     [COLA_VALIDACIONES, "validar-documento", {}],
   ])("deja fallido sin reintentos un trabajo inválido en %s (%s)", async (nombreCola, nombre, datos) => {
@@ -164,6 +165,26 @@ describe("mensajes que no se reintentan", () => {
         estado: "RECHAZADO",
         ocurridoEn: new Date().toISOString(),
         motivo: "TRANSACCION_REVERTIDA",
+      },
+      { jobId: id },
+    );
+    const { trabajo, estado } = await terminado(COLA_RESULTADOS_ORACULO, id);
+    expect(estado).toBe("completed");
+    expect(trabajo.returnvalue).toBe("IGNORADO");
+  });
+
+  it("ignora el resultado de una operación del arriendo desconocida", async () => {
+    const id = randomUUID();
+    await cola(COLA_RESULTADOS_ORACULO).add(
+      "resultado-operacion",
+      {
+        id,
+        operacionId: randomUUID(),
+        contratoId: randomUUID(),
+        operacion: "ACTIVAR",
+        estado: "RECHAZADA",
+        ocurridoEn: new Date().toISOString(),
+        motivo: "DECISION_VENCIDA",
       },
       { jobId: id },
     );

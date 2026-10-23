@@ -7,6 +7,7 @@ import {
   Worker,
 } from "bullmq";
 import type { Logger } from "pino";
+import type { AplicarResultadoOperacion } from "../../application/aplicar-resultado-operacion.js";
 import type { AplicarResultadoOraculo } from "../../application/aplicar-resultado-oraculo.js";
 import type { ValidarDocumento } from "../../application/validar-documento.js";
 import type { EntregarWebhook, RepartirEvento } from "../../application/webhooks.js";
@@ -14,6 +15,7 @@ import type { EventoDominio } from "../../domain/modelos.js";
 import type { ColaEntregas } from "../../domain/puertos.js";
 import {
   aEventoDominio,
+  aResultadoOperacion,
   aResultadoOraculo,
   COLA_EVENTOS,
   COLA_ORACULO,
@@ -24,6 +26,7 @@ import {
   TRABAJO_ENTREGA,
   TRABAJO_EVENTO,
   TRABAJO_RESULTADO_ATESTACION,
+  TRABAJO_RESULTADO_OPERACION,
   TRABAJO_VALIDAR,
 } from "./mensajes.js";
 
@@ -73,6 +76,7 @@ export class ColaEntregasBullmq implements ColaEntregas {
 export interface CasosTrabajadores {
   readonly validar: ValidarDocumento;
   readonly aplicarResultado: AplicarResultadoOraculo;
+  readonly aplicarResultadoOperacion: AplicarResultadoOperacion;
   readonly repartir: RepartirEvento;
   readonly entregar: EntregarWebhook;
 }
@@ -125,10 +129,10 @@ export function crearTrabajadores(
   return [
     validaciones,
     trabajador(COLA_RESULTADOS_ORACULO, 4, async (trabajo) => {
-      if (trabajo.name !== TRABAJO_RESULTADO_ATESTACION) {
-        // `resultado-operacion` llega con los contratos (v0.7.0): queda fallido para reprocesarlo entonces.
-        throw new UnrecoverableError(`Trabajo no soportado todavía: ${trabajo.name}`);
+      if (trabajo.name === TRABAJO_RESULTADO_OPERACION) {
+        return casos.aplicarResultadoOperacion.ejecutar(aResultadoOperacion(trabajo.data));
       }
+      exigirNombre(trabajo, TRABAJO_RESULTADO_ATESTACION);
       return casos.aplicarResultado.ejecutar(aResultadoOraculo(trabajo.data));
     }),
     trabajador(COLA_EVENTOS, 4, (trabajo) => {

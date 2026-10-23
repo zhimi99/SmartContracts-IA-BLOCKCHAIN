@@ -27,8 +27,11 @@ describe("configuración de la API", () => {
       exigirMfaAdmin: false,
       webhooksHttp: false,
       nivelRegistro: "info",
+      vigilanciaMoraMs: 3_600_000,
     });
     expect(c.supabase.jwtSecreto).toBeUndefined();
+    expect(c.leaseManager).toBeUndefined();
+    expect(c.exploradorUrl).toBeUndefined();
     expect(Buffer.from(c.claveMaestra).toString("hex")).toBe(CLAVE);
     expect(c.semillaCustodia.byteLength).toBe(32);
   });
@@ -62,6 +65,18 @@ describe("configuración de la API", () => {
     expect(c.webhooksHttp).toBe(true);
   });
 
+  it("lee el LeaseManager, el explorador de bloques y el intervalo de la vigilancia de mora", () => {
+    const c = leerConfiguracion({
+      ...BASE,
+      API_LEASE_MANAGER: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+      API_EXPLORADOR_URL: "https://sepolia.etherscan.io",
+      API_VIGILANCIA_MORA_S: "0",
+    });
+    expect(c.leaseManager).toBe("0x5FbDB2315678afecb367f032d93F642f64180aa3");
+    expect(c.exploradorUrl).toBe("https://sepolia.etherscan.io");
+    expect(c.vigilanciaMoraMs).toBe(0);
+  });
+
   it("informa todos los errores juntos", () => {
     let error: unknown;
     try {
@@ -72,6 +87,9 @@ describe("configuración de la API", () => {
         API_CLAVE_MAESTRA: "abc",
         API_ALMACEN: "s3",
         API_CUENTAS_SERVICIO: '[{"clienteId": "x", "secretoSha256": "no-hex", "scopes": []}]',
+        API_LEASE_MANAGER: "0x1234",
+        API_EXPLORADOR_URL: "explorador",
+        API_VIGILANCIA_MORA_S: "-5",
       });
     } catch (e) {
       error = e;
@@ -89,6 +107,9 @@ describe("configuración de la API", () => {
       "API_ALMACEN debe ser disco o supabase",
       "API_CUENTAS_SERVICIO debe ser una lista JSON",
       "Falta IDP_URL",
+      "API_LEASE_MANAGER debe ser una dirección 0x de 20 bytes",
+      "API_EXPLORADOR_URL debe ser una URL",
+      "API_VIGILANCIA_MORA_S debe ser un entero mayor o igual que 0",
     ]) {
       expect(mensaje).toContain(esperado);
     }

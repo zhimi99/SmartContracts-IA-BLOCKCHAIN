@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { ErrorDeVersion, preparar, seccion, verificar } from "./version.mjs";
+import { desalineados, ErrorDeVersion, PAQUETES_PUBLICADOS, preparar, seccion, verificar } from "./version.mjs";
 
 const REPO = "https://github.com/org/repo";
 
@@ -95,5 +95,24 @@ describe("verificar", () => {
     const raiz = new URL("../", import.meta.url);
     const { version } = JSON.parse(readFileSync(new URL("package.json", raiz), "utf8"));
     assert.deepEqual(verificar(readFileSync(new URL("CHANGELOG.md", raiz), "utf8"), version), []);
+  });
+});
+
+describe("desalineados", () => {
+  it("detecta paquetes publicados con otra versión que el módulo", () => {
+    const paquetes = {
+      "packages/sdk/package.json": { version: "0.6.0" },
+      "packages/otro/package.json": { version: "0.7.0" },
+    };
+    assert.deepEqual(desalineados("0.7.0", paquetes), [
+      "packages/sdk/package.json declara 0.6.0, pero el módulo está en 0.7.0",
+    ]);
+  });
+
+  it("los paquetes publicados del repositorio llevan la versión del módulo", () => {
+    const raiz = new URL("../", import.meta.url);
+    const leer = (ruta) => JSON.parse(readFileSync(new URL(ruta, raiz), "utf8"));
+    const paquetes = Object.fromEntries(PAQUETES_PUBLICADOS.map((ruta) => [ruta, leer(ruta)]));
+    assert.deepEqual(desalineados(leer("package.json").version, paquetes), []);
   });
 });

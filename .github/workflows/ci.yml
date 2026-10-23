@@ -138,6 +138,25 @@ jobs:
       - run: pnpm --filter @gobernanza/api build
       - run: docker build -f apps/api/Dockerfile -t gobernanza-api:ci .
 
+  sdk:
+    name: SDK (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tipos generados al día con openapi.yaml
+        run: pnpm --filter @gobernanza/sdk generar:verificar
+      - run: pnpm --filter @gobernanza/sdk lint
+      - run: pnpm --filter @gobernanza/sdk typecheck
+      - run: pnpm --filter @gobernanza/sdk test:cobertura
+      - run: pnpm --filter @gobernanza/sdk build
+      - run: pnpm --filter @gobernanza/sdk pack --pack-destination "$RUNNER_TEMP"
+
   red-besu:
     name: Red Besu (QBFT)
     runs-on: ubuntu-latest

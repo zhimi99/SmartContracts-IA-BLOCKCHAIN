@@ -1,3 +1,4 @@
+import type { Hex } from "./domain/modelos.js";
 import type { CuentaServicioConfigurada } from "./infrastructure/auth/tokens.js";
 
 export interface Configuracion {
@@ -30,6 +31,12 @@ export interface Configuracion {
         readonly bucket: string;
       };
   readonly idp: { readonly url: string; readonly token: string };
+  /** Proxy del `LeaseManager` (ADR 0016): sin él, las partes no pueden firmar el contrato. */
+  readonly leaseManager?: Hex;
+  /** Explorador de bloques para los enlaces del contrato (Blockscout de `infra/besu`). */
+  readonly exploradorUrl?: string;
+  /** Cada cuánto se buscan contratos en mora, en milisegundos; 0 la desactiva (ADR 0019). */
+  readonly vigilanciaMoraMs: number;
   readonly exigirMfaAdmin: boolean;
   readonly webhooksHttp: boolean;
   readonly nivelRegistro: string;
@@ -40,6 +47,7 @@ export class ConfiguracionInvalida extends Error {
 }
 
 const HEX32 = /^(0x)?[0-9a-fA-F]{64}$/;
+const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
 const SCOPES = new Set(["expedientes:write", "webhooks:write"]);
 
 /** Lee la configuración del entorno (ver `.env.example`); falla con todos los errores juntos. */
@@ -88,6 +96,17 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     errores.push("API_ALMACEN debe ser disco o supabase");
   }
 
+  const leaseManager = opcional("API_LEASE_MANAGER");
+  if (leaseManager && !DIRECCION.test(leaseManager)) {
+    errores.push("API_LEASE_MANAGER debe ser una dirección 0x de 20 bytes");
+  }
+  const exploradorUrl = opcional("API_EXPLORADOR_URL");
+  if (exploradorUrl && !URL.canParse(exploradorUrl)) errores.push("API_EXPLORADOR_URL debe ser una URL");
+  const vigilanciaMora = Number(texto("API_VIGILANCIA_MORA_S", "3600"));
+  if (!Number.isInteger(vigilanciaMora) || vigilanciaMora < 0) {
+    errores.push("API_VIGILANCIA_MORA_S debe ser un entero mayor o igual que 0");
+  }
+
   const configuracion: Configuracion = {
     puerto: entero("API_PUERTO", 3000),
     databaseUrl: texto("DATABASE_URL"),
@@ -108,6 +127,9 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     semillaCustodia: clave("API_SEMILLA_CUSTODIA"),
     almacen,
     idp: { url: texto("IDP_URL"), token: texto("IDP_TOKEN_SERVICIO") },
+    ...(leaseManager ? { leaseManager: leaseManager as Hex } : {}),
+    ...(exploradorUrl ? { exploradorUrl } : {}),
+    vigilanciaMoraMs: vigilanciaMora * 1000,
     exigirMfaAdmin: booleano("API_EXIGIR_MFA_ADMIN"),
     webhooksHttp: booleano("API_WEBHOOKS_HTTP"),
     nivelRegistro: texto("API_NIVEL_REGISTRO", "info"),

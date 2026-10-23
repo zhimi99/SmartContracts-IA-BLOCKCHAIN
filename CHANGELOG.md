@@ -6,6 +6,48 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.7.0] - 2026-10-23
+
+Quinto incremento del OE4: la API lleva el contrato de arriendo on-chain de punta a punta, y la plataforma la consume con un SDK tipado.
+
+### Añadido
+
+- **Contratos y pagos en la API (`apps/api`, OE4, ADR 0019)**:
+  - `POST /v1/expedientes/{id}/contrato` genera el contrato con el calendario de pagos y pide al oráculo registrarlo on-chain con las atestaciones de ambas partes; si el oráculo lo rechaza, queda `BORRADOR` con el motivo y se puede generar otra vez;
+  - cada parte firma los términos con su cuenta custodiada (EIP-712 `LeaseSignature`), y el administrador confirma el depósito para activarlo;
+  - pagos mensuales, pagos de multas y terminación;
+  - `GET /v1/contratos/{id}/pagos` lista los pagos con su estado, multa y transacción.
+- **Solicitudes que aprueba el administrador**:
+  - lo que pide una parte (pago, pago de multas o terminación) queda en `solicitudesPendientes` del contrato;
+  - el administrador lo decide con `POST /v1/solicitudes/{id}/decision`;
+  - una aprobación se firma con `DecisionArriendo` y va al oráculo, y un rechazo queda en la API.
+- **Vigilancia de mora**: una tarea periódica (`API_VIGILANCIA_MORA_S`) pide `MARCAR_MORA` cuando termina el plazo de gracia del período pendiente, sin adelantarse a un pago que espera aprobación.
+- **Estado on-chain en la API**:
+  - el contrato refleja el estado, los períodos pagados y la deuda que informa el oráculo;
+  - el expediente pasa a `CONTRATADO` y a `CERRADO`;
+  - se notifican los webhooks `contrato.validado`, `contrato.firmado`, `contrato.activo`, `pago.registrado`, `contrato.en_mora` y `contrato.terminado`.
+- **SDK TypeScript (`packages/sdk`)** para el frontend React + Vite y el backend Next.js de la plataforma:
+  - cliente tipado generado desde `openapi.yaml` (openapi-typescript y openapi-fetch);
+  - token de cuentas de servicio con caché, verificador de webhooks con Web Crypto y errores RFC 9457 como `ErrorApi`;
+  - CI comprueba que los tipos coincidan con el contrato, y cada GitHub Release adjunta el paquete `gobernanza-sdk-X.Y.Z.tgz`.
+- Variables `API_LEASE_MANAGER`, `API_EXPLORADOR_URL` y `API_VIGILANCIA_MORA_S` en `.env.example`.
+- Migración aditiva `contratos_y_pagos` con las tablas `contrato` y `operacion_contrato`, y el índice único parcial que impide duplicar una operación vigente.
+- ADR 0019 (contratos y pagos en la API, solicitudes, vigilancia de mora y SDK).
+- Pruebas: la API pasa de 88 a 139 (89 unitarias y 50 de integración) y mantiene la cobertura del 96 % de sentencias y 89 % de ramas.
+  - Las de integración recorren el contrato completo con un oráculo simulado que reproduce las reglas del `LeaseManager`.
+  - Las unitarias comprueban los vectores EIP-712 compartidos con el oráculo.
+  - El SDK suma 13 pruebas, con cobertura del 100 % de líneas.
+
+### Cambiado
+
+- Política v1: suma `diasGracia: 5` y `multaBps: 500` (multa del 5 % del canon por pago fuera de plazo).
+- Contrato público:
+  - `Contrato` informa `diaDePago`, `politicaVersion`, `calendario`, `motivoRechazo`, `solicitudesPendientes` y el `txHash` de cada firma;
+  - `Pago` informa `vence`, `fechaPago` y `motivoRechazo`;
+  - la terminación admite al arrendador, al arrendatario y al administrador;
+  - los endpoints de contratos documentan sus respuestas 401, 403 y 404.
+- `pnpm version:preparar` actualiza también la versión del SDK, y `version:verificar` comprueba que coincida con la del módulo.
+
 ## [0.6.0] - 2026-10-23
 
 Cuarto incremento del OE4: la API de integración une la plataforma, el motor IDP y el oráculo para los documentos, de punta a punta.
@@ -162,7 +204,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.6.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.3.0...v0.4.0
