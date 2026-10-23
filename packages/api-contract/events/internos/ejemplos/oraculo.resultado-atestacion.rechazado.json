@@ -1,0 +1,8 @@
+{
+  "id": "9e8d7c6b-5a49-4382-9170-6f5e4d3c2b1a",
+  "documentoId": "a3d5f7b9-1c2e-4a6b-8d0f-2e4c6a8b0d13",
+  "estado": "RECHAZADO",
+  "ocurridoEn": "2027-01-15T12:00:01Z",
+  "motivo": "FIRMANTE_NO_AUTORIZADO",
+  "detalle": "0x859f5418FB4d17e590E100A52b7E792729936653 no está en la lista de firmantes del IDP"
+}

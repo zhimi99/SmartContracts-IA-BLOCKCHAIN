@@ -1,0 +1,38 @@
+{
+  "name": "@gobernanza/oracle",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Microservicio oráculo: verifica resultados firmados por el motor IDP y los atesta en EAS (OE4)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run --project unit",
+    "test:integracion": "vitest run --project integracion",
+    "start": "node dist/main.js",
+    "test:cobertura": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@gobernanza/api-contract": "workspace:*",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "bullmq": "^6.4.0",
+    "ioredis": "^5.11.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "viem": "^2.57.10"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.2",
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "@vitest/coverage-v8": "^5.0.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

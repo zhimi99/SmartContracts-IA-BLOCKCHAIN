@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gobernanza.smartuz.net/schemas/internos/oraculo.atestar-documento.json",
+  "title": "AtestarDocumento",
+  "description": "Mensaje interno de la API al oráculo (cola oraculo.atestaciones): pide atestar en EAS un documento que el motor IDP aprobó. `resultado` es el mensaje EIP-712 ResultadoValidacion tal como lo firmó el IDP (dominio GobernanzaIDP v1, ADR 0007 y 0014).",
+  "type": "object",
+  "required": ["id", "documentoId", "receptor", "resultado", "firma"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid", "description": "Identificador del mensaje." },
+    "documentoId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Clave de idempotencia: un documento se atesta una sola vez."
+    },
+    "receptor": {
+      "$ref": "#/$defs/direccion",
+      "description": "Dirección custodiada de la parte dueña del documento (recipient de la atestación)."
+    },
+    "resultado": {
+      "type": "object",
+      "required": ["docHash", "tipo", "score", "modelVersion", "decision", "emitidoEn"],
+      "additionalProperties": false,
+      "properties": {
+        "docHash": { "$ref": "#/$defs/bytes32", "description": "SHA-256 del archivo original." },
+        "tipo": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "1 CEDULA, 2 CONTRATO_ARRIENDO, 3 ROL_DE_PAGOS, 4 CERTIFICADO_PROPIEDAD, 5 PLANILLA_SERVICIOS."
+        },
+        "score": { "type": "integer", "minimum": 0, "maximum": 10000, "description": "Puntos básicos." },
+        "modelVersion": { "$ref": "#/$defs/bytes32", "description": "Versión de modelo y política en UTF-8, rellenada a 32 bytes." },
+        "decision": { "type": "integer", "minimum": 1, "maximum": 3, "description": "1 APROBADO, 2 REVISION_HUMANA, 3 RECHAZADO." },
+        "emitidoEn": { "type": "integer", "minimum": 0, "description": "Segundos Unix." }
+      }
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^0x[a-fA-F0-9]{130}$",
+      "description": "Firma EIP-712 de 65 bytes del motor IDP."
+    },
+    "firmante": {
+      "$ref": "#/$defs/direccion",
+      "description": "Informativo: el oráculo recupera el firmante de la firma y lo compara con su lista de firmantes autorizados."
+    }
+  },
+  "$defs": {
+    "direccion": { "type": "string", "pattern": "^0x[a-fA-F0-9]{40}$" },
+    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" }
+  }
+}

@@ -17,3 +17,4 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0011](0011-lease-manager-unico.md) | Un solo LeaseManager (UUPS, ERC-5192) sobre EAS y AccessManager | Aceptada |
 | [0012](0012-extractor-dual.md) | Extractor dual: API de LLM y modelo local, con estrategias de respaldo y consenso | Aceptada |
 | [0013](0013-versionado-y-publicacion.md) | Versionado semántico único y publicación con tags y GitHub Releases | Aceptada |
+| [0014](0014-oraculo-idempotente.md) | Oráculo idempotente: transacción prefirmada, estado en PostgreSQL y mensajes internos versionados | Aceptada |

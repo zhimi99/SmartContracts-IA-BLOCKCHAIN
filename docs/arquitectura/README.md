@@ -10,7 +10,7 @@ flowchart TB
   gw --> api["API del módulo (NestJS)<br/>REST /v1 + webhooks, Prisma"]
   api -- "red privada, token de servicio" --> idp["Motor IDP (FastAPI)<br/>OpenCV, PaddleOCR,<br/>Claude + VLM local, reglas"]
   api <--> data[("PostgreSQL, Supabase Storage,<br/>Redis + BullMQ, Vault")]
-  data -- "evento: documento validado" --> oracle["Microservicio Oráculo<br/>verifica firma IA, EIP-712, viem"]
+  data -- "cola: atestar documento" --> oracle["Microservicio Oráculo<br/>verifica firma IA (EIP-712), viem,<br/>transacción prefirmada idempotente"]
   oracle -- "sincroniza estado" --> api
   oracle <-- "tx firmadas / eventos" --> besu
   subgraph besu ["Hyperledger Besu (QBFT, 4 nodos)"]

@@ -1,0 +1,10 @@
+# Contexto de las imágenes que se construyen desde la raíz (apps/oracle, luego apps/api).
+**/node_modules
+**/dist
+**/coverage
+.git
+.env
+.env.*
+services
+packages/contracts
+infra/besu/red
