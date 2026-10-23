@@ -6,6 +6,28 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-10-23
+
+Primer incremento del OE4: oráculo que certifica en EAS los documentos aprobados por el motor IDP.
+
+### Añadido
+
+- **Oráculo de atestaciones (OE4)** en `apps/oracle`, con TypeScript 7, viem, BullMQ y PostgreSQL, en arquitectura hexagonal:
+  - consume `oraculo.atestaciones`, verifica la firma EIP-712 del motor IDP y aplica la política (solo `APROBADO`, firmantes autorizados, antigüedad máxima y receptor válido);
+  - atesta en EAS con vigencia por tipo de documento (365 días para la cédula y el contrato, 90 para el resto);
+  - una sola atestación por documento ante reintentos, caídas o mensajes repetidos: estado en el esquema `oraculo` de PostgreSQL y transacción prefirmada que se difunde de nuevo en lugar de firmarse otra vez;
+  - bitácora de auditoría de solo inserción y resultado publicado en `api.resultados-oraculo`;
+  - endpoint `GET /salud`, cierre ordenado e imagen Docker;
+  - 34 pruebas unitarias y 12 de integración de punta a punta contra anvil, PostgreSQL y Redis, con cobertura del 94 % de líneas.
+- Mensajes internos versionados con JSON Schema en `packages/api-contract/events/internos`: `oraculo.atestar-documento` y `oraculo.resultado-atestacion`.
+- Vector de prueba EIP-712 compartido entre el motor IDP (Python) y el oráculo (TypeScript).
+- ADR 0014 (oráculo idempotente con transacción prefirmada).
+- Job de CI "Oráculo (TypeScript)" con PostgreSQL, Redis y anvil.
+
+### Cambiado
+
+- El motor IDP devuelve `mensajeFirmado`, el mensaje EIP-712 exacto que firmó, para que el oráculo lo verifique sin recalcularlo.
+
 ## [0.2.0] - 2026-10-23
 
 Motor de IA base (OE2) y capa blockchain completa (OE3).
@@ -49,6 +71,7 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.2.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/releases/tag/v0.1.0

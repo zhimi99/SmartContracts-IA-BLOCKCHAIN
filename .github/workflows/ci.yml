@@ -66,6 +66,42 @@ jobs:
       - run: uv run pytest --cov=idp --cov-report=term --cov-fail-under=90
       - run: docker build -t gobernanza-idp:ci .
 
+  oraculo:
+    name: Oráculo (TypeScript)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gobernanza
+          POSTGRES_PASSWORD: gobernanza
+          POSTGRES_DB: gobernanza
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U gobernanza" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - run: pnpm --filter @gobernanza/oracle lint
+      - run: pnpm --filter @gobernanza/oracle typecheck
+      - name: Pruebas unitarias y de integración (anvil, PostgreSQL y Redis) con cobertura
+        run: pnpm --filter @gobernanza/oracle test:cobertura
+      - run: pnpm --filter @gobernanza/oracle build
+      - run: docker build -f apps/oracle/Dockerfile -t gobernanza-oraculo:ci .
+
   red-besu:
     name: Red Besu (QBFT)
     runs-on: ubuntu-latest

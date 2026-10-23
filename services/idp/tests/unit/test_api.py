@@ -1,10 +1,12 @@
 import pytest
+from eth_account import Account
+from eth_account.messages import encode_typed_data
 from fastapi.testclient import TestClient
 
 from idp.api.app import crear_app
 from idp.application.validar_documento import ValidarDocumento
 from idp.domain.modelos import TipoDocumento
-from idp.infrastructure.firmante_eip712 import FirmanteEip712
+from idp.infrastructure.firmante_eip712 import TIPOS_EIP712, FirmanteEip712, dominio_eip712
 from tests.apoyo import AHORA, CEDULA_VALIDA, ExtractorFake, PreprocesadorFake, documento
 
 TOKEN = "token-de-prueba"
@@ -50,6 +52,27 @@ def test_validacion_devuelve_resultado_firmado_en_camel_case(clave_privada: str)
     assert cuerpo["docHash"].startswith("0x") and len(cuerpo["docHash"]) == 66
     assert cuerpo["firma"].startswith("0x") and len(cuerpo["firma"]) == 132
     assert cuerpo["hallazgos"] == []
+
+
+def test_mensaje_firmado_se_verifica_tal_cual(clave_privada: str) -> None:
+    """El oráculo recupera el firmante con el mensaje de la respuesta, sin recalcular score ni fechas."""
+    cuerpo = _enviar(
+        _cliente(clave_privada),
+        nombreDeclarado="María José Pérez López",
+        identificacionDeclarada=CEDULA_VALIDA,
+    ).json()
+    mensaje = cuerpo["mensajeFirmado"]
+    assert mensaje["docHash"] == cuerpo["docHash"]
+    assert mensaje["tipo"] == 1 and mensaje["decision"] == 1
+    assert mensaje["score"] == round(cuerpo["score"] * 10_000)
+    assert bytes.fromhex(mensaje["modelVersion"][2:]).rstrip(b"\0").decode() == cuerpo["modelVersion"]
+
+    firmable = encode_typed_data(
+        domain_data=dominio_eip712(1337),
+        message_types=TIPOS_EIP712,
+        message_data={k: bytes.fromhex(v[2:]) if isinstance(v, str) else v for k, v in mensaje.items()},
+    )
+    assert Account.recover_message(firmable, signature=cuerpo["firma"]) == cuerpo["firmante"]
 
 
 def test_hallazgos_se_serializan_con_severidad(clave_privada: str) -> None:

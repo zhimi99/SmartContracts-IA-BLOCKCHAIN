@@ -1,0 +1,15 @@
+{
+  "id": "0b8f3c2e-5d41-4a7e-9c63-2f1e8d7a6b50",
+  "documentoId": "a3d5f7b9-1c2e-4a6b-8d0f-2e4c6a8b0d13",
+  "receptor": "0xcD41Fa35751333f0EF7752DBB70951DD117c513A",
+  "resultado": {
+    "docHash": "0x5dbc53c1f7c182729c4dcb6d27c5ede1a4c138390964ceab005528c7353f6c64",
+    "tipo": 1,
+    "score": 9512,
+    "modelVersion": "0x636c617564652d6f7075732d352d352f70310000000000000000000000000000",
+    "decision": 1,
+    "emitidoEn": 1800000000
+  },
+  "firma": "0x40da329d8fc47e1b13e571ba8b88be2de623a73d0434170c39e3557a9314a6d3104434e74ef357e1363584ae548b2fbdba985e7ea7ca939f5882ac4a54e461491b",
+  "firmante": "0x859f5418FB4d17e590E100A52b7E792729936653"
+}

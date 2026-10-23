@@ -1,0 +1,42 @@
+import { recoverTypedDataAddress } from "viem";
+import { FirmaInvalida } from "../../domain/errores.js";
+import type { Direccion, Hex, ResultadoValidacion } from "../../domain/modelos.js";
+import type { VerificadorFirma } from "../../domain/puertos.js";
+
+/** Tipos EIP-712 del motor IDP (`services/idp/src/idp/infrastructure/firmante_eip712.py`). */
+export const TIPOS_RESULTADO = {
+  ResultadoValidacion: [
+    { name: "docHash", type: "bytes32" },
+    { name: "tipo", type: "uint8" },
+    { name: "score", type: "uint16" },
+    { name: "modelVersion", type: "bytes32" },
+    { name: "decision", type: "uint8" },
+    { name: "emitidoEn", type: "uint64" },
+  ],
+} as const;
+
+export function dominioIdp(chainId: number) {
+  return { name: "GobernanzaIDP", version: "1", chainId } as const;
+}
+
+export function mensajeResultado(resultado: ResultadoValidacion) {
+  return { ...resultado, emitidoEn: BigInt(resultado.emitidoEn) };
+}
+
+export class VerificadorEip712 implements VerificadorFirma {
+  constructor(private readonly chainId: number) {}
+
+  async recuperarFirmante(resultado: ResultadoValidacion, firma: Hex): Promise<Direccion> {
+    try {
+      return await recoverTypedDataAddress({
+        domain: dominioIdp(this.chainId),
+        types: TIPOS_RESULTADO,
+        primaryType: "ResultadoValidacion",
+        message: mensajeResultado(resultado),
+        signature: firma,
+      });
+    } catch (error) {
+      throw new FirmaInvalida(`No se pudo recuperar el firmante: ${(error as Error).message.split("\n")[0]}`);
+    }
+  }
+}

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from idp.domain.modelos import Decision, ResultadoFirmado, Severidad, TipoDocumento
+from idp.infrastructure.firmante_eip712 import mensaje_eip712
 
 
 class _Base(BaseModel):
@@ -21,6 +22,17 @@ class HallazgoDto(_Base):
     confianza: float | None = None
 
 
+class MensajeFirmadoDto(_Base):
+    """Mensaje EIP-712 `ResultadoValidacion` tal como se firmó: el oráculo lo verifica sin recalcular nada."""
+
+    doc_hash: str = Field(pattern=r"^0x[a-f0-9]{64}$")
+    tipo: int = Field(ge=1, le=255)
+    score: int = Field(ge=0, le=10_000, description="Score en puntos básicos.")
+    model_version: str = Field(pattern=r"^0x[a-f0-9]{64}$", description="modelVersion en UTF-8 como bytes32.")
+    decision: int = Field(ge=1, le=255)
+    emitido_en: int = Field(ge=0, description="Segundos Unix.")
+
+
 class ValidacionDto(_Base):
     tipo: TipoDocumento
     decision: Decision
@@ -32,6 +44,7 @@ class ValidacionDto(_Base):
     emitido_en: datetime
     firma: str = Field(description="Firma EIP-712 del resultado (dominio GobernanzaIDP v1).")
     firmante: str
+    mensaje_firmado: MensajeFirmadoDto
 
     @classmethod
     def desde_dominio(cls, firmado: ResultadoFirmado) -> ValidacionDto:
@@ -50,7 +63,12 @@ class ValidacionDto(_Base):
             emitido_en=r.emitido_en,
             firma=firmado.firma,
             firmante=firmado.firmante,
+            mensaje_firmado=MensajeFirmadoDto.model_validate(_hex(mensaje_eip712(r))),
         )
+
+
+def _hex(mensaje: dict[str, int | bytes]) -> dict[str, int | str]:
+    return {campo: "0x" + v.hex() if isinstance(v, bytes) else v for campo, v in mensaje.items()}
 
 
 class SaludDto(_Base):

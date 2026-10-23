@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gobernanza.smartuz.net/schemas/internos/oraculo.resultado-atestacion.json",
+  "title": "ResultadoAtestacion",
+  "description": "Mensaje interno del oráculo a la API (cola api.resultados-oraculo) con el desenlace de un AtestarDocumento. Puede repetirse: la API lo aplica de forma idempotente por documentoId.",
+  "type": "object",
+  "required": ["id", "documentoId", "estado", "ocurridoEn"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "documentoId": { "type": "string", "format": "uuid" },
+    "estado": { "enum": ["ATESTADO", "RECHAZADO"] },
+    "ocurridoEn": { "type": "string", "format": "date-time" },
+    "easUid": { "$ref": "#/$defs/bytes32" },
+    "txHash": { "$ref": "#/$defs/bytes32" },
+    "bloque": { "type": "integer", "minimum": 0 },
+    "receptor": { "type": "string", "pattern": "^0x[a-fA-F0-9]{40}$" },
+    "motivo": {
+      "enum": [
+        "FIRMA_INVALIDA",
+        "FIRMANTE_NO_AUTORIZADO",
+        "DECISION_NO_APROBADA",
+        "RESULTADO_VENCIDO",
+        "RESULTADO_FUTURO",
+        "RECEPTOR_INVALIDO",
+        "CONFLICTO_DE_DOCUMENTO",
+        "TRANSACCION_REVERTIDA"
+      ]
+    },
+    "detalle": { "type": "string" }
+  },
+  "oneOf": [
+    {
+      "properties": { "estado": { "const": "ATESTADO" } },
+      "required": ["easUid", "txHash", "bloque", "receptor"],
+      "not": { "required": ["motivo"] }
+    },
+    {
+      "properties": { "estado": { "const": "RECHAZADO" } },
+      "required": ["motivo"],
+      "not": { "required": ["easUid"] }
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" }
+  }
+}
