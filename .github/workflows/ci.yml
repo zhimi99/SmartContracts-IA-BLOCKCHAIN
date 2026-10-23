@@ -102,6 +102,42 @@ jobs:
       - run: pnpm --filter @gobernanza/oracle build
       - run: docker build -f apps/oracle/Dockerfile -t gobernanza-oraculo:ci .
 
+  api:
+    name: API (TypeScript)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gobernanza
+          POSTGRES_PASSWORD: gobernanza
+          POSTGRES_DB: gobernanza
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U gobernanza" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL_PRUEBAS: postgresql://gobernanza:gobernanza@localhost:5432/gobernanza
+      REDIS_URL_PRUEBAS: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gobernanza/api lint
+      - run: pnpm --filter @gobernanza/api typecheck
+      - name: Pruebas unitarias y de integración (PostgreSQL, Redis, IDP y oráculo simulados) con cobertura
+        run: pnpm --filter @gobernanza/api test:cobertura
+      - run: pnpm --filter @gobernanza/api build
+      - run: docker build -f apps/api/Dockerfile -t gobernanza-api:ci .
+
   red-besu:
     name: Red Besu (QBFT)
     runs-on: ubuntu-latest

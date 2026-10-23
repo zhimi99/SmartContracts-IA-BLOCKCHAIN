@@ -1,0 +1,268 @@
+import { createHash } from "node:crypto";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  Res,
+} from "@nestjs/common";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type { ListarAuditoria } from "../../application/auditoria.js";
+import type { AgregarParte, CrearExpediente, ObtenerExpediente } from "../../application/expedientes.js";
+import type { DecidirRevision, ObtenerValidacion } from "../../application/revision.js";
+import type { RevocarAtestacion } from "../../application/revocar-atestacion.js";
+import type { SubirDocumento } from "../../application/subir-documento.js";
+import type { VerificarDocumento } from "../../application/verificar-documento.js";
+import type { SuscribirWebhook } from "../../application/webhooks.js";
+import { SolicitudInvalida, TipoDeArchivoNoSoportado } from "../../domain/errores.js";
+import type { DecisionHumana, Hex, RolParte, TipoDocumento, TipoEvento } from "../../domain/modelos.js";
+import type { Principal } from "../../domain/principal.js";
+import { ErrorOauth, ServicioTokens } from "../auth/tokens.js";
+import { jsonCanonico, sha256Hex } from "../persistencia/canonico.js";
+import { PrincipalActual, Publico } from "./autenticacion.js";
+import { validarCuerpo, validarEsquema } from "./contrato.js";
+import { Idempotencia } from "./idempotencia.js";
+import { PeticionFueraDeContrato } from "./problemas.js";
+
+export const CASOS = Symbol("CasosHttp");
+
+export interface CasosHttp {
+  readonly crearExpediente: CrearExpediente;
+  readonly obtenerExpediente: ObtenerExpediente;
+  readonly agregarParte: AgregarParte;
+  readonly subirDocumento: SubirDocumento;
+  readonly obtenerValidacion: ObtenerValidacion;
+  readonly decidirRevision: DecidirRevision;
+  readonly revocarAtestacion: RevocarAtestacion;
+  readonly verificarDocumento: VerificarDocumento;
+  readonly listarAuditoria: ListarAuditoria;
+  readonly suscribirWebhook: SuscribirWebhook;
+}
+
+/** El cuerpo cumple el `requestBody` de la operación en `openapi.yaml`, o la petición falla con 400. */
+function segunContrato<T>(operationId: string, cuerpo: unknown): T {
+  const { valido, errores } = validarCuerpo(operationId, cuerpo);
+  if (!valido) throw new PeticionFueraDeContrato(errores);
+  return cuerpo as T;
+}
+
+const huellaJson = (cuerpo: unknown) => sha256Hex(jsonCanonico(cuerpo ?? null));
+const uuid = new ParseUUIDPipe();
+
+@Controller("v1")
+export class ControladorExpedientes {
+  constructor(
+    @Inject(CASOS) private readonly casos: CasosHttp,
+    @Inject(Idempotencia) private readonly idempotencia: Idempotencia,
+  ) {}
+
+  @Post("expedientes")
+  crear(
+    @PrincipalActual() principal: Principal,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ externalPropertyId: string }>("crearExpediente", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
+      this.casos.crearExpediente.ejecutar(principal, datos),
+    );
+  }
+
+  @Get("expedientes/:expedienteId")
+  obtener(@PrincipalActual() principal: Principal, @Param("expedienteId", uuid) expedienteId: string) {
+    return this.casos.obtenerExpediente.ejecutar(principal, expedienteId);
+  }
+
+  @Post("expedientes/:expedienteId/partes")
+  agregarParte(
+    @PrincipalActual() principal: Principal,
+    @Param("expedienteId", uuid) expedienteId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{
+      externalUserId: string;
+      rol: RolParte;
+      nombreDeclarado?: string;
+      identificacionDeclarada?: string;
+    }>("agregarParte", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
+      this.casos.agregarParte.ejecutar(principal, expedienteId, datos),
+    );
+  }
+
+  /** `multipart/form-data` con `tipo` y `archivo`; responde 202 y el resultado llega por webhook. */
+  @Post("expedientes/:expedienteId/documentos")
+  async subirDocumento(
+    @PrincipalActual() principal: Principal,
+    @Param("expedienteId", uuid) expedienteId: string,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const { campos, archivo } = await leerFormulario(peticion);
+    if (!validarEsquema("TipoDocumento", campos.tipo).valido) {
+      throw new PeticionFueraDeContrato(["/tipo debe ser un TipoDocumento del contrato"]);
+    }
+    if (!archivo) throw new PeticionFueraDeContrato(["/archivo es obligatorio"]);
+    const tipo = campos.tipo as TipoDocumento;
+    const huella = sha256Hex(`${tipo}:${createHash("sha256").update(archivo).digest("hex")}`);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huella, 202, () =>
+      this.casos.subirDocumento.ejecutar(principal, expedienteId, { tipo, archivo }),
+    );
+  }
+}
+
+@Controller("v1")
+export class ControladorDocumentos {
+  constructor(
+    @Inject(CASOS) private readonly casos: CasosHttp,
+    @Inject(Idempotencia) private readonly idempotencia: Idempotencia,
+  ) {}
+
+  @Get("documentos/:documentoId/validacion")
+  validacion(@PrincipalActual() principal: Principal, @Param("documentoId", uuid) documentoId: string) {
+    return this.casos.obtenerValidacion.ejecutar(principal, documentoId);
+  }
+
+  @Post("documentos/:documentoId/revocacion")
+  revocar(
+    @PrincipalActual() principal: Principal,
+    @Param("documentoId", uuid) documentoId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ motivo: string }>("revocarAtestacion", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 202, () =>
+      this.casos.revocarAtestacion.ejecutar(principal, documentoId, datos),
+    );
+  }
+
+  @Post("validaciones/:validacionId/decision")
+  decidir(
+    @PrincipalActual() principal: Principal,
+    @Param("validacionId", uuid) validacionId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ decision: DecisionHumana; motivo: string }>("decidirRevision", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 200, () =>
+      this.casos.decidirRevision.ejecutar(principal, validacionId, datos),
+    );
+  }
+
+  @Publico()
+  @Get("verificar/:hash")
+  verificar(@Param("hash") hash: string) {
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new SolicitudInvalida("La huella debe ser 0x y 64 hex");
+    return this.casos.verificarDocumento.ejecutar(hash as Hex);
+  }
+
+  @Get("auditoria")
+  auditoria(
+    @PrincipalActual() principal: Principal,
+    @Query("entidad") entidad?: string,
+    @Query("cursor") cursor?: string,
+    @Query("limit") limit?: string,
+  ) {
+    const limite = limit === undefined ? 20 : Number(limit);
+    if (!Number.isInteger(limite) || limite < 1 || limite > 100) {
+      throw new SolicitudInvalida("limit debe ser un entero entre 1 y 100");
+    }
+    return this.casos.listarAuditoria.ejecutar(principal, {
+      ...(entidad ? { entidad } : {}),
+      ...(cursor ? { cursor } : {}),
+      limit: limite,
+    });
+  }
+
+  @Post("webhooks")
+  suscribir(
+    @PrincipalActual() principal: Principal,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ url: string; eventos: TipoEvento[] }>("suscribirWebhook", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
+      this.casos.suscribirWebhook.ejecutar(principal, datos),
+    );
+  }
+}
+
+/** Client credentials (RFC 6749, sección 4.4) para las cuentas de servicio; errores en el formato de OAuth. */
+@Controller("v1/oauth")
+export class ControladorOauth {
+  constructor(@Inject(ServicioTokens) private readonly tokens: ServicioTokens) {}
+
+  @Publico()
+  @Post("token")
+  @HttpCode(200)
+  async token(
+    @Body() cuerpo: Record<string, string> | undefined,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    void respuesta.header("cache-control", "no-store");
+    try {
+      if (cuerpo?.grant_type !== "client_credentials") {
+        throw new ErrorOauth("unsupported_grant_type", "Solo se admite client_credentials");
+      }
+      const [clienteId, secreto] = credenciales(peticion, cuerpo);
+      return await this.tokens.emitir(clienteId, secreto, cuerpo.scope);
+    } catch (error) {
+      if (!(error instanceof ErrorOauth)) throw error;
+      void respuesta.status(error.codigo === "invalid_client" ? 401 : 400);
+      return { error: error.codigo, error_description: error.message };
+    }
+  }
+}
+
+@Controller()
+export class ControladorSalud {
+  @Publico()
+  @Get("salud")
+  salud() {
+    return { estado: "ok" };
+  }
+}
+
+/** `Authorization: Basic` o `client_id` y `client_secret` en el cuerpo. */
+function credenciales(peticion: FastifyRequest, cuerpo: Record<string, string>): [string, string] {
+  const [esquema, valor] = (peticion.headers.authorization ?? "").split(" ");
+  if (esquema?.toLowerCase() === "basic" && valor) {
+    const texto = Buffer.from(valor, "base64").toString("utf8");
+    const separador = texto.indexOf(":");
+    if (separador > 0) {
+      return [decodeURIComponent(texto.slice(0, separador)), decodeURIComponent(texto.slice(separador + 1))];
+    }
+  }
+  if (cuerpo.client_id && cuerpo.client_secret) return [cuerpo.client_id, cuerpo.client_secret];
+  throw new ErrorOauth("invalid_client", "Faltan las credenciales del cliente");
+}
+
+async function leerFormulario(
+  peticion: FastifyRequest,
+): Promise<{ campos: Record<string, string>; archivo?: Buffer }> {
+  if (!peticion.isMultipart()) throw new TipoDeArchivoNoSoportado("La petición debe ser multipart/form-data");
+  const campos: Record<string, string> = {};
+  let archivo: Buffer | undefined;
+  for await (const parte of peticion.parts()) {
+    if (parte.type === "file") {
+      const contenido = await parte.toBuffer();
+      if (parte.fieldname === "archivo") archivo = contenido;
+    } else {
+      campos[parte.fieldname] = String(parte.value);
+    }
+  }
+  return archivo ? { campos, archivo } : { campos };
+}

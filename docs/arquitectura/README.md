@@ -62,8 +62,8 @@ Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-u
 | Entidad | Campos principales | Relación |
 | --- | --- | --- |
 | `Expediente` | id, externalPropertyId, estado, policyVersion, createdBy | Raíz; tiene Partes, Documentos y un Contrato |
-| `Parte` | id, externalUserId, rol, walletAddress | Pertenece a un Expediente |
-| `Documento` | id, tipo, storageKey, sha256, salt, mime, estado | Pertenece a una Parte |
+| `Parte` | id, externalUserId, rol, direccion (cuenta custodiada, ADR 0018), datos declarados (cifrados) | Pertenece a un Expediente |
+| `Documento` | id, tipo, storageKey, sha256, salt, huella = SHA-256(salt ‖ sha256), mime, estado | Pertenece a una Parte; on-chain solo llega la huella (ADR 0018) |
 | `Extraccion` | documentoId, ocrText (cifrado), campos (cifrado), motor, modelVersion | 1 a 1 con Documento |
 | `Validacion` | documentoId, decision, score, hallazgos, firmaEip712 | 1 a N con Documento |
 | `RevisionHumana` | validacionId, adminId, decision, motivo, firmaEip712 | Opcional por Validación |
@@ -72,4 +72,4 @@ Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-u
 | `Pago` | contratoId, periodo, monto, fecha, estado, aprobadoPor, txHash, multa | N por Contrato |
 | `EventoAuditoria` | actor, accion, entidad, payloadHash, prevHash | Bitácora encadenada |
 
-Soporte: `Politica` (versionada), `WebhookSubscription`, `OutboxEvent`.
+Soporte: `Politica` (versionada), `WebhookSubscription`, `OutboxEvent`, `Idempotencia` y `Revocacion`. En la versión 0.6.0, los campos extraídos viven cifrados en `Validacion` y `Extraccion` queda para cuando se guarde el texto OCR ([ADR 0017](../adr/0017-api-de-integracion.md)).

@@ -71,6 +71,7 @@ def crear_app(caso_uso: ValidarDocumento, token_servicio: str, max_bytes: int) -
         archivo: Annotated[UploadFile, File()],
         nombre_declarado: Annotated[str | None, Form(alias="nombreDeclarado")] = None,
         identificacion_declarada: Annotated[str | None, Form(alias="identificacionDeclarada")] = None,
+        sal: Annotated[str | None, Form(pattern=r"^0x[a-fA-F0-9]{64}$")] = None,
     ) -> ValidacionDto:
         contenido = archivo.file.read(max_bytes + 1)
         if len(contenido) > max_bytes:
@@ -84,6 +85,7 @@ def crear_app(caso_uso: ValidarDocumento, token_servicio: str, max_bytes: int) -
             declarado=DatosDeclarados(
                 nombre_completo=nombre_declarado, identificacion=identificacion_declarada
             ),
+            sal=bytes.fromhex(sal[2:]) if sal else None,
         )
         return ValidacionDto.desde_dominio(caso_uso.ejecutar(solicitud))
 

@@ -1,4 +1,4 @@
-# Contexto de las imágenes que se construyen desde la raíz (apps/oracle, luego apps/api).
+# Contexto de las imágenes que se construyen desde la raíz (apps/oracle y apps/api).
 **/node_modules
 **/dist
 **/coverage
@@ -8,3 +8,5 @@
 services
 packages/contracts
 infra/besu/red
+**/.almacen
+apps/api/src/infrastructure/persistencia/prisma

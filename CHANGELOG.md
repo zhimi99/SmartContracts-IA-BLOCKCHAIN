@@ -6,6 +6,37 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.6.0] - 2026-10-23
+
+Cuarto incremento del OE4: la API de integración une la plataforma, el motor IDP y el oráculo para los documentos, de punta a punta.
+
+### Añadido
+
+- **API del módulo (`apps/api`, OE4)** con NestJS 12 sobre Fastify, Prisma 7 y BullMQ, en arquitectura hexagonal:
+  - expedientes y partes, con la matriz de permisos de la gobernanza;
+  - documentos que se guardan cifrados, se validan con el motor IDP y se atestan en EAS por el oráculo;
+  - revisión humana y revocación con decisiones EIP-712 firmadas por la cuenta custodiada del administrador;
+  - verificación pública por huella, bitácora encadenada por hash y webhooks firmados con HMAC-SHA256;
+  - tokens de cuentas de servicio con *client credentials* (`POST /v1/oauth/token`) y salud (`GET /salud`).
+- **Outbox transaccional**: cada cambio de estado deja en la misma transacción la bitácora y los mensajes, y un despachador los publica en las colas `api.validaciones`, `oraculo.atestaciones`, `api.eventos` y `api.webhooks`.
+- **Validación desde el contrato**: los cuerpos se validan con los esquemas de `openapi.yaml` y los mensajes con el oráculo con los de `events/internos`, sin DTO duplicados.
+- **`Idempotency-Key`** en todo `POST`: repetirla devuelve la respuesta guardada; con otra petición responde 422, y en curso, 409.
+- **Cuentas custodiadas** derivadas con HKDF-SHA256 desde `API_SEMILLA_CUSTODIA`, **cifrado por sobre** con AES-256-GCM (clave por expediente envuelta con `API_CLAVE_MAESTRA`) y segundo factor opcional para el administrador (`API_EXIGIR_MFA_ADMIN`).
+- Script `pnpm --filter @gobernanza/api cuenta:direccion <id>` para registrar a los administradores en `ORACULO_ADMINISTRADORES`.
+- Imagen Docker de la API y job de CI con PostgreSQL y Redis.
+- ADR 0017 (API de integración, outbox y validación desde el contrato) y ADR 0018 (custodia, cifrado y huella con sal).
+- Pruebas: 55 unitarias y 33 de integración, con cobertura del 96 % de sentencias y 89 % de ramas. Las de integración recorren un expediente completo sobre PostgreSQL y Redis reales, con el IDP, Supabase Auth, el oráculo y la plataforma simulados, y validan cada respuesta contra el contrato.
+
+### Cambiado
+
+- **Huella con sal on-chain (ADR 0018)**: el IDP acepta el campo `sal` y firma `SHA-256(sal ‖ SHA-256(archivo))` como `docHash`. Con la copia de un documento ya no se puede saber si fue atestado. Sin `sal`, el IDP mantiene el comportamiento anterior.
+- Contrato público:
+  - nuevas rutas `POST /v1/oauth/token` y `GET /salud`;
+  - `Parte` informa su `direccion` custodiada y `AgregarParte` acepta `nombreDeclarado` e `identificacionDeclarada`, que se guardan cifrados;
+  - `Documento` informa `huella`, `motivoRechazo` y la `atestacion`;
+  - todo `POST` idempotente documenta las respuestas 409 y 422, y los textos libres tienen longitud máxima.
+- `.env.example` reemplaza `WEBHOOK_SIGNING_SECRET` (cada suscripción tiene ahora su propio secreto) por las variables `API_*` e `IDP_URL`.
+
 ## [0.5.0] - 2026-10-23
 
 Tercer incremento del OE4: el oráculo opera los arriendos en el `LeaseManager`.
@@ -131,7 +162,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.5.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.2.0...v0.3.0

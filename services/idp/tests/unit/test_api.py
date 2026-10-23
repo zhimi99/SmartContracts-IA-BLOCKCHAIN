@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 from eth_account import Account
 from eth_account.messages import encode_typed_data
@@ -73,6 +75,18 @@ def test_mensaje_firmado_se_verifica_tal_cual(clave_privada: str) -> None:
         message_data={k: bytes.fromhex(v[2:]) if isinstance(v, str) else v for k, v in mensaje.items()},
     )
     assert Account.recover_message(firmable, signature=cuerpo["firma"]) == cuerpo["firmante"]
+
+
+def test_sal_cambia_la_huella_firmada(clave_privada: str) -> None:
+    sal = "0x" + "ab" * 32
+    cuerpo = _enviar(_cliente(clave_privada), b"imagen", sal=sal).json()
+    esperado = hashlib.sha256(bytes.fromhex("ab" * 32) + hashlib.sha256(b"imagen").digest()).hexdigest()
+    assert cuerpo["docHash"] == "0x" + esperado
+    assert cuerpo["mensajeFirmado"]["docHash"] == cuerpo["docHash"]
+
+
+def test_sal_mal_formada_se_rechaza(clave_privada: str) -> None:
+    assert _enviar(_cliente(clave_privada), sal="0x1234").status_code == 422
 
 
 def test_hallazgos_se_serializan_con_severidad(clave_privada: str) -> None:

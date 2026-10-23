@@ -1,0 +1,294 @@
+// Esquema "gobernanza" de la API (docs/arquitectura/README.md, ADR 0017 y 0018).
+// Los datos personales (archivos, campos extraídos y datos declarados) solo se guardan cifrados (ADR 0005).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/infrastructure/persistencia/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["gobernanza"]
+}
+
+enum EstadoExpediente {
+  ABIERTO
+  EN_VALIDACION
+  APROBADO
+  RECHAZADO
+  CONTRATADO
+  CERRADO
+
+  @@schema("gobernanza")
+}
+
+enum RolParte {
+  ARRENDADOR
+  ARRENDATARIO
+  GARANTE
+
+  @@schema("gobernanza")
+}
+
+enum TipoDocumento {
+  CEDULA
+  CONTRATO_ARRIENDO
+  ROL_DE_PAGOS
+  CERTIFICADO_PROPIEDAD
+  PLANILLA_SERVICIOS
+
+  @@schema("gobernanza")
+}
+
+enum EstadoDocumento {
+  RECIBIDO
+  PROCESANDO
+  APROBADO
+  REVISION_HUMANA
+  RECHAZADO
+  ATESTADO
+  REVOCADO
+
+  @@schema("gobernanza")
+}
+
+enum DecisionIa {
+  APROBADO
+  REVISION_HUMANA
+  RECHAZADO
+
+  @@schema("gobernanza")
+}
+
+enum DecisionHumana {
+  APROBADO
+  RECHAZADO
+
+  @@schema("gobernanza")
+}
+
+enum EstadoRevocacion {
+  SOLICITADA
+  CONFIRMADA
+  RECHAZADA
+
+  @@schema("gobernanza")
+}
+
+enum EstadoIdempotencia {
+  EN_CURSO
+  COMPLETADA
+
+  @@schema("gobernanza")
+}
+
+/// Agregado raíz. La clave de datos del expediente se guarda envuelta con la clave maestra (ADR 0018).
+model Expediente {
+  id                 String           @id @db.Uuid
+  externalPropertyId String           @map("external_property_id")
+  estado             EstadoExpediente
+  politicaVersion    Int              @map("politica_version")
+  creadoPor          String           @map("creado_por")
+  claveEnvuelta      Bytes            @map("clave_envuelta")
+  creadoEn           DateTime         @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn      DateTime         @map("actualizado_en") @db.Timestamptz(3)
+  partes             Parte[]
+  documentos         Documento[]
+
+  @@index([externalPropertyId])
+  @@map("expediente")
+  @@schema("gobernanza")
+}
+
+/// Parte del expediente. `direccion` es su cuenta custodiada; los datos declarados van cifrados.
+model Parte {
+  id                     String      @id @db.Uuid
+  expedienteId           String      @map("expediente_id") @db.Uuid
+  externalUserId         String      @map("external_user_id")
+  rol                    RolParte
+  direccion              String      @db.Char(42)
+  datosDeclaradosCifrados Bytes?     @map("datos_declarados_cifrados")
+  creadoEn               DateTime    @map("creado_en") @db.Timestamptz(3)
+  expediente             Expediente  @relation(fields: [expedienteId], references: [id], onDelete: Cascade)
+  documentos             Documento[]
+
+  @@unique([expedienteId, externalUserId])
+  @@index([externalUserId])
+  @@map("parte")
+  @@schema("gobernanza")
+}
+
+/// `huella` = SHA-256(sal ‖ SHA-256(archivo)), lo único que llega a la cadena (ADR 0018).
+model Documento {
+  id                String          @id @db.Uuid
+  expedienteId      String          @map("expediente_id") @db.Uuid
+  parteId           String          @map("parte_id") @db.Uuid
+  tipo              TipoDocumento
+  estado            EstadoDocumento
+  sha256            String          @db.Char(66)
+  sal               String          @db.Char(66)
+  huella            String          @unique @db.Char(66)
+  mime              String
+  tamano            Int
+  claveAlmacen      String          @map("clave_almacen")
+  motivoRechazo     String?         @map("motivo_rechazo")
+  oraculoOcurridoEn DateTime?       @map("oraculo_ocurrido_en") @db.Timestamptz(3)
+  creadoEn          DateTime        @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn     DateTime        @map("actualizado_en") @db.Timestamptz(3)
+  expediente        Expediente      @relation(fields: [expedienteId], references: [id], onDelete: Cascade)
+  parte             Parte           @relation(fields: [parteId], references: [id], onDelete: Cascade)
+  validaciones      Validacion[]
+  atestacion        Atestacion?
+  revocaciones      Revocacion[]
+
+  @@index([parteId, tipo])
+  @@index([expedienteId])
+  @@map("documento")
+  @@schema("gobernanza")
+}
+
+/// Resultado firmado del IDP. `mensajeFirmado` es el ResultadoValidacion EIP-712 tal como se firmó.
+model Validacion {
+  id              String          @id @db.Uuid
+  documentoId     String          @map("documento_id") @db.Uuid
+  decision        DecisionIa
+  score           Float
+  hallazgos       Json
+  camposCifrados  Bytes           @map("campos_cifrados")
+  modelVersion    String          @map("model_version")
+  emitidoEn       DateTime        @map("emitido_en") @db.Timestamptz(3)
+  firma           String          @db.Char(132)
+  firmante        String          @db.Char(42)
+  mensajeFirmado  Json            @map("mensaje_firmado")
+  creadaEn        DateTime        @map("creada_en") @db.Timestamptz(3)
+  documento       Documento       @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  revisionHumana  RevisionHumana?
+
+  @@index([documentoId, creadaEn])
+  @@map("validacion")
+  @@schema("gobernanza")
+}
+
+/// Decisión del administrador. On-chain solo viaja `motivoHash`, firmado con su cuenta custodiada (ADR 0015).
+model RevisionHumana {
+  validacionId String         @id @map("validacion_id") @db.Uuid
+  adminId      String         @map("admin_id")
+  decision     DecisionHumana
+  motivo       String
+  motivoHash   String         @map("motivo_hash") @db.Char(66)
+  decididoEn   DateTime       @map("decidido_en") @db.Timestamptz(3)
+  firma        String?        @db.Char(132)
+  firmante     String?        @db.Char(42)
+  validacion   Validacion     @relation(fields: [validacionId], references: [id], onDelete: Cascade)
+
+  @@map("revision_humana")
+  @@schema("gobernanza")
+}
+
+/// Atestación EAS confirmada por el oráculo, con su revocación si la hubo.
+model Atestacion {
+  documentoId     String    @id @map("documento_id") @db.Uuid
+  easUid          String    @unique @map("eas_uid") @db.Char(66)
+  txHash          String    @map("tx_hash") @db.Char(66)
+  bloque          BigInt
+  receptor        String    @db.Char(42)
+  revisor         String?   @db.Char(42)
+  atestadaEn      DateTime  @map("atestada_en") @db.Timestamptz(3)
+  revocador       String?   @db.Char(42)
+  revocacionTx    String?   @map("revocacion_tx") @db.Char(66)
+  revocacionBloque BigInt?  @map("revocacion_bloque")
+  revocadaEn      DateTime? @map("revocada_en") @db.Timestamptz(3)
+  documento       Documento @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+
+  @@map("atestacion")
+  @@schema("gobernanza")
+}
+
+/// Solicitudes de revocación; a lo sumo una SOLICITADA por documento (índice parcial en la migración).
+model Revocacion {
+  id             String           @id @db.Uuid
+  documentoId    String           @map("documento_id") @db.Uuid
+  estado         EstadoRevocacion
+  motivo         String
+  motivoHash     String           @map("motivo_hash") @db.Char(66)
+  solicitadaPor  String           @map("solicitada_por")
+  decididoEn     DateTime         @map("decidido_en") @db.Timestamptz(3)
+  firma          String           @db.Char(132)
+  firmante       String           @db.Char(42)
+  rechazoMotivo  String?          @map("rechazo_motivo")
+  rechazoDetalle String?          @map("rechazo_detalle")
+  creadaEn       DateTime         @map("creada_en") @db.Timestamptz(3)
+  actualizadaEn  DateTime         @map("actualizada_en") @db.Timestamptz(3)
+  documento      Documento        @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+
+  @@index([documentoId])
+  @@map("revocacion")
+  @@schema("gobernanza")
+}
+
+/// Bitácora encadenada: `hash` = SHA-256 del evento con el `hash` del anterior (ADR 0017).
+model EventoAuditoria {
+  id          String   @id @db.Uuid
+  secuencia   BigInt   @unique @default(autoincrement())
+  actor       String
+  accion      String
+  entidad     String
+  detalle     Json
+  payloadHash String   @map("payload_hash") @db.Char(66)
+  hash        String   @db.Char(66)
+  prevHash    String?  @map("prev_hash") @db.Char(66)
+  ocurridoEn  DateTime @map("ocurrido_en") @db.Timestamptz(3)
+
+  @@index([entidad])
+  @@index([actor])
+  @@map("evento_auditoria")
+  @@schema("gobernanza")
+}
+
+/// Suscripción de la plataforma a webhooks; el secreto HMAC se guarda envuelto con la clave maestra.
+model SuscripcionWebhook {
+  id             String   @id @db.Uuid
+  clienteId      String   @map("cliente_id")
+  url            String
+  eventos        String[]
+  secretoCifrado Bytes    @map("secreto_cifrado")
+  activa         Boolean
+  creadaEn       DateTime @map("creada_en") @db.Timestamptz(3)
+
+  @@map("suscripcion_webhook")
+  @@schema("gobernanza")
+}
+
+/// Outbox transaccional (ADR 0009 y 0017): el id de la fila es el jobId en BullMQ.
+model OutboxEvento {
+  id          String    @id @db.Uuid
+  destino     String
+  trabajo     String
+  datos       Json
+  creadoEn    DateTime  @map("creado_en") @db.Timestamptz(3)
+  publicadoEn DateTime? @map("publicado_en") @db.Timestamptz(3)
+  intentos    Int       @default(0)
+  ultimoError String?   @map("ultimo_error")
+
+  @@map("outbox_evento")
+  @@schema("gobernanza")
+}
+
+/// Respuestas guardadas por `Idempotency-Key`, por principal.
+model Idempotencia {
+  principal String
+  clave     String
+  metodo    String
+  ruta      String
+  huella    String             @db.Char(66)
+  estado    EstadoIdempotencia
+  codigo    Int?
+  respuesta Json?
+  creadaEn  DateTime           @map("creada_en") @db.Timestamptz(3)
+
+  @@id([principal, clave])
+  @@map("idempotencia")
+  @@schema("gobernanza")
+}

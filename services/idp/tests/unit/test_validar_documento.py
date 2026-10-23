@@ -40,6 +40,23 @@ def test_flujo_completo_aprobado_y_firmado(clave_privada: str) -> None:
     assert recuperar_firmante(r, firmado.firma, CHAIN_ID) == firmado.firmante == caso.firmante
 
 
+def test_con_sal_firma_la_huella_y_no_el_hash_del_archivo(clave_privada: str) -> None:
+    """ADR 0018: on-chain va SHA-256(sal ‖ SHA-256(archivo)); sin la sal no se liga al archivo."""
+    sal = bytes(range(32))
+    contenido = b"cedula sintetica"
+    firmado = _caso(clave_privada, documento(TipoDocumento.CEDULA)).ejecutar(
+        SolicitudValidacion(TipoDocumento.CEDULA, contenido, "image/png", sal=sal)
+    )
+    esperado = hashlib.sha256(sal + hashlib.sha256(contenido).digest()).digest()
+    assert firmado.resultado.doc_hash == esperado
+    assert recuperar_firmante(firmado.resultado, firmado.firma, CHAIN_ID) == firmado.firmante
+
+
+def test_sal_de_otro_largo_es_un_error() -> None:
+    with pytest.raises(ValueError, match="32 bytes"):
+        SolicitudValidacion(TipoDocumento.CEDULA, b"x", "image/png", sal=b"corta")
+
+
 def test_texto_ocr_llega_al_extractor_y_a_las_reglas(clave_privada: str) -> None:
     extraido = documento(TipoDocumento.CEDULA, nombreCompleto="NOMBRE INVENTADO POR EL MODELO")
     caso = _caso(clave_privada, extraido, ocr=OcrFake("CEDULA 1710034065 PEREZ LOPEZ MARIA JOSE"))

@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "src/**",
+      "test/**",
+      "scripts/**",
+      "*.ts",
+      "*.json",
+      "!src/infrastructure/persistencia/prisma"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
+  "linter": { "rules": { "preset": "recommended" } },
+  "javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+}

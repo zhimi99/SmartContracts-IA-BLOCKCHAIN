@@ -40,7 +40,11 @@ class ValidacionDto(_Base):
     hallazgos: list[HallazgoDto]
     campos_extraidos: dict[str, str | None]
     model_version: str
-    doc_hash: str = Field(pattern=r"^0x[a-f0-9]{64}$", description="SHA-256 del archivo original.")
+    doc_hash: str = Field(
+        pattern=r"^0x[a-f0-9]{64}$",
+        description="Huella firmada: SHA-256(sal ‖ SHA-256(archivo)) con la sal de la API (ADR 0018), o el "
+        "SHA-256 del archivo si la petición no trae sal.",
+    )
     emitido_en: datetime
     firma: str = Field(description="Firma EIP-712 del resultado (dominio GobernanzaIDP v1).")
     firmante: str

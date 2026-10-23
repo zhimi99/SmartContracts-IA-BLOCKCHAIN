@@ -43,3 +43,7 @@ infra/besu/red/
 # Despliegues en nodos locales (anvil, chain id 31337)
 packages/contracts/deployments/31337.json
 packages/contracts/deployments/1337.json
+
+# API: cliente de Prisma generado y almacén local de documentos cifrados
+apps/api/src/infrastructure/persistencia/prisma/
+.almacen/

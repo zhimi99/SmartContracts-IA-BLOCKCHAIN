@@ -1,0 +1,5 @@
+# Excepciones explícitas del linter de Redocly (https://redocly.com/docs/cli/).
+# `/salud` es público y sin parámetros: no tiene respuestas 4xx.
+openapi.yaml:
+  operation-4xx-response:
+    - '#/paths/~1salud/get/responses'

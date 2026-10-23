@@ -38,7 +38,7 @@ El extractor de Claude activa el respaldo del lado del servidor (`fallbacks: "de
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `GET` | `/salud` | Estado, `modelVersion` y dirección del firmante |
-| `POST` | `/v1/validaciones` | `multipart/form-data`: `tipo`, `archivo`, opcionales `nombreDeclarado` e `identificacionDeclarada`. Requiere `Authorization: Bearer $IDP_TOKEN_SERVICIO` |
+| `POST` | `/v1/validaciones` | `multipart/form-data`: `tipo`, `archivo`, opcionales `nombreDeclarado`, `identificacionDeclarada` y `sal` (32 bytes en hex, ADR 0018). Requiere `Authorization: Bearer $IDP_TOKEN_SERVICIO` |
 
 La respuesta sigue el esquema `Validacion` del [contrato público](../../packages/api-contract/openapi.yaml) y agrega `docHash`, `emitidoEn`, `firma` y `firmante`. Errores en `application/problem+json`: 401, 413, 415, 422 y 502. FastAPI publica el esquema completo en `/docs`. Este servicio no se expone fuera de la red privada: la API del módulo es la única que lo llama.
 
@@ -50,7 +50,7 @@ Dominio `{name: "GobernanzaIDP", version: "1", chainId}`. Tipo:
 ResultadoValidacion(bytes32 docHash, uint8 tipo, uint16 score, bytes32 modelVersion, uint8 decision, uint64 emitidoEn)
 ```
 
-- `docHash`: SHA-256 del archivo original. El oráculo atesta en EAS el hash con sal, nunca el archivo (ADR 0005).
+- `docHash`: huella del documento, `SHA-256(sal ‖ SHA-256(archivo))` con la sal que envía la API (ADR 0018). Es lo que el oráculo atesta en EAS; sin la sal no se puede relacionar con el archivo (ADR 0005). Sin `sal`, solo en pruebas, es el SHA-256 del archivo.
 - `tipo`: 1 CEDULA, 2 CONTRATO_ARRIENDO, 3 ROL_DE_PAGOS, 4 CERTIFICADO_PROPIEDAD, 5 PLANILLA_SERVICIOS.
 - `score`: puntos básicos (0 a 10000). `decision`: 1 APROBADO, 2 REVISION_HUMANA, 3 RECHAZADO.
 - `modelVersion`: `<extractor>/p<política>`, máximo 32 bytes (se valida al arrancar).
@@ -63,7 +63,7 @@ Estos códigos solo se amplían al final: reordenarlos invalidaría atestaciones
 cd services/idp
 uv sync                       # núcleo + herramientas de desarrollo
 uv sync --extra paddle        # PaddleOCR 3 (pesado; opcional)
-uv run pytest --cov=idp       # 118 pruebas, cobertura ≥ 90 %
+uv run pytest --cov=idp       # 124 pruebas, cobertura ≥ 90 %
 uv run ruff check src tests && uv run mypy src
 
 # Servidor local (variables IDP_* en el .env de la raíz, ver .env.example)

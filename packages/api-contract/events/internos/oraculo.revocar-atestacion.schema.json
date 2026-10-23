@@ -10,7 +10,7 @@
     "id": { "type": "string", "format": "uuid", "description": "Identificador del mensaje." },
     "documentoId": { "type": "string", "format": "uuid", "description": "Documento cuya atestación se revoca." },
     "easUid": { "$ref": "#/$defs/bytes32", "description": "UID de la atestación, el que publicó el oráculo en ATESTADO." },
-    "docHash": { "$ref": "#/$defs/bytes32", "description": "SHA-256 del archivo original." },
+    "docHash": { "$ref": "#/$defs/bytes32", "description": "Huella del documento: SHA-256(sal ‖ SHA-256(archivo)) con la sal de la API (ADR 0018)." },
     "motivoHash": { "$ref": "#/$defs/bytes32", "description": "keccak-256 del motivo en UTF-8; el texto queda en la bitácora de la API." },
     "decididoEn": { "type": "integer", "minimum": 0, "description": "Segundos Unix." },
     "firma": {
