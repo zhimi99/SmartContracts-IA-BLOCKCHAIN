@@ -44,7 +44,15 @@ pnpm red:desplegar                             # contratos en la red local
 
 ## Estado
 
-- [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1
-- [ ] OE2: motor IA
-- [ ] OE3: smart contracts (contratos base y red Besu QBFT listos; falta integrar con el oráculo)
+- [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1 (v0.1.0)
+- [ ] OE2: motor IA (motor IDP base listo en v0.2.0; faltan clasificador, NER, análisis forense y evaluación)
+- [x] OE3: smart contracts y red Besu QBFT con permisionamiento (v0.2.0)
 - [ ] OE4: oráculo, integración y pruebas
+
+## Versiones
+
+El módulo usa [Versionado Semántico](https://semver.org/lang/es/) con una sola versión para todo el repositorio ([ADR 0013](docs/adr/0013-versionado-y-publicacion.md)). Los cambios de cada versión están en el [CHANGELOG](CHANGELOG.md) y cada una se publica en [Releases](https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/releases).
+
+1. Cada PR con un cambio visible añade su entrada en la sección «Sin publicar» del CHANGELOG.
+2. Para publicar, un PR ejecuta `pnpm version:preparar X.Y.Z`.
+3. Al fusionarlo en `main`, el workflow «Publicación» crea el tag `vX.Y.Z` y el GitHub Release con sus notas.

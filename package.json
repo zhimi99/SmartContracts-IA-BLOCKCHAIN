@@ -1,5 +1,6 @@
 {
   "name": "gobernanza-bemani",
+  "version": "0.2.0",
   "private": true,
   "description": "Módulo de Gobernanza Digital para la validación y contratación inteligente de arrendamientos (IA + Blockchain)",
   "packageManager": "pnpm@10.28.0",
@@ -16,7 +17,10 @@
     "red:generar": "infra/besu/red.sh generar",
     "red:iniciar": "infra/besu/red.sh iniciar && infra/besu/red.sh esperar",
     "red:desplegar": "infra/besu/red.sh desplegar && infra/besu/red.sh verificar",
-    "red:detener": "infra/besu/red.sh detener"
+    "red:detener": "infra/besu/red.sh detener",
+    "version:preparar": "node scripts/version.mjs preparar",
+    "version:notas": "node scripts/version.mjs notas",
+    "version:verificar": "node scripts/version.mjs verificar"
   },
   "devDependencies": {
     "turbo": "^2.5.0"
