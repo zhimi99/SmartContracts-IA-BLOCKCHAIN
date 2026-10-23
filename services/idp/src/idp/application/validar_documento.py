@@ -27,6 +27,12 @@ class SolicitudValidacion:
     contenido: bytes
     media_type: str
     declarado: DatosDeclarados = field(default_factory=DatosDeclarados)
+    sal: bytes | None = None
+    """Sal de 32 bytes de la API (ADR 0018). Sin sal, la huella es el SHA-256 del archivo."""
+
+    def __post_init__(self) -> None:
+        if self.sal is not None and len(self.sal) != 32:
+            raise ValueError("La sal debe tener 32 bytes")
 
 
 class ValidarDocumento:
@@ -68,7 +74,7 @@ class ValidarDocumento:
         decision, score = self._politica.decidir(documento, hallazgos)
 
         resultado = ResultadoValidacion(
-            doc_hash=hashlib.sha256(solicitud.contenido).digest(),
+            doc_hash=huella(solicitud.contenido, solicitud.sal),
             tipo=solicitud.tipo,
             decision=decision,
             score=score,
@@ -78,6 +84,12 @@ class ValidarDocumento:
             emitido_en=ahora,
         )
         return self._firmante.firmar(resultado)
+
+
+def huella(contenido: bytes, sal: bytes | None) -> bytes:
+    """`SHA-256(sal ‖ SHA-256(archivo))`: la huella que se atesta on-chain (ADR 0018)."""
+    digest = hashlib.sha256(contenido).digest()
+    return hashlib.sha256(sal + digest).digest() if sal is not None else digest
 
 
 def _leer(ocr: OcrPort, paginas: list[ImagenDocumento]) -> TextoOcr:

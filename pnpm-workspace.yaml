@@ -1,3 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Scripts de instalación permitidos: Prisma descarga el motor de migraciones de su versión.
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - prisma

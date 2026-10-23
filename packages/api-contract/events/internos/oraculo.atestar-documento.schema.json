@@ -22,7 +22,7 @@
       "required": ["docHash", "tipo", "score", "modelVersion", "decision", "emitidoEn"],
       "additionalProperties": false,
       "properties": {
-        "docHash": { "$ref": "#/$defs/bytes32", "description": "SHA-256 del archivo original." },
+        "docHash": { "$ref": "#/$defs/bytes32", "description": "Huella del documento: SHA-256(sal ‖ SHA-256(archivo)) con la sal de la API (ADR 0018)." },
         "tipo": {
           "type": "integer",
           "minimum": 1,

@@ -8,7 +8,7 @@ info:
 
     Convenciones:
     - Errores en formato RFC 9457 (`application/problem+json`).
-    - Cabecera `Idempotency-Key` obligatoria en todo `POST`.
+    - Cabecera `Idempotency-Key` obligatoria en todo `POST` (salvo `/v1/oauth/token`). Repetirla con la misma petición devuelve la respuesta guardada con `Idempotent-Replayed: true`; con otra petición responde 422, y mientras la primera sigue en curso, 409.
     - Paginación por cursor (`cursor`, `limit`).
     - Las operaciones largas (validación IA, registro on-chain) responden `202 Accepted` y notifican por webhook.
   license:
@@ -34,6 +34,10 @@ tags:
     description: Bitácora de auditoría encadenada por hash.
   - name: Webhooks
     description: Suscripción de la plataforma a eventos de dominio.
+  - name: Autenticacion
+    description: Tokens de las cuentas de servicio de la plataforma.
+  - name: Operacion
+    description: Estado del servicio.
 paths:
   /v1/expedientes:
     post:
@@ -65,6 +69,10 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
   /v1/expedientes/{expedienteId}:
     get:
       tags: [Expedientes]
@@ -81,6 +89,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Expediente'
         '401':
+          $ref: '#/components/responses/Problem'
+        '403':
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
@@ -108,14 +118,22 @@ paths:
                 $ref: '#/components/schemas/Parte'
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/expedientes/{expedienteId}/documentos:
     post:
       tags: [Documentos]
       operationId: subirDocumento
       summary: Subir un documento e iniciar su validación con IA
-      description: Roles permitidos - Arrendador, Arrendatario. Responde 202; el resultado llega por el webhook documento.validado, documento.requiere_revision o documento.rechazado.
+      description: Roles permitidos - Partes del expediente, cada una con sus propios documentos. El archivo se guarda cifrado y on-chain solo llega su huella con sal (ADR 0018). Responde 202; el resultado llega por el webhook documento.validado (atestado on-chain), documento.requiere_revision o documento.rechazado. Una parte tiene a lo sumo un documento vigente por tipo (409).
       parameters:
         - $ref: '#/components/parameters/ExpedienteId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -142,9 +160,19 @@ paths:
                 $ref: '#/components/schemas/Documento'
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
         '415':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/documentos/{documentoId}/validacion:
     get:
@@ -161,6 +189,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Validacion'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
   /v1/documentos/{documentoId}/revocacion:
@@ -185,11 +215,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Documento'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/validaciones/{validacionId}/decision:
     post:
@@ -218,9 +254,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Validacion'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/expedientes/{expedienteId}/contrato:
     post:
@@ -244,7 +288,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Contrato'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}:
     get:
@@ -285,9 +335,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Contrato'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}/pagos:
     post:
@@ -311,7 +367,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Pago'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}/activacion:
     post:
@@ -335,9 +397,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Contrato'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}/pagos-multa:
     post:
@@ -361,9 +429,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Contrato'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}/terminacion:
     post:
@@ -392,14 +466,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Contrato'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
   /v1/verificar/{hash}:
     get:
       tags: [Verificacion]
       operationId: verificarDocumento
       summary: Verificar públicamente la autenticidad de un documento
-      description: Público, sin autenticación. Recibe el hash SHA-256 con salt impreso en el QR del contrato.
+      description: Público, sin autenticación. Recibe la huella con sal impresa en el QR del contrato, SHA-256(sal ‖ SHA-256(archivo)) (ADR 0018). De un documento que no llegó a atestarse responde valido false, sin revelar si existe.
       security: []
       parameters:
         - name: hash
@@ -422,7 +502,7 @@ paths:
       tags: [Auditoria]
       operationId: listarAuditoria
       summary: Consultar la bitácora de auditoría
-      description: Roles permitidos - Admin, Auditor.
+      description: Roles permitidos - Admin y Auditor ven toda la bitácora; el resto de los usuarios, solo sus propias acciones. `entidad` filtra por tipo (`documento`) o por entidad exacta (`documento:<uuid>`).
       parameters:
         - name: entidad
           in: query
@@ -445,6 +525,8 @@ paths:
                       $ref: '#/components/schemas/EventoAuditoria'
                   nextCursor:
                     type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
   /v1/webhooks:
@@ -470,6 +552,8 @@ paths:
                   format: uri
                 eventos:
                   type: array
+                  minItems: 1
+                  uniqueItems: true
                   items:
                     $ref: '#/components/schemas/TipoEvento'
       responses:
@@ -488,6 +572,87 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+  /v1/oauth/token:
+    post:
+      tags: [Autenticacion]
+      operationId: emitirTokenServicio
+      summary: Emitir un token para una cuenta de servicio (client credentials)
+      description: RFC 6749, sección 4.4. Las credenciales van en `Authorization` Basic o en el cuerpo. El token dura 15 minutos y lleva los scopes de la cuenta. Es la única operación POST sin Idempotency-Key, y sus errores siguen el formato de OAuth, no RFC 9457.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type:
+                  type: string
+                  const: client_credentials
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+                scope:
+                  type: string
+                  description: Scopes separados por espacios; por defecto, todos los de la cuenta.
+      responses:
+        '200':
+          description: Token emitido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, scope]
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                    const: Bearer
+                  expires_in:
+                    type: integer
+                  scope:
+                    type: string
+        '400':
+          description: Solicitud inválida (unsupported_grant_type, invalid_scope)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOauth'
+        '401':
+          description: Credenciales de cliente inválidas (invalid_client)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOauth'
+  /salud:
+    get:
+      tags: [Operacion]
+      operationId: obtenerSalud
+      summary: Comprobar que el servicio responde
+      security: []
+      responses:
+        '200':
+          description: Servicio en marcha
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [estado]
+                properties:
+                  estado:
+                    type: string
+                    const: ok
 webhooks:
   eventoDominio:
     post:
@@ -592,6 +757,20 @@ components:
           type: string
         instance:
           type: string
+        errores:
+          type: array
+          items:
+            type: string
+          description: Qué parte de la petición no cumple el contrato (solo en errores de validación).
+    ErrorOauth:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [invalid_request, invalid_client, unsupported_grant_type, invalid_scope]
+        error_description:
+          type: string
     TipoDocumento:
       type: string
       enum: [CEDULA, CONTRATO_ARRIENDO, ROL_DE_PAGOS, CERTIFICADO_PROPIEDAD, PLANILLA_SERVICIOS]
@@ -638,6 +817,8 @@ components:
       properties:
         externalPropertyId:
           type: string
+          minLength: 1
+          maxLength: 128
           description: Id del inmueble en la plataforma existente.
     AgregarParte:
       type: object
@@ -645,8 +826,19 @@ components:
       properties:
         externalUserId:
           type: string
+          minLength: 1
+          maxLength: 128
+          description: Id de Supabase del usuario.
         rol:
           $ref: '#/components/schemas/RolParte'
+        nombreDeclarado:
+          type: string
+          maxLength: 200
+          description: Nombre que la plataforma declara para la parte. El motor IA lo compara con sus documentos; se guarda cifrado y nunca llega a la cadena (ADR 0005).
+        identificacionDeclarada:
+          type: string
+          maxLength: 20
+          description: Cédula o RUC declarados, con el mismo tratamiento que nombreDeclarado.
     Parte:
       type: object
       required: [id, externalUserId, rol]
@@ -658,6 +850,10 @@ components:
           type: string
         rol:
           $ref: '#/components/schemas/RolParte'
+        direccion:
+          type: string
+          pattern: '^0x[a-fA-F0-9]{40}$'
+          description: Cuenta custodiada de la parte (ADR 0018), receptora de sus atestaciones. Es seudónima.
     Documento:
       type: object
       required: [id, tipo, estado, sha256]
@@ -672,9 +868,32 @@ components:
         sha256:
           type: string
           pattern: '^0x[a-fA-F0-9]{64}$'
+          description: SHA-256 del archivo, para verificar la integridad del almacenamiento. Nunca sale del módulo.
+        huella:
+          type: string
+          pattern: '^0x[a-fA-F0-9]{64}$'
+          description: SHA-256(sal ‖ SHA-256(archivo)), lo único que llega a la cadena (ADR 0018). Es la huella del QR y de la verificación pública.
         creadoEn:
           type: string
           format: date-time
+        motivoRechazo:
+          type: string
+          description: Por qué quedó RECHAZADO (motor IA, revisión humana u oráculo).
+        atestacion:
+          type: object
+          required: [easUid, txHash, atestadaEn, revocada]
+          properties:
+            easUid:
+              type: string
+              pattern: '^0x[a-fA-F0-9]{64}$'
+            txHash:
+              type: string
+              pattern: '^0x[a-fA-F0-9]{64}$'
+            atestadaEn:
+              type: string
+              format: date-time
+            revocada:
+              type: boolean
     Hallazgo:
       type: object
       required: [campo, severidad, mensaje]
@@ -738,6 +957,8 @@ components:
         motivo:
           type: string
           minLength: 10
+          maxLength: 1000
+          description: Queda en la bitácora con su hash firmado; no debe contener datos personales.
     RevocacionAtestacion:
       type: object
       required: [motivo]
@@ -745,6 +966,7 @@ components:
         motivo:
           type: string
           minLength: 10
+          maxLength: 1000
           description: Queda en la bitácora; no debe contener datos personales.
     Expediente:
       type: object

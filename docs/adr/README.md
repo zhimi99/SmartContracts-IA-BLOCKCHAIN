@@ -20,3 +20,5 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0014](0014-oraculo-idempotente.md) | Oráculo idempotente: transacción prefirmada, estado en PostgreSQL y mensajes internos versionados | Aceptada; punto 1 modificado por [0015](0015-revision-humana-y-revocacion.md) |
 | [0015](0015-revision-humana-y-revocacion.md) | Decisiones firmadas del administrador para la revisión humana y la revocación de atestaciones | Aceptada |
 | [0016](0016-operaciones-del-arriendo.md) | Operaciones del arriendo en el oráculo, con decisiones firmadas y calendario fijado al crear | Aceptada |
+| [0017](0017-api-de-integracion.md) | API de integración con NestJS y Prisma, outbox transaccional y validación desde el contrato | Aceptada |
+| [0018](0018-custodia-cifrado-y-huella.md) | Cuentas custodiadas, cifrado de documentos y huella con sal | Aceptada |

@@ -1,0 +1,232 @@
+import type {
+  DecisionIa,
+  Documento,
+  EstadoExpediente,
+  EventoAuditoria,
+  EventoDominio,
+  Expediente,
+  Hallazgo,
+  Hex,
+  MensajeResultadoIdp,
+  Parte,
+  RevisionHumana,
+  Revocacion,
+  SuscripcionWebhook,
+  TipoDocumento,
+  TipoEvento,
+  Validacion,
+} from "./modelos.js";
+
+/** Puertos del dominio (ADR 0003): los implementan los adaptadores de `infrastructure`. */
+
+export interface Reloj {
+  ahora(): Date;
+}
+
+export interface GeneradorIds {
+  uuid(): string;
+  /** Secreto aleatorio de 32 bytes en texto, por ejemplo para firmar webhooks. */
+  secreto(): string;
+}
+
+/** Huellas de documentos (ADR 0018). */
+export interface Huellas {
+  sha256(datos: Uint8Array): Hex;
+  /** 32 bytes aleatorios. */
+  sal(): Hex;
+  /** `SHA-256(sal ‖ sha256)`, con `sha256` el hash del archivo. */
+  huella(sha256: Hex, sal: Hex): Hex;
+}
+
+/** Almacenamiento de objetos (Supabase Storage o disco). Solo recibe datos ya cifrados. */
+export interface Almacen {
+  guardar(clave: string, datos: Uint8Array): Promise<void>;
+  leer(clave: string): Promise<Uint8Array>;
+  borrar(clave: string): Promise<void>;
+}
+
+/** Claves del cifrado por sobre (ADR 0018): la clave maestra nunca sale del proveedor. */
+export interface ProveedorClaves {
+  /** Clave de datos AES-256 nueva, en claro y envuelta con la clave maestra. */
+  nuevaClaveDeDatos(): Promise<{ readonly clave: Uint8Array; readonly envuelta: Uint8Array }>;
+  abrirClaveDeDatos(envuelta: Uint8Array): Promise<Uint8Array>;
+  /** Protege con la clave maestra un secreto propio del módulo, como el de un webhook. */
+  proteger(secreto: Uint8Array, contexto: string): Promise<Uint8Array>;
+  revelar(protegido: Uint8Array, contexto: string): Promise<Uint8Array>;
+}
+
+/** AES-256-GCM con dato asociado: un cifrado no se puede mover a otro `contexto`. */
+export interface Cifrador {
+  cifrar(clave: Uint8Array, datos: Uint8Array, contexto: string): Uint8Array;
+  descifrar(clave: Uint8Array, cifrado: Uint8Array, contexto: string): Uint8Array;
+}
+
+export interface SolicitudIdp {
+  readonly tipo: TipoDocumento;
+  readonly archivo: Uint8Array;
+  readonly mime: string;
+  readonly sal: Hex;
+  readonly nombreDeclarado?: string;
+  readonly identificacionDeclarada?: string;
+}
+
+export interface ResultadoIdp {
+  readonly decision: DecisionIa;
+  readonly score: number;
+  readonly hallazgos: readonly Hallazgo[];
+  readonly camposExtraidos: Readonly<Record<string, string | null>>;
+  readonly modelVersion: string;
+  readonly docHash: Hex;
+  readonly emitidoEn: Date;
+  readonly firma: Hex;
+  readonly firmante: Hex;
+  readonly mensajeFirmado: MensajeResultadoIdp;
+}
+
+/**
+ * Motor IDP (`services/idp`). Falla con `DocumentoNoProcesable` si el documento no se puede validar; cualquier
+ * otro error es transitorio y la cola reintenta.
+ */
+export interface MotorIdp {
+  validar(solicitud: SolicitudIdp): Promise<ResultadoIdp>;
+}
+
+/** Mensaje EIP-712 `DecisionRevision` (dominio GobernanzaBEMANI v1, ADR 0015). */
+export interface DecisionRevisionFirmable {
+  readonly docHash: Hex;
+  readonly resultadoDigest: Hex;
+  readonly decision: number;
+  readonly motivoHash: Hex;
+  readonly decididoEn: number;
+}
+
+/** Mensaje EIP-712 `RevocacionAtestacion` (dominio GobernanzaBEMANI v1, ADR 0015). */
+export interface RevocacionFirmable {
+  readonly easUid: Hex;
+  readonly docHash: Hex;
+  readonly motivoHash: Hex;
+  readonly decididoEn: number;
+}
+
+export interface Firmado {
+  readonly firma: Hex;
+  readonly firmante: Hex;
+}
+
+/** Cuentas custodiadas de usuarios y administradores (ADR 0008 y 0018). */
+export interface Custodia {
+  direccion(usuarioId: string): Hex;
+  firmarDecisionRevision(usuarioId: string, mensaje: DecisionRevisionFirmable): Promise<Firmado>;
+  firmarRevocacion(usuarioId: string, mensaje: RevocacionFirmable): Promise<Firmado>;
+}
+
+export interface FirmasEip712 {
+  /** keccak-256 del motivo en UTF-8: lo único del motivo que llega al oráculo. */
+  hashMotivo(motivo: string): Hex;
+  /** Digest EIP-712 del `ResultadoValidacion` del IDP: ata la decisión del administrador a ese resultado. */
+  digestResultadoIdp(mensaje: MensajeResultadoIdp): Hex;
+}
+
+export interface RepositorioExpedientes {
+  buscar(id: string): Promise<Expediente | null>;
+  /** Como `buscar`, pero bloquea la fila hasta el fin de la transacción para serializar sus cambios. */
+  bloquear(id: string): Promise<Expediente | null>;
+  crear(expediente: Expediente): Promise<void>;
+  actualizarEstado(id: string, estado: EstadoExpediente, ahora: Date): Promise<void>;
+  agregarParte(parte: Parte): Promise<void>;
+}
+
+export interface RepositorioDocumentos {
+  buscar(id: string): Promise<Documento | null>;
+  buscarPorHuella(huella: Hex): Promise<Documento | null>;
+  listarPorExpediente(expedienteId: string): Promise<Documento[]>;
+  crear(documento: Documento): Promise<void>;
+  /** Guarda el estado, el motivo y la atestación. */
+  actualizar(documento: Documento): Promise<void>;
+}
+
+export interface RepositorioValidaciones {
+  buscar(id: string): Promise<Validacion | null>;
+  ultimaDe(documentoId: string): Promise<Validacion | null>;
+  crear(validacion: Validacion): Promise<void>;
+  registrarRevision(validacionId: string, revision: RevisionHumana): Promise<void>;
+}
+
+export interface RepositorioRevocaciones {
+  enCurso(documentoId: string): Promise<Revocacion | null>;
+  crear(revocacion: Revocacion): Promise<void>;
+  actualizar(revocacion: Revocacion): Promise<void>;
+}
+
+export interface RepositorioSuscripciones {
+  crear(suscripcion: SuscripcionWebhook): Promise<void>;
+  buscar(id: string): Promise<SuscripcionWebhook | null>;
+  activasPara(tipo: TipoEvento): Promise<SuscripcionWebhook[]>;
+}
+
+export interface EntradaAuditoria {
+  readonly actor: string;
+  readonly accion: string;
+  /** `tipo:id`, por ejemplo `documento:<uuid>`. */
+  readonly entidad: string;
+  /** Contexto sin datos personales; se guarda con su hash en la cadena. */
+  readonly detalle: Readonly<Record<string, unknown>>;
+}
+
+export interface FiltroAuditoria {
+  /** Tipo (`documento`) o entidad exacta (`documento:<uuid>`). */
+  readonly entidad?: string;
+  readonly actor?: string;
+  /** Secuencia del último evento de la página anterior. */
+  readonly despuesDe?: number;
+  readonly limite: number;
+}
+
+export interface Bitacora {
+  registrar(entrada: EntradaAuditoria, ahora: Date): Promise<void>;
+  listar(filtro: FiltroAuditoria): Promise<EventoAuditoria[]>;
+}
+
+/** Mensajes que salen por el outbox (ADR 0017). */
+export type MensajeSaliente =
+  | {
+      readonly destino: "api.validaciones";
+      readonly trabajo: "validar-documento";
+      readonly datos: { documentoId: string };
+    }
+  | {
+      readonly destino: "oraculo.atestaciones";
+      readonly trabajo: "atestar-documento" | "revocar-atestacion";
+      readonly datos: Readonly<Record<string, unknown>>;
+    }
+  | { readonly destino: "api.eventos"; readonly trabajo: "evento-dominio"; readonly datos: EventoDominio };
+
+export interface Bandeja {
+  /** `id` es también el id del mensaje y el jobId en la cola. */
+  encolar(id: string, mensaje: MensajeSaliente, ahora: Date): Promise<void>;
+}
+
+export interface Repositorios {
+  readonly expedientes: RepositorioExpedientes;
+  readonly documentos: RepositorioDocumentos;
+  readonly validaciones: RepositorioValidaciones;
+  readonly revocaciones: RepositorioRevocaciones;
+  readonly suscripciones: RepositorioSuscripciones;
+  readonly bitacora: Bitacora;
+  readonly bandeja: Bandeja;
+}
+
+/** Ejecuta el trabajo en una transacción: o se guardan todos sus cambios y mensajes, o ninguno. */
+export interface UnidadDeTrabajo {
+  ejecutar<T>(trabajo: (repositorios: Repositorios) => Promise<T>): Promise<T>;
+}
+
+/** Entrega HTTP de un evento, firmado con HMAC-SHA256 y el secreto de la suscripción; devuelve el código. */
+export interface ClienteWebhooks {
+  entregar(url: string, evento: EventoDominio, secreto: string): Promise<number>;
+}
+
+/** Encola la entrega de un evento a una suscripción (`api.webhooks`). */
+export interface ColaEntregas {
+  encolar(evento: EventoDominio, suscripcionId: string): Promise<void>;
+}
