@@ -1,0 +1,92 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from idp.api.app import crear_app
+from idp.application.validar_documento import ValidarDocumento
+from idp.domain.modelos import TipoDocumento
+from idp.infrastructure.firmante_eip712 import FirmanteEip712
+from tests.apoyo import AHORA, CEDULA_VALIDA, ExtractorFake, PreprocesadorFake, documento
+
+TOKEN = "token-de-prueba"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+def _cliente(clave: str, extraido=None, max_bytes: int = 1024) -> TestClient:  # type: ignore[no-untyped-def]
+    caso = ValidarDocumento(
+        preprocesador=PreprocesadorFake(),
+        extractor=ExtractorFake(extraido or documento(TipoDocumento.CEDULA), version="claude-opus-5-5"),
+        firmante=FirmanteEip712(clave, 1337),
+        reloj=lambda: AHORA,
+    )
+    return TestClient(crear_app(caso, token_servicio=TOKEN, max_bytes=max_bytes))
+
+
+def _enviar(cliente: TestClient, contenido: bytes = b"imagen", **extra: str):  # type: ignore[no-untyped-def]
+    return cliente.post(
+        "/v1/validaciones",
+        headers=extra.pop("headers", AUTH),  # type: ignore[arg-type]
+        data={"tipo": "CEDULA", **extra},
+        files={"archivo": ("cedula.png", contenido, "image/png")},
+    )
+
+
+def test_salud(clave_privada: str) -> None:
+    cuerpo = _cliente(clave_privada).get("/salud").json()
+    assert cuerpo["estado"] == "ok"
+    assert cuerpo["modelVersion"] == "claude-opus-5-5/p1"
+    assert cuerpo["firmante"].startswith("0x")
+
+
+def test_validacion_devuelve_resultado_firmado_en_camel_case(clave_privada: str) -> None:
+    respuesta = _enviar(
+        _cliente(clave_privada),
+        nombreDeclarado="María José Pérez López",
+        identificacionDeclarada=CEDULA_VALIDA,
+    )
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["decision"] == "APROBADO"
+    assert cuerpo["camposExtraidos"]["cedula"] == CEDULA_VALIDA
+    assert cuerpo["docHash"].startswith("0x") and len(cuerpo["docHash"]) == 66
+    assert cuerpo["firma"].startswith("0x") and len(cuerpo["firma"]) == 132
+    assert cuerpo["hallazgos"] == []
+
+
+def test_hallazgos_se_serializan_con_severidad(clave_privada: str) -> None:
+    extraido = documento(TipoDocumento.CEDULA, fechaExpiracion="2020-01-01")
+    cuerpo = _enviar(_cliente(clave_privada, extraido)).json()
+    assert cuerpo["decision"] == "RECHAZADO"
+    assert cuerpo["hallazgos"] == [
+        {"campo": "fechaExpiracion", "severidad": "ERROR", "mensaje": "Cédula caducada", "confianza": None}
+    ]
+
+
+@pytest.mark.parametrize("cabeceras", [{}, {"Authorization": "Bearer otro"}, {"Authorization": "Basic x"}])
+def test_requiere_token_de_servicio(clave_privada: str, cabeceras: dict[str, str]) -> None:
+    respuesta = _enviar(_cliente(clave_privada), headers=cabeceras)  # type: ignore[arg-type]
+    assert respuesta.status_code == 401
+    assert respuesta.headers["content-type"] == "application/problem+json"
+
+
+def test_rechaza_archivos_grandes_o_vacios(clave_privada: str) -> None:
+    cliente = _cliente(clave_privada, max_bytes=10)
+    assert _enviar(cliente, b"x" * 11).status_code == 413
+    assert _enviar(cliente, b"").status_code == 422
+
+
+def test_tipo_de_documento_invalido(clave_privada: str) -> None:
+    respuesta = _cliente(clave_privada).post(
+        "/v1/validaciones",
+        headers=AUTH,
+        data={"tipo": "PASAPORTE"},
+        files={"archivo": ("x.png", b"x", "image/png")},
+    )
+    assert respuesta.status_code == 422
+
+
+def test_fallo_del_extractor_responde_502_sin_filtrar_detalles(clave_privada: str) -> None:
+    from idp.domain.errores import ExtraccionFallida
+
+    respuesta = _enviar(_cliente(clave_privada, ExtraccionFallida("clave interna sk-123")))
+    assert respuesta.status_code == 502
+    assert "sk-123" not in respuesta.text

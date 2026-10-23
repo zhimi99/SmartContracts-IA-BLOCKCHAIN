@@ -1,6 +1,6 @@
 # ADR 0004: Autenticación con JWT de Supabase Auth
 
-- Estado: Aceptada (supuesto pendiente de confirmar: la plataforma usa Supabase Auth)
+- Estado: Aceptada (confirmado el 2026-10-22: la plataforma existente usa Supabase Auth)
 - Fecha: 2026-10-22
 
 ## Contexto
