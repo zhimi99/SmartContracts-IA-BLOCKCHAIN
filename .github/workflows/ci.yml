@@ -23,6 +23,30 @@ jobs:
       - run: pnpm --filter @gobernanza/api-contract lint
       - run: pnpm --filter @gobernanza/api-contract test
 
+  contratos:
+    name: Smart contracts
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - run: forge fmt --check
+      - run: forge build --sizes
+      - run: forge test -vv
+        env:
+          FOUNDRY_PROFILE: ci
+
   idp:
     name: Motor IDP (Python)
     runs-on: ubuntu-latest
