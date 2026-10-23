@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gobernanza.smartuz.net/schemas/internos/oraculo.atestar-documento.json",
   "title": "AtestarDocumento",
-  "description": "Mensaje interno de la API al oráculo (cola oraculo.atestaciones): pide atestar en EAS un documento que el motor IDP aprobó. `resultado` es el mensaje EIP-712 ResultadoValidacion tal como lo firmó el IDP (dominio GobernanzaIDP v1, ADR 0007 y 0014).",
+  "description": "Mensaje interno de la API al oráculo (cola oraculo.atestaciones, trabajo atestar-documento): pide atestar en EAS un documento aprobado. `resultado` es el mensaje EIP-712 ResultadoValidacion tal como lo firmó el IDP (dominio GobernanzaIDP v1, ADR 0007 y 0014). Un resultado en revisión humana viaja con la decisión firmada del administrador (ADR 0015).",
   "type": "object",
   "required": ["id", "documentoId", "receptor", "resultado", "firma"],
   "additionalProperties": false,
@@ -35,18 +35,39 @@
         "emitidoEn": { "type": "integer", "minimum": 0, "description": "Segundos Unix." }
       }
     },
-    "firma": {
-      "type": "string",
-      "pattern": "^0x[a-fA-F0-9]{130}$",
-      "description": "Firma EIP-712 de 65 bytes del motor IDP."
-    },
+    "firma": { "$ref": "#/$defs/firma", "description": "Firma EIP-712 de 65 bytes del motor IDP." },
     "firmante": {
       "$ref": "#/$defs/direccion",
       "description": "Informativo: el oráculo recupera el firmante de la firma y lo compara con su lista de firmantes autorizados."
+    },
+    "decisionAdministrador": {
+      "type": "object",
+      "description": "Mensaje EIP-712 DecisionRevision tal como lo firmó la cuenta custodiada del administrador (dominio GobernanzaBEMANI v1, ADR 0015). Obligatorio si resultado.decision es 2 (REVISION_HUMANA) y prohibido en otro caso.",
+      "required": ["docHash", "resultadoDigest", "decision", "motivoHash", "decididoEn", "firma"],
+      "additionalProperties": false,
+      "properties": {
+        "docHash": { "$ref": "#/$defs/bytes32", "description": "Igual a resultado.docHash." },
+        "resultadoDigest": {
+          "$ref": "#/$defs/bytes32",
+          "description": "Digest EIP-712 del ResultadoValidacion firmado por el IDP: la decisión vale solo para ese resultado."
+        },
+        "decision": { "type": "integer", "enum": [1, 3], "description": "1 APROBADO, 3 RECHAZADO. El oráculo solo atesta con 1." },
+        "motivoHash": { "$ref": "#/$defs/bytes32", "description": "keccak-256 del motivo en UTF-8; el texto queda en la bitácora de la API." },
+        "decididoEn": { "type": "integer", "minimum": 0, "description": "Segundos Unix." },
+        "firma": { "$ref": "#/$defs/firma", "description": "Firma EIP-712 de 65 bytes del administrador." },
+        "firmante": {
+          "$ref": "#/$defs/direccion",
+          "description": "Informativo: el oráculo recupera el firmante y lo compara con ORACULO_ADMINISTRADORES."
+        }
+      }
     }
   },
+  "if": { "properties": { "resultado": { "properties": { "decision": { "const": 2 } } } } },
+  "then": { "required": ["decisionAdministrador"] },
+  "else": { "not": { "required": ["decisionAdministrador"] } },
   "$defs": {
     "direccion": { "type": "string", "pattern": "^0x[a-fA-F0-9]{40}$" },
-    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" }
+    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" },
+    "firma": { "type": "string", "pattern": "^0x[a-fA-F0-9]{130}$" }
   }
 }

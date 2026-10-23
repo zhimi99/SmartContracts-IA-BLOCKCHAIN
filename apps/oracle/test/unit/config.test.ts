@@ -17,7 +17,9 @@ describe("leerConfiguracion", () => {
     expect(config).toMatchObject({
       chainId: 1337,
       firmantesIdp: [`0x${"d".repeat(40)}`, `0x${"e".repeat(40)}`],
+      administradores: [],
       antiguedadMaximaSegundos: 86_400,
+      plazoRevisionSegundos: 30 * 86_400,
       toleranciaFuturoSegundos: 120,
       esperaConfirmacionMs: 30_000,
       vigenciaDias: {},
@@ -30,6 +32,14 @@ describe("leerConfiguracion", () => {
     expect(leerConfiguracion({ ...valida, ORACULO_VIGENCIA_DIAS: '{"3": 30}' }).vigenciaDias).toEqual({
       3: 30,
     });
+  });
+
+  it("lee los administradores que pueden decidir revisiones y revocar", () => {
+    const config = leerConfiguracion({ ...valida, ORACULO_ADMINISTRADORES: `0x${"f".repeat(40)}` });
+    expect(config.administradores).toEqual([`0x${"f".repeat(40)}`]);
+    expect(() => leerConfiguracion({ ...valida, ORACULO_ADMINISTRADORES: "admin" })).toThrow(
+      /ORACULO_ADMINISTRADORES contiene direcciones inválidas/,
+    );
   });
 
   it("informa todos los errores juntos", () => {

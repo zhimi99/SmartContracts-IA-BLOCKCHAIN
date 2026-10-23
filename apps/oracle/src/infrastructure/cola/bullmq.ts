@@ -1,18 +1,25 @@
 import { type ConnectionOptions, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
 import type { Logger } from "pino";
 import type { AtestarDocumento } from "../../application/atestar-documento.js";
+import type { RevocarAtestacion } from "../../application/revocar-atestacion.js";
 import type { ResultadoAtestacion } from "../../domain/modelos.js";
 import type { PublicadorResultados, Reloj } from "../../domain/puertos.js";
 import {
   aMensajeResultado,
   aSolicitud,
+  aSolicitudRevocacion,
   COLA_ATESTACIONES,
   COLA_RESULTADOS,
   MensajeInvalido,
+  TRABAJO_ATESTAR,
   TRABAJO_RESULTADO,
+  TRABAJO_REVOCAR,
 } from "./mensajes.js";
 
-/** Publica en la cola de la API. El jobId determinista evita duplicados mientras el trabajo exista. */
+/**
+ * Publica en la cola de la API. El jobId determinista evita duplicados mientras el trabajo exista; un
+ * rechazo lleva el motivo, para que otro rechazo del mismo documento por otra causa también llegue.
+ */
 export class PublicadorBullmq implements PublicadorResultados {
   private readonly cola: Queue;
 
@@ -33,8 +40,9 @@ export class PublicadorBullmq implements PublicadorResultados {
 
   async publicar(resultado: ResultadoAtestacion): Promise<void> {
     const mensaje = aMensajeResultado(resultado, this.reloj.ahora());
+    const sufijo = "motivo" in resultado ? `.${resultado.motivo}` : "";
     await this.cola.add(TRABAJO_RESULTADO, mensaje, {
-      jobId: `${resultado.documentoId}.${resultado.estado}`,
+      jobId: `${resultado.documentoId}.${resultado.estado}${sufijo}`,
     });
   }
 
@@ -43,28 +51,22 @@ export class PublicadorBullmq implements PublicadorResultados {
   }
 }
 
+export interface CasosOraculo {
+  readonly atestar: AtestarDocumento;
+  readonly revocar: RevocarAtestacion;
+}
+
 /**
- * Consume `oraculo.atestaciones` de a un trabajo: las transacciones salen de una sola cuenta y en orden
- * de nonce. Un mensaje que no cumple el contrato no se reintenta; un error transitorio sí, con el
- * backoff que define quien encola (la API).
+ * Consume `oraculo.atestaciones` de a un trabajo: atestaciones y revocaciones salen de una sola cuenta y
+ * en orden de nonce. Un mensaje que no cumple el contrato no se reintenta; un error transitorio sí, con
+ * el backoff que define quien encola (la API).
  */
-export function crearTrabajador(
-  conexion: ConnectionOptions,
-  caso: AtestarDocumento,
-  registro: Logger,
-): Worker {
+export function crearTrabajador(conexion: ConnectionOptions, casos: CasosOraculo, registro: Logger): Worker {
   const trabajador = new Worker(
     COLA_ATESTACIONES,
     async (trabajo: Job) => {
-      let solicitud: ReturnType<typeof aSolicitud>;
-      try {
-        solicitud = aSolicitud(trabajo.data);
-      } catch (error) {
-        if (error instanceof MensajeInvalido) throw new UnrecoverableError(error.message);
-        throw error;
-      }
-      const resultado = await caso.ejecutar(solicitud);
-      registro.info(resultado, "atestación procesada");
+      const resultado = await procesar(trabajo, casos);
+      registro.info(resultado, "trabajo procesado");
       return resultado;
     },
     { connection: conexion, concurrency: 1, autorun: false },
@@ -77,4 +79,25 @@ export function crearTrabajador(
   );
   trabajador.on("error", (error) => registro.error({ error: error.message }, "error del trabajador"));
   return trabajador;
+}
+
+function procesar(trabajo: Job, { atestar, revocar }: CasosOraculo): Promise<ResultadoAtestacion> {
+  switch (trabajo.name) {
+    case TRABAJO_ATESTAR:
+      return atestar.ejecutar(validar(aSolicitud, trabajo.data));
+    case TRABAJO_REVOCAR:
+      return revocar.ejecutar(validar(aSolicitudRevocacion, trabajo.data));
+    default:
+      throw new UnrecoverableError(`Trabajo desconocido: ${trabajo.name}`);
+  }
+}
+
+/** Un mensaje que no cumple el contrato falla sin reintentos. */
+function validar<T>(convertir: (datos: unknown) => T, datos: unknown): T {
+  try {
+    return convertir(datos);
+  } catch (error) {
+    if (error instanceof MensajeInvalido) throw new UnrecoverableError(error.message);
+    throw error;
+  }
 }

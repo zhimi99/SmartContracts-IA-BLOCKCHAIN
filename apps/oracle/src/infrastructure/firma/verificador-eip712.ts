@@ -1,6 +1,12 @@
-import { recoverTypedDataAddress } from "viem";
+import { hashTypedData, recoverTypedDataAddress } from "viem";
 import { FirmaInvalida } from "../../domain/errores.js";
-import type { Direccion, Hex, ResultadoValidacion } from "../../domain/modelos.js";
+import type {
+  DecisionAdministrador,
+  Direccion,
+  Hex,
+  ResultadoValidacion,
+  SolicitudRevocacion,
+} from "../../domain/modelos.js";
 import type { VerificadorFirma } from "../../domain/puertos.js";
 
 /** Tipos EIP-712 del motor IDP (`services/idp/src/idp/infrastructure/firmante_eip712.py`). */
@@ -15,28 +21,99 @@ export const TIPOS_RESULTADO = {
   ],
 } as const;
 
+/** Tipos EIP-712 de los actos firmados por un administrador (ADR 0015). */
+export const TIPOS_DECISION = {
+  DecisionRevision: [
+    { name: "docHash", type: "bytes32" },
+    { name: "resultadoDigest", type: "bytes32" },
+    { name: "decision", type: "uint8" },
+    { name: "motivoHash", type: "bytes32" },
+    { name: "decididoEn", type: "uint64" },
+  ],
+} as const;
+
+export const TIPOS_REVOCACION = {
+  RevocacionAtestacion: [
+    { name: "easUid", type: "bytes32" },
+    { name: "docHash", type: "bytes32" },
+    { name: "motivoHash", type: "bytes32" },
+    { name: "decididoEn", type: "uint64" },
+  ],
+} as const;
+
 export function dominioIdp(chainId: number) {
   return { name: "GobernanzaIDP", version: "1", chainId } as const;
+}
+
+export function dominioAdministracion(chainId: number) {
+  return { name: "GobernanzaBEMANI", version: "1", chainId } as const;
 }
 
 export function mensajeResultado(resultado: ResultadoValidacion) {
   return { ...resultado, emitidoEn: BigInt(resultado.emitidoEn) };
 }
 
+export function mensajeDecision({ firma: _, ...decision }: DecisionAdministrador) {
+  return { ...decision, decididoEn: BigInt(decision.decididoEn) };
+}
+
+export function mensajeRevocacion({ easUid, docHash, motivoHash, decididoEn }: SolicitudRevocacion) {
+  return { easUid, docHash, motivoHash, decididoEn: BigInt(decididoEn) };
+}
+
 export class VerificadorEip712 implements VerificadorFirma {
   constructor(private readonly chainId: number) {}
 
-  async recuperarFirmante(resultado: ResultadoValidacion, firma: Hex): Promise<Direccion> {
-    try {
-      return await recoverTypedDataAddress({
+  recuperarFirmante(resultado: ResultadoValidacion, firma: Hex): Promise<Direccion> {
+    return recuperar(() =>
+      recoverTypedDataAddress({
         domain: dominioIdp(this.chainId),
         types: TIPOS_RESULTADO,
         primaryType: "ResultadoValidacion",
         message: mensajeResultado(resultado),
         signature: firma,
-      });
-    } catch (error) {
-      throw new FirmaInvalida(`No se pudo recuperar el firmante: ${(error as Error).message.split("\n")[0]}`);
-    }
+      }),
+    );
+  }
+
+  digestResultado(resultado: ResultadoValidacion): Hex {
+    return hashTypedData({
+      domain: dominioIdp(this.chainId),
+      types: TIPOS_RESULTADO,
+      primaryType: "ResultadoValidacion",
+      message: mensajeResultado(resultado),
+    });
+  }
+
+  recuperarRevisor(decision: DecisionAdministrador): Promise<Direccion> {
+    return recuperar(() =>
+      recoverTypedDataAddress({
+        domain: dominioAdministracion(this.chainId),
+        types: TIPOS_DECISION,
+        primaryType: "DecisionRevision",
+        message: mensajeDecision(decision),
+        signature: decision.firma,
+      }),
+    );
+  }
+
+  recuperarRevocador(revocacion: SolicitudRevocacion): Promise<Direccion> {
+    return recuperar(() =>
+      recoverTypedDataAddress({
+        domain: dominioAdministracion(this.chainId),
+        types: TIPOS_REVOCACION,
+        primaryType: "RevocacionAtestacion",
+        message: mensajeRevocacion(revocacion),
+        signature: revocacion.firma,
+      }),
+    );
+  }
+}
+
+async function recuperar(recuperacion: () => Promise<Direccion>): Promise<Direccion> {
+  try {
+    return await recuperacion();
+  } catch (error) {
+    throw new FirmaInvalida(`No se pudo recuperar el firmante: ${(error as Error).message.split("\n")[0]}`);
   }
 }

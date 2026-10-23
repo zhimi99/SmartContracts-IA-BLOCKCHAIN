@@ -90,4 +90,38 @@ describe("LedgerEas sobre anvil con los contratos de gobernanza", () => {
       ledger(SIN_ROL).prepararAtestacion({ receptor, resultado, vencimiento: 0 }),
     ).rejects.toBeInstanceOf(SimulacionRevertida);
   });
+
+  it("revoca una atestación del oráculo y la confirma por el evento Revoked", async () => {
+    const { receptor, resultado } = await solicitudFirmada();
+    const eas = ledger();
+    const atestacion = await eas.prepararAtestacion({ receptor, resultado, vencimiento: 0 });
+    await eas.difundir(atestacion.transaccionFirmada);
+    const easUid = (await eas.esperarConfirmacion(atestacion.txHash))?.easUid ?? "0x";
+
+    const revocacion = await eas.prepararRevocacion(easUid);
+    expect(await eas.difundir(revocacion.transaccionFirmada)).toBe("ENVIADA");
+
+    expect(await eas.esperarConfirmacion(revocacion.txHash)).toMatchObject({ exitosa: true, easUid });
+    const leida = await clientePublico().readContract({
+      address: entorno().eas,
+      abi: ABI_EAS,
+      functionName: "getAttestation",
+      args: [easUid],
+    });
+    expect(leida.revocationTime).toBeGreaterThan(0n);
+  });
+
+  it("una atestación ya revocada, o de otro atestador, no se puede revocar: la simulación lo detecta", async () => {
+    const { receptor, resultado } = await solicitudFirmada();
+    const eas = ledger();
+    const atestacion = await eas.prepararAtestacion({ receptor, resultado, vencimiento: 0 });
+    await eas.difundir(atestacion.transaccionFirmada);
+    const easUid = (await eas.esperarConfirmacion(atestacion.txHash))?.easUid ?? "0x";
+
+    await expect(ledger(SIN_ROL).prepararRevocacion(easUid)).rejects.toBeInstanceOf(SimulacionRevertida);
+    const revocacion = await eas.prepararRevocacion(easUid);
+    await eas.difundir(revocacion.transaccionFirmada);
+    await eas.esperarConfirmacion(revocacion.txHash);
+    await expect(eas.prepararRevocacion(easUid)).rejects.toBeInstanceOf(SimulacionRevertida);
+  });
 });

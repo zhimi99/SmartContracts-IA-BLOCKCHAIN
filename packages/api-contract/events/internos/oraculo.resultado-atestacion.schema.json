@@ -2,18 +2,20 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gobernanza.smartuz.net/schemas/internos/oraculo.resultado-atestacion.json",
   "title": "ResultadoAtestacion",
-  "description": "Mensaje interno del oráculo a la API (cola api.resultados-oraculo) con el desenlace de un AtestarDocumento. Puede repetirse: la API lo aplica de forma idempotente por documentoId.",
+  "description": "Mensaje interno del oráculo a la API (cola api.resultados-oraculo) con el desenlace de un AtestarDocumento o de un RevocarAtestacion. Puede repetirse o llegar en desorden: la API lo aplica de forma idempotente por documentoId, y ATESTADO o REVOCADO prevalecen sobre RECHAZADO (ADR 0015).",
   "type": "object",
   "required": ["id", "documentoId", "estado", "ocurridoEn"],
   "properties": {
     "id": { "type": "string", "format": "uuid" },
     "documentoId": { "type": "string", "format": "uuid" },
-    "estado": { "enum": ["ATESTADO", "RECHAZADO"] },
+    "estado": { "enum": ["ATESTADO", "RECHAZADO", "REVOCADO", "REVOCACION_RECHAZADA"] },
     "ocurridoEn": { "type": "string", "format": "date-time" },
     "easUid": { "$ref": "#/$defs/bytes32" },
-    "txHash": { "$ref": "#/$defs/bytes32" },
+    "txHash": { "$ref": "#/$defs/bytes32", "description": "Transacción de la atestación (ATESTADO) o de la revocación (REVOCADO)." },
     "bloque": { "type": "integer", "minimum": 0 },
-    "receptor": { "type": "string", "pattern": "^0x[a-fA-F0-9]{40}$" },
+    "receptor": { "$ref": "#/$defs/direccion" },
+    "revisor": { "$ref": "#/$defs/direccion", "description": "Administrador que aprobó el caso en revisión humana." },
+    "revocador": { "$ref": "#/$defs/direccion", "description": "Administrador que firmó la revocación." },
     "motivo": {
       "enum": [
         "FIRMA_INVALIDA",
@@ -23,7 +25,12 @@
         "RESULTADO_FUTURO",
         "RECEPTOR_INVALIDO",
         "CONFLICTO_DE_DOCUMENTO",
-        "TRANSACCION_REVERTIDA"
+        "TRANSACCION_REVERTIDA",
+        "REVISION_SIN_DECISION",
+        "ADMINISTRADOR_NO_AUTORIZADO",
+        "DECISION_INVALIDA",
+        "DECISION_VENCIDA",
+        "ATESTACION_NO_ENCONTRADA"
       ]
     },
     "detalle": { "type": "string" }
@@ -32,16 +39,27 @@
     {
       "properties": { "estado": { "const": "ATESTADO" } },
       "required": ["easUid", "txHash", "bloque", "receptor"],
-      "not": { "required": ["motivo"] }
+      "not": { "anyOf": [{ "required": ["motivo"] }, { "required": ["revocador"] }] }
     },
     {
       "properties": { "estado": { "const": "RECHAZADO" } },
       "required": ["motivo"],
-      "not": { "required": ["easUid"] }
+      "not": { "anyOf": [{ "required": ["easUid"] }, { "required": ["revisor"] }, { "required": ["revocador"] }] }
+    },
+    {
+      "properties": { "estado": { "const": "REVOCADO" } },
+      "required": ["easUid", "txHash", "bloque", "revocador"],
+      "not": { "anyOf": [{ "required": ["motivo"] }, { "required": ["revisor"] }] }
+    },
+    {
+      "properties": { "estado": { "const": "REVOCACION_RECHAZADA" } },
+      "required": ["motivo"],
+      "not": { "anyOf": [{ "required": ["revisor"] }, { "required": ["revocador"] }] }
     }
   ],
   "unevaluatedProperties": false,
   "$defs": {
-    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" }
+    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" },
+    "direccion": { "type": "string", "pattern": "^0x[a-fA-F0-9]{40}$" }
   }
 }

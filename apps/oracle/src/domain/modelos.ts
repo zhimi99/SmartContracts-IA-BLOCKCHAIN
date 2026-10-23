@@ -31,12 +31,41 @@ export interface ResultadoValidacion {
   readonly emitidoEn: number;
 }
 
+/**
+ * Mensaje EIP-712 `DecisionRevision` firmado por un administrador para un resultado en revisión humana
+ * (ADR 0015). Solo vale para el resultado cuyo digest EIP-712 es `resultadoDigest`.
+ */
+export interface DecisionAdministrador {
+  readonly docHash: Hex;
+  readonly resultadoDigest: Hex;
+  readonly decision: typeof Decision.APROBADO | typeof Decision.RECHAZADO;
+  /** keccak-256 del motivo; el texto queda en la bitácora de la API. */
+  readonly motivoHash: Hex;
+  /** Segundos Unix. */
+  readonly decididoEn: number;
+  readonly firma: Hex;
+}
+
 export interface SolicitudAtestacion {
   readonly id: string;
   /** Clave de idempotencia. */
   readonly documentoId: string;
   readonly receptor: Direccion;
   readonly resultado: ResultadoValidacion;
+  readonly firma: Hex;
+  /** Obligatoria si el resultado está en revisión humana. */
+  readonly decisionAdministrador?: DecisionAdministrador;
+}
+
+/** Mensaje EIP-712 `RevocacionAtestacion` firmado por un administrador (ADR 0015). */
+export interface SolicitudRevocacion {
+  readonly id: string;
+  readonly documentoId: string;
+  readonly easUid: Hex;
+  readonly docHash: Hex;
+  readonly motivoHash: Hex;
+  /** Segundos Unix. */
+  readonly decididoEn: number;
   readonly firma: Hex;
 }
 
@@ -48,25 +77,45 @@ export type MotivoRechazo =
   | "RESULTADO_FUTURO"
   | "RECEPTOR_INVALIDO"
   | "CONFLICTO_DE_DOCUMENTO"
-  | "TRANSACCION_REVERTIDA";
+  | "TRANSACCION_REVERTIDA"
+  | "REVISION_SIN_DECISION"
+  | "ADMINISTRADOR_NO_AUTORIZADO"
+  | "DECISION_INVALIDA"
+  | "DECISION_VENCIDA"
+  | "ATESTACION_NO_ENCONTRADA";
 
 export interface Rechazo {
   readonly motivo: MotivoRechazo;
   readonly detalle: string;
 }
 
-export type EstadoAtestacion = "PENDIENTE" | "CONFIRMADA" | "RECHAZADA";
+export type EstadoAtestacion = "PENDIENTE" | "CONFIRMADA" | "RECHAZADA" | "REVOCANDO" | "REVOCADA";
 
-/** Transacción `attest` firmada antes de persistirse: reintentar la difunde de nuevo, nunca crea otra. */
+/** Transacción firmada antes de persistirse: reintentar la difunde de nuevo, nunca crea otra. */
 export interface TransaccionPreparada {
   readonly txHash: Hex;
   readonly transaccionFirmada: Hex;
+}
+
+/** Administrador que aprobó un caso en revisión humana. */
+export interface Revision {
+  readonly revisor: Direccion;
+  readonly motivoHash: Hex;
+}
+
+/** Administrador que firmó la revocación y transacción `revoke`. */
+export interface Revocacion {
+  readonly revocador: Direccion;
+  readonly motivoHash: Hex;
+  readonly txHash: Hex;
 }
 
 interface AtestacionBase {
   readonly documentoId: string;
   readonly docHash: Hex;
   readonly receptor: Direccion;
+  /** Presente si el resultado pasó por revisión humana. */
+  readonly revision?: Revision;
   readonly creadaEn: Date;
   readonly actualizadaEn: Date;
 }
@@ -87,7 +136,23 @@ export interface AtestacionRechazada extends AtestacionBase, Rechazo {
   readonly txHash?: Hex;
 }
 
-export type Atestacion = AtestacionPendiente | AtestacionConfirmada | AtestacionRechazada;
+/** Atestación vigente on-chain con su transacción `revoke` ya firmada y persistida. */
+export interface AtestacionRevocando extends Omit<AtestacionConfirmada, "estado"> {
+  readonly estado: "REVOCANDO";
+  readonly revocacion: Revocacion & { readonly transaccionFirmada: Hex };
+}
+
+export interface AtestacionRevocada extends Omit<AtestacionConfirmada, "estado"> {
+  readonly estado: "REVOCADA";
+  readonly revocacion: Revocacion & { readonly bloque: number };
+}
+
+export type Atestacion =
+  | AtestacionPendiente
+  | AtestacionConfirmada
+  | AtestacionRechazada
+  | AtestacionRevocando
+  | AtestacionRevocada;
 
 /** Desenlace que el oráculo publica a la API (mensaje interno `oraculo.resultado-atestacion`). */
 export type ResultadoAtestacion =
@@ -98,14 +163,47 @@ export type ResultadoAtestacion =
       readonly txHash: Hex;
       readonly bloque: number;
       readonly receptor: Direccion;
+      readonly revisor?: Direccion;
     }
-  | ({ readonly estado: "RECHAZADO"; readonly documentoId: string } & Rechazo);
+  | ({ readonly estado: "RECHAZADO" | "REVOCACION_RECHAZADA"; readonly documentoId: string } & Rechazo)
+  | {
+      readonly estado: "REVOCADO";
+      readonly documentoId: string;
+      readonly easUid: Hex;
+      /** Transacción `revoke`. */
+      readonly txHash: Hex;
+      readonly bloque: number;
+      readonly revocador: Direccion;
+    };
 
-export function desenlace(atestacion: AtestacionConfirmada | AtestacionRechazada): ResultadoAtestacion {
-  if (atestacion.estado === "CONFIRMADA") {
-    const { documentoId, easUid, txHash, bloque, receptor } = atestacion;
-    return { estado: "ATESTADO", documentoId, easUid, txHash, bloque, receptor };
+/** Lo que la API debe saber de una atestación; mientras se revoca, sigue vigente on-chain. */
+export function desenlace(atestacion: Exclude<Atestacion, AtestacionPendiente>): ResultadoAtestacion {
+  const { documentoId } = atestacion;
+  switch (atestacion.estado) {
+    case "RECHAZADA":
+      return { estado: "RECHAZADO", documentoId, motivo: atestacion.motivo, detalle: atestacion.detalle };
+    case "REVOCADA": {
+      const { easUid, revocacion } = atestacion;
+      return {
+        estado: "REVOCADO",
+        documentoId,
+        easUid,
+        txHash: revocacion.txHash,
+        bloque: revocacion.bloque,
+        revocador: revocacion.revocador,
+      };
+    }
+    default: {
+      const { easUid, txHash, bloque, receptor, revision } = atestacion;
+      return {
+        estado: "ATESTADO",
+        documentoId,
+        easUid,
+        txHash,
+        bloque,
+        receptor,
+        ...(revision ? { revisor: revision.revisor } : {}),
+      };
+    }
   }
-  const { documentoId, motivo, detalle } = atestacion;
-  return { estado: "RECHAZADO", documentoId, motivo, detalle };
 }

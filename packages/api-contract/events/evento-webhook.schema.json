@@ -13,6 +13,7 @@
         "documento.validado",
         "documento.requiere_revision",
         "documento.rechazado",
+        "documento.revocado",
         "expediente.aprobado",
         "contrato.firmado",
         "contrato.activo",

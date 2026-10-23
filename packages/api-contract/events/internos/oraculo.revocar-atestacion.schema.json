@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gobernanza.smartuz.net/schemas/internos/oraculo.revocar-atestacion.json",
+  "title": "RevocarAtestacion",
+  "description": "Mensaje interno de la API al oráculo (cola oraculo.atestaciones, trabajo revocar-atestacion): pide revocar en EAS la atestación de un documento. Los campos firmados forman el mensaje EIP-712 RevocacionAtestacion(bytes32 easUid, bytes32 docHash, bytes32 motivoHash, uint64 decididoEn) del administrador, con el dominio GobernanzaBEMANI v1 (ADR 0015).",
+  "type": "object",
+  "required": ["id", "documentoId", "easUid", "docHash", "motivoHash", "decididoEn", "firma"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid", "description": "Identificador del mensaje." },
+    "documentoId": { "type": "string", "format": "uuid", "description": "Documento cuya atestación se revoca." },
+    "easUid": { "$ref": "#/$defs/bytes32", "description": "UID de la atestación, el que publicó el oráculo en ATESTADO." },
+    "docHash": { "$ref": "#/$defs/bytes32", "description": "SHA-256 del archivo original." },
+    "motivoHash": { "$ref": "#/$defs/bytes32", "description": "keccak-256 del motivo en UTF-8; el texto queda en la bitácora de la API." },
+    "decididoEn": { "type": "integer", "minimum": 0, "description": "Segundos Unix." },
+    "firma": {
+      "type": "string",
+      "pattern": "^0x[a-fA-F0-9]{130}$",
+      "description": "Firma EIP-712 de 65 bytes de la cuenta custodiada del administrador."
+    },
+    "firmante": {
+      "type": "string",
+      "pattern": "^0x[a-fA-F0-9]{40}$",
+      "description": "Informativo: el oráculo recupera el firmante y lo compara con ORACULO_ADMINISTRADORES."
+    }
+  },
+  "$defs": {
+    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" }
+  }
+}
