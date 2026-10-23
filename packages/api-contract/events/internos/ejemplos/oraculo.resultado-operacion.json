@@ -1,0 +1,21 @@
+{
+  "id": "5a9d3f7b-1e5c-4b8a-a2f6-0c4e8a2d6f39",
+  "operacionId": "4a8c2e6f-0d4b-4f9a-b3e7-1c5f9d3a7e20",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "REGISTRAR_PAGO",
+  "estado": "EJECUTADA",
+  "ocurridoEn": "2027-04-12T16:20:03Z",
+  "leaseId": "7",
+  "txHash": "0x2c5f8b1e4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c5f",
+  "bloque": 41877,
+  "efecto": {
+    "periodo": 2,
+    "multa": "2250"
+  },
+  "arriendo": {
+    "estado": "ACTIVO",
+    "periodosPagados": 3,
+    "deuda": "2250"
+  },
+  "autorizador": "0x0CA71Ef2e85042Bd3e83a0C64EFA4496ee927aA0"
+}

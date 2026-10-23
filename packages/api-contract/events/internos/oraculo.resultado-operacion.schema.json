@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gobernanza.smartuz.net/schemas/internos/oraculo.resultado-operacion.json",
+  "title": "ResultadoOperacion",
+  "description": "Mensaje interno del oráculo a la API (cola api.resultados-oraculo, trabajo resultado-operacion) con el desenlace de un OperarArriendo (ADR 0016). Puede repetirse: la API lo aplica de forma idempotente por operacionId.",
+  "type": "object",
+  "required": ["id", "operacionId", "contratoId", "operacion", "estado", "ocurridoEn"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "operacionId": { "type": "string", "format": "uuid" },
+    "contratoId": { "type": "string", "format": "uuid" },
+    "operacion": {
+      "enum": ["CREAR", "FIRMAR", "ACTIVAR", "REGISTRAR_PAGO", "MARCAR_MORA", "LIQUIDAR_DEUDA", "TERMINAR"]
+    },
+    "estado": { "enum": ["EJECUTADA", "RECHAZADA"] },
+    "ocurridoEn": { "type": "string", "format": "date-time" },
+    "leaseId": { "type": "string", "pattern": "^[1-9][0-9]{0,77}$", "description": "Arriendo en el LeaseManager; en CREAR, el que se acaba de emitir." },
+    "txHash": { "$ref": "#/$defs/bytes32", "description": "Transacción de la operación; en RECHAZADA, la que revirtió." },
+    "bloque": { "type": "integer", "minimum": 0 },
+    "efecto": {
+      "type": "object",
+      "description": "Lo que informan los eventos del LeaseManager en esa transacción.",
+      "additionalProperties": false,
+      "properties": {
+        "firmante": { "$ref": "#/$defs/direccion", "description": "LeaseSigned: parte que firmó." },
+        "periodo": { "type": "integer", "minimum": 0, "description": "PaymentRecorded o LeaseDelinquent." },
+        "multa": { "$ref": "#/$defs/unidades", "description": "PaymentRecorded: multa acumulada como deuda." },
+        "aArrendador": { "$ref": "#/$defs/unidades", "description": "LeaseTerminated: depósito entregado al arrendador por deuda." },
+        "aArrendatario": { "$ref": "#/$defs/unidades", "description": "LeaseTerminated: depósito devuelto al arrendatario." }
+      }
+    },
+    "arriendo": {
+      "type": "object",
+      "description": "Estado del arriendo on-chain en el bloque de la transacción.",
+      "required": ["estado", "periodosPagados", "deuda"],
+      "additionalProperties": false,
+      "properties": {
+        "estado": { "enum": ["VALIDADO", "FIRMADO", "ACTIVO", "EN_MORA", "TERMINADO"] },
+        "periodosPagados": { "type": "integer", "minimum": 0 },
+        "deuda": { "$ref": "#/$defs/unidades" }
+      }
+    },
+    "autorizador": { "$ref": "#/$defs/direccion", "description": "Administrador que firmó la decisión." },
+    "motivo": {
+      "enum": [
+        "CONFLICTO_DE_OPERACION",
+        "ARRIENDO_NO_ENCONTRADO",
+        "ARRIENDO_YA_REGISTRADO",
+        "CALENDARIO_INVALIDO",
+        "PERIODO_NO_PENDIENTE",
+        "FECHA_FUTURA",
+        "DECISION_REQUERIDA",
+        "ADMINISTRADOR_NO_AUTORIZADO",
+        "DECISION_INVALIDA",
+        "DECISION_VENCIDA",
+        "TRANSACCION_REVERTIDA"
+      ]
+    },
+    "detalle": { "type": "string" }
+  },
+  "oneOf": [
+    {
+      "properties": { "estado": { "const": "EJECUTADA" } },
+      "required": ["leaseId", "txHash", "bloque", "efecto", "arriendo"],
+      "not": { "required": ["motivo"] }
+    },
+    {
+      "properties": { "estado": { "const": "RECHAZADA" } },
+      "required": ["motivo"],
+      "not": { "anyOf": [{ "required": ["efecto"] }, { "required": ["arriendo"] }, { "required": ["autorizador"] }] }
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" },
+    "direccion": { "type": "string", "pattern": "^0x[a-fA-F0-9]{40}$" },
+    "unidades": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,37})$" }
+  }
+}

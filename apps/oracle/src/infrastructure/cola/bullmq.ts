@@ -1,18 +1,24 @@
 import { type ConnectionOptions, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
 import type { Logger } from "pino";
 import type { AtestarDocumento } from "../../application/atestar-documento.js";
+import type { OperarArriendo } from "../../application/operar-arriendo.js";
 import type { RevocarAtestacion } from "../../application/revocar-atestacion.js";
+import type { ResultadoOperacion } from "../../domain/arriendo.js";
 import type { ResultadoAtestacion } from "../../domain/modelos.js";
-import type { PublicadorResultados, Reloj } from "../../domain/puertos.js";
+import type { PublicadorOperaciones, PublicadorResultados, Reloj } from "../../domain/puertos.js";
 import {
   aMensajeResultado,
+  aMensajeResultadoOperacion,
   aSolicitud,
+  aSolicitudOperacion,
   aSolicitudRevocacion,
   COLA_ATESTACIONES,
   COLA_RESULTADOS,
   MensajeInvalido,
   TRABAJO_ATESTAR,
+  TRABAJO_OPERAR,
   TRABAJO_RESULTADO,
+  TRABAJO_RESULTADO_OPERACION,
   TRABAJO_REVOCAR,
 } from "./mensajes.js";
 
@@ -20,7 +26,7 @@ import {
  * Publica en la cola de la API. El jobId determinista evita duplicados mientras el trabajo exista; un
  * rechazo lleva el motivo, para que otro rechazo del mismo documento por otra causa también llegue.
  */
-export class PublicadorBullmq implements PublicadorResultados {
+export class PublicadorBullmq implements PublicadorResultados, PublicadorOperaciones {
   private readonly cola: Queue;
 
   constructor(
@@ -46,6 +52,14 @@ export class PublicadorBullmq implements PublicadorResultados {
     });
   }
 
+  async publicarOperacion(resultado: ResultadoOperacion): Promise<void> {
+    const mensaje = aMensajeResultadoOperacion(resultado, this.reloj.ahora());
+    const sufijo = resultado.estado === "RECHAZADA" ? `.${resultado.motivo}` : "";
+    await this.cola.add(TRABAJO_RESULTADO_OPERACION, mensaje, {
+      jobId: `${resultado.operacionId}.${resultado.estado}${sufijo}`,
+    });
+  }
+
   cerrar(): Promise<void> {
     return this.cola.close();
   }
@@ -54,12 +68,13 @@ export class PublicadorBullmq implements PublicadorResultados {
 export interface CasosOraculo {
   readonly atestar: AtestarDocumento;
   readonly revocar: RevocarAtestacion;
+  readonly operar: OperarArriendo;
 }
 
 /**
- * Consume `oraculo.atestaciones` de a un trabajo: atestaciones y revocaciones salen de una sola cuenta y
- * en orden de nonce. Un mensaje que no cumple el contrato no se reintenta; un error transitorio sí, con
- * el backoff que define quien encola (la API).
+ * Consume `oraculo.atestaciones` de a un trabajo: atestaciones, revocaciones y operaciones del arriendo salen
+ * de una sola cuenta y en orden de nonce. Un mensaje que no cumple el contrato no se reintenta; un error
+ * transitorio sí (incluida `OperacionEnCurso`), con el backoff que define quien encola (la API).
  */
 export function crearTrabajador(conexion: ConnectionOptions, casos: CasosOraculo, registro: Logger): Worker {
   const trabajador = new Worker(
@@ -81,12 +96,17 @@ export function crearTrabajador(conexion: ConnectionOptions, casos: CasosOraculo
   return trabajador;
 }
 
-function procesar(trabajo: Job, { atestar, revocar }: CasosOraculo): Promise<ResultadoAtestacion> {
+function procesar(
+  trabajo: Job,
+  { atestar, revocar, operar }: CasosOraculo,
+): Promise<ResultadoAtestacion | ResultadoOperacion> {
   switch (trabajo.name) {
     case TRABAJO_ATESTAR:
       return atestar.ejecutar(validar(aSolicitud, trabajo.data));
     case TRABAJO_REVOCAR:
       return revocar.ejecutar(validar(aSolicitudRevocacion, trabajo.data));
+    case TRABAJO_OPERAR:
+      return operar.ejecutar(validar(aSolicitudOperacion, trabajo.data));
     default:
       throw new UnrecoverableError(`Trabajo desconocido: ${trabajo.name}`);
   }

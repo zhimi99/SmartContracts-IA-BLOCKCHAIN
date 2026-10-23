@@ -17,3 +17,18 @@ export class ConfirmacionPendiente extends Error {
     super(`La transacción ${txHash} aún no tiene recibo`);
   }
 }
+
+/**
+ * Otra operación del mismo contrato tiene su transacción en vuelo: error transitorio, la cola reintenta cuando
+ * esa se confirme o se rechace (ADR 0016).
+ */
+export class OperacionEnCurso extends Error {
+  override readonly name = "OperacionEnCurso";
+
+  constructor(
+    readonly contratoId: string,
+    readonly enVuelo: string,
+  ) {
+    super(`La operación ${enVuelo} del contrato ${contratoId} todavía tiene su transacción en vuelo`);
+  }
+}

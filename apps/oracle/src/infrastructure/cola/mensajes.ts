@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import esquemaAtestar from "@gobernanza/api-contract/events/internos/oraculo.atestar-documento.schema.json" with {
   type: "json",
 };
+import esquemaOperar from "@gobernanza/api-contract/events/internos/oraculo.operar-arriendo.schema.json" with {
+  type: "json",
+};
 import esquemaResultado from "@gobernanza/api-contract/events/internos/oraculo.resultado-atestacion.schema.json" with {
+  type: "json",
+};
+import esquemaResultadoOperacion from "@gobernanza/api-contract/events/internos/oraculo.resultado-operacion.schema.json" with {
   type: "json",
 };
 import esquemaRevocar from "@gobernanza/api-contract/events/internos/oraculo.revocar-atestacion.schema.json" with {
@@ -10,6 +16,13 @@ import esquemaRevocar from "@gobernanza/api-contract/events/internos/oraculo.rev
 };
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
+import type {
+  DecisionArriendo,
+  Instruccion,
+  ResultadoOperacion,
+  SolicitudOperacion,
+  TipoOperacion,
+} from "../../domain/arriendo.js";
 import type {
   CodigoDecision,
   CodigoTipoDocumento,
@@ -24,8 +37,10 @@ import type {
 export const COLA_ATESTACIONES = "oraculo.atestaciones";
 export const TRABAJO_ATESTAR = "atestar-documento";
 export const TRABAJO_REVOCAR = "revocar-atestacion";
+export const TRABAJO_OPERAR = "operar-arriendo";
 export const COLA_RESULTADOS = "api.resultados-oraculo";
 export const TRABAJO_RESULTADO = "resultado-atestacion";
+export const TRABAJO_RESULTADO_OPERACION = "resultado-operacion";
 
 interface MensajeAtestar {
   id: string;
@@ -43,11 +58,25 @@ interface MensajeAtestar {
   decisionAdministrador?: DecisionAdministrador;
 }
 
+interface MensajeOperar {
+  id: string;
+  operacionId: string;
+  contratoId: string;
+  operacion: TipoOperacion;
+  parametros: Record<string, unknown>;
+  decisionAdministrador?: DecisionArriendo & { firmante?: Hex };
+}
+
+/** Parámetros del mensaje para una operación: la instrucción sin su discriminante. */
+type Parametros<T extends TipoOperacion> = Omit<Extract<Instruccion, { operacion: T }>, "operacion">;
+
 const ajv = new Ajv2020({ allErrors: true });
 addFormats.default(ajv);
 const validarAtestar = ajv.compile<MensajeAtestar>(esquemaAtestar);
 const validarRevocar = ajv.compile<SolicitudRevocacion & { firmante?: Hex }>(esquemaRevocar);
 const validarResultado = ajv.compile(esquemaResultado);
+const validarOperar = ajv.compile<MensajeOperar>(esquemaOperar);
+const validarResultadoOperacion = ajv.compile(esquemaResultadoOperacion);
 
 export class MensajeInvalido extends Error {
   override readonly name = "MensajeInvalido";
@@ -94,6 +123,74 @@ export function aSolicitudRevocacion(datos: unknown): SolicitudRevocacion {
     decididoEn: datos.decididoEn,
     firma: minusculas(datos.firma),
   };
+}
+
+/** Valida el mensaje `oraculo.operar-arriendo` y normaliza los hex a minúsculas. */
+export function aSolicitudOperacion(datos: unknown): SolicitudOperacion {
+  if (!validarOperar(datos)) throw new MensajeInvalido(ajv.errorsText(validarOperar.errors));
+  const { decisionAdministrador: decision } = datos;
+  return {
+    id: datos.id,
+    operacionId: datos.operacionId,
+    contratoId: datos.contratoId,
+    instruccion: aInstruccion(datos.operacion, datos.parametros),
+    ...(decision
+      ? {
+          decisionAdministrador: {
+            leaseId: decision.leaseId,
+            parametrosHash: minusculas(decision.parametrosHash),
+            motivoHash: minusculas(decision.motivoHash),
+            decididoEn: decision.decididoEn,
+            firma: minusculas(decision.firma),
+          },
+        }
+      : {}),
+  };
+}
+
+/** El esquema ya validó la forma de los parámetros de cada operación; aquí solo se copian y se normalizan. */
+function aInstruccion(operacion: TipoOperacion, parametros: Record<string, unknown>): Instruccion {
+  switch (operacion) {
+    case "CREAR": {
+      const { terminos, atestaciones, calendario } = parametros as unknown as Parametros<"CREAR">;
+      return {
+        operacion,
+        terminos: {
+          ...terminos,
+          arrendador: minusculas(terminos.arrendador),
+          arrendatario: minusculas(terminos.arrendatario),
+        },
+        atestaciones: atestaciones.map(minusculas),
+        calendario: [...calendario],
+      };
+    }
+    case "FIRMAR":
+      return { operacion, firma: minusculas((parametros as unknown as Parametros<"FIRMAR">).firma) };
+    case "ACTIVAR":
+      return { operacion };
+    case "REGISTRAR_PAGO": {
+      const { periodo, pagadoEn } = parametros as unknown as Parametros<"REGISTRAR_PAGO">;
+      return { operacion, periodo, pagadoEn };
+    }
+    case "MARCAR_MORA":
+      return { operacion, periodo: (parametros as unknown as Parametros<"MARCAR_MORA">).periodo };
+    case "LIQUIDAR_DEUDA":
+      return { operacion, monto: (parametros as unknown as Parametros<"LIQUIDAR_DEUDA">).monto };
+    case "TERMINAR":
+      return { operacion, motivo: (parametros as unknown as Parametros<"TERMINAR">).motivo };
+  }
+}
+
+/** Mensaje `oraculo.resultado-operacion`; valida lo que se publica para no romper a la API. */
+export function aMensajeResultadoOperacion(
+  resultado: ResultadoOperacion,
+  ocurridoEn: Date,
+): Record<string, unknown> {
+  const mensaje = { id: randomUUID(), ocurridoEn: ocurridoEn.toISOString(), ...resultado };
+  if (!validarResultadoOperacion(mensaje)) {
+    throw new MensajeInvalido(ajv.errorsText(validarResultadoOperacion.errors));
+  }
+  return mensaje;
 }
 
 /** Mensaje `oraculo.resultado-atestacion`; valida lo que se publica para no romper a la API. */

@@ -29,6 +29,7 @@ export interface Entorno {
   chainId: number;
   eas: `0x${string}`;
   esquemaDocumento: `0x${string}`;
+  leaseManager: `0x${string}`;
   databaseUrl: string;
   redisUrl: string;
 }
@@ -81,6 +82,7 @@ export default async function preparar(project: TestProject) {
     chainId: 31337,
     eas: despliegue.eas,
     esquemaDocumento: despliegue.documentSchema,
+    leaseManager: despliegue.leaseManager,
     databaseUrl,
     redisUrl,
   });

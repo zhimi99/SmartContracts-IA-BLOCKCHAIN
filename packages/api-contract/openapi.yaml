@@ -268,7 +268,7 @@ paths:
       tags: [Contratos]
       operationId: firmarContrato
       summary: Registrar la firma de una parte
-      description: Roles permitidos - Arrendador, Arrendatario. Con ambas firmas, el oráculo despliega el contrato on-chain.
+      description: Roles permitidos - Arrendador, Arrendatario. Requiere el contrato VALIDADO, es decir, ya registrado on-chain con las atestaciones de ambas partes. La cuenta custodiada de la parte firma los términos con EIP-712 (LeaseSignature del LeaseManager) y el oráculo registra la firma on-chain. Con ambas firmas el contrato queda FIRMADO y se notifica con el webhook contrato.firmado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -294,7 +294,7 @@ paths:
       tags: [Contratos]
       operationId: registrarPago
       summary: Registrar un pago mensual y evaluar mora
-      description: Roles permitidos - Arrendatario, Admin.
+      description: Roles permitidos - Arrendatario, Admin. El oráculo registra el pago on-chain solo con la decisión firmada de un administrador (EIP-712 DecisionArriendo, ADR 0016). El pago que informa un arrendatario queda PENDIENTE_APROBACION hasta que un administrador lo aprueba; el que registra un administrador pasa directo a PENDIENTE_ONCHAIN. El vencimiento de cada período sale del calendario fijado al crear el contrato on-chain, y la multa por mora se calcula on-chain.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -313,12 +313,64 @@ paths:
                 $ref: '#/components/schemas/Pago'
         '409':
           $ref: '#/components/responses/Problem'
+  /v1/contratos/{contratoId}/activacion:
+    post:
+      tags: [Contratos]
+      operationId: activarContrato
+      summary: Activar el contrato al recibir el depósito
+      description: Roles permitidos - Admin. Requiere el contrato FIRMADO. El administrador confirma que recibió el depósito fuera del sistema; la confirmación se firma con EIP-712 (DecisionArriendo) con su cuenta custodiada, y el oráculo activa el arriendo y deja el depósito en custodia como token de garantía (ADR 0016). Responde 202; el desenlace llega por el webhook contrato.activo.
+      parameters:
+        - $ref: '#/components/parameters/ContratoId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmacionDeposito'
+      responses:
+        '202':
+          description: Activación en curso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrato'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/contratos/{contratoId}/pagos-multa:
+    post:
+      tags: [Contratos]
+      operationId: registrarPagoMulta
+      summary: Registrar el pago de multas acumuladas
+      description: Roles permitidos - Arrendatario, Admin. Descuenta de la deuda por mora un pago hecho fuera del sistema. Igual que un pago mensual, el oráculo lo registra on-chain solo con la decisión firmada de un administrador (ADR 0016), y el monto no puede superar la deuda vigente.
+      parameters:
+        - $ref: '#/components/parameters/ContratoId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarPagoMulta'
+      responses:
+        '202':
+          description: Pago de multas en registro on-chain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrato'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /v1/contratos/{contratoId}/terminacion:
     post:
       tags: [Contratos]
       operationId: terminarContrato
       summary: Terminar el contrato y liquidar el depósito
-      description: Roles permitidos - Partes, Admin.
+      description: Roles permitidos - Partes, Admin. El oráculo ejecuta la terminación on-chain solo con la decisión firmada de un administrador (ADR 0016); la que solicita una parte queda pendiente hasta esa decisión. La deuda por multas se cobra del depósito y el resto vuelve al arrendatario.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -563,6 +615,7 @@ components:
         - documento.rechazado
         - documento.revocado
         - expediente.aprobado
+        - contrato.validado
         - contrato.firmado
         - contrato.activo
         - pago.registrado
@@ -765,6 +818,12 @@ components:
               pattern: '^0x[a-fA-F0-9]{40}$'
             tokenId:
               type: string
+              description: leaseId del arriendo en el LeaseManager, que también es el id de su token ERC-721.
+            periodosPagados:
+              type: integer
+              minimum: 0
+            deuda:
+              $ref: '#/components/schemas/Dinero'
             txHash:
               type: string
             explorerUrl:
@@ -802,6 +861,29 @@ components:
         referenciaExterna:
           type: string
           description: Referencia del pago real realizado fuera del sistema.
+    ConfirmacionDeposito:
+      type: object
+      required: [fechaRecepcion, referenciaExterna]
+      properties:
+        fechaRecepcion:
+          type: string
+          format: date
+        referenciaExterna:
+          type: string
+          minLength: 3
+          description: Referencia de la transferencia o del recibo. Queda en la bitácora y on-chain solo viaja su hash; no debe contener datos personales.
+    RegistrarPagoMulta:
+      type: object
+      required: [monto, fechaPago]
+      properties:
+        monto:
+          $ref: '#/components/schemas/Dinero'
+        fechaPago:
+          type: string
+          format: date
+        referenciaExterna:
+          type: string
+          description: Referencia del pago real realizado fuera del sistema.
     Pago:
       type: object
       required: [id, periodo, monto, estado]
@@ -817,7 +899,7 @@ components:
           $ref: '#/components/schemas/Dinero'
         estado:
           type: string
-          enum: [PENDIENTE_ONCHAIN, REGISTRADO]
+          enum: [PENDIENTE_APROBACION, PENDIENTE_ONCHAIN, REGISTRADO, RECHAZADO]
         txHash:
           type: [string, 'null']
     Verificacion:

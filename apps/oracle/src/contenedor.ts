@@ -7,14 +7,18 @@ import { createPublicClient, createWalletClient, defineChain, http, type PublicC
 import { privateKeyToAccount } from "viem/accounts";
 import { AtestarDocumento } from "./application/atestar-documento.js";
 import type { DependenciasOraculo } from "./application/dependencias.js";
+import { OperarArriendo } from "./application/operar-arriendo.js";
 import { RevocarAtestacion } from "./application/revocar-atestacion.js";
 import type { Configuracion } from "./config.js";
 import { PoliticaOraculo } from "./domain/politica.js";
 import type { Reloj } from "./domain/puertos.js";
 import { type CasosOraculo, crearTrabajador, PublicadorBullmq } from "./infrastructure/cola/bullmq.js";
 import { VerificadorEip712 } from "./infrastructure/firma/verificador-eip712.js";
+import { CuentaOraculo } from "./infrastructure/ledger/cuenta-oraculo.js";
+import { LedgerLeaseManager } from "./infrastructure/ledger/ledger-arriendos.js";
 import { LedgerEas } from "./infrastructure/ledger/ledger-eas.js";
 import { aplicarMigraciones } from "./infrastructure/persistencia/migraciones.js";
+import { RepositorioOperacionesPg } from "./infrastructure/persistencia/repositorio-operaciones-pg.js";
 import { RepositorioAtestacionesPg } from "./infrastructure/persistencia/repositorio-pg.js";
 
 export interface Oraculo {
@@ -47,6 +51,13 @@ export function crearOraculo(config: Configuracion, reloj: Reloj = relojDelSiste
   // BullMQ en ESM necesita la instancia de ioredis; él duplica las conexiones bloqueantes que use.
   const conexion = new Redis(config.redisUrl, { maxRetriesPerRequest: null });
   const publicador = new PublicadorBullmq(conexion, reloj);
+  const cuentaOraculo = new CuentaOraculo({
+    publico,
+    billetera: createWalletClient({ chain: cadena, transport: transporte, account: cuenta }),
+    cuenta,
+    cadena,
+    esperaConfirmacionMs: config.esperaConfirmacionMs,
+  });
 
   const dependencias: DependenciasOraculo = {
     verificador: new VerificadorEip712(config.chainId),
@@ -58,15 +69,7 @@ export function crearOraculo(config: Configuracion, reloj: Reloj = relojDelSiste
       plazoRevisionSegundos: config.plazoRevisionSegundos,
       vigenciaDias: config.vigenciaDias,
     }),
-    ledger: new LedgerEas({
-      publico,
-      billetera: createWalletClient({ chain: cadena, transport: transporte, account: cuenta }),
-      cuenta,
-      cadena,
-      eas: config.eas,
-      esquema: config.esquemaDocumento,
-      esperaConfirmacionMs: config.esperaConfirmacionMs,
-    }),
+    ledger: new LedgerEas(cuentaOraculo, { eas: config.eas, esquema: config.esquemaDocumento }),
     repositorio: new RepositorioAtestacionesPg(pool),
     publicador,
     reloj,
@@ -74,6 +77,12 @@ export function crearOraculo(config: Configuracion, reloj: Reloj = relojDelSiste
   const casos: CasosOraculo = {
     atestar: new AtestarDocumento(dependencias),
     revocar: new RevocarAtestacion(dependencias),
+    operar: new OperarArriendo({
+      ...dependencias,
+      ledger: new LedgerLeaseManager(cuentaOraculo, config.leaseManager),
+      repositorio: new RepositorioOperacionesPg(pool),
+      publicador,
+    }),
   };
   const trabajador = crearTrabajador(conexion, casos, registro);
   let servidor: Server | undefined;

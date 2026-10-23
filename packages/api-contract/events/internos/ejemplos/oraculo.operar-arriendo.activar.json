@@ -1,0 +1,15 @@
+{
+  "id": "7f3b1d9e-2c6a-4f8b-9e4d-0a5c8b2f6e31",
+  "operacionId": "b5e9c3a7-6d1f-4b2e-8c9a-3f7d1b5e0c86",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "ACTIVAR",
+  "parametros": {},
+  "decisionAdministrador": {
+    "leaseId": "7",
+    "parametrosHash": "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470",
+    "motivoHash": "0x9fee7a7a58e875853056e601d50c8ed324e685d91da74154d5b3ecd0f71d0d69",
+    "decididoEn": 1801526400,
+    "firma": "0x065cb507fde3456b7e704ca4c5054407a80afd9462d5dd17c632dbdad78b916228a008d06e7f11f7e7460080897e5606204ebd2c99d9284fa44cc9b2cf81b99b1b",
+    "firmante": "0x0CA71Ef2e85042Bd3e83a0C64EFA4496ee927aA0"
+  }
+}

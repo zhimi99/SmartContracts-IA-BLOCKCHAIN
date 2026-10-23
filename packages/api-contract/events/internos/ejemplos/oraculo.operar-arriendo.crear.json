@@ -1,0 +1,38 @@
+{
+  "id": "3b9d2f61-8a4c-4e7b-b1d5-6c0e2a9f7d48",
+  "operacionId": "8e41c7a2-5d9b-4f30-a6e8-1b7c3d5f9a02",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "CREAR",
+  "parametros": {
+    "terminos": {
+      "arrendador": "0xE7731435B3028e2D1480289F2d716f04F1F22ba9",
+      "arrendatario": "0xcD41Fa35751333f0EF7752DBB70951DD117c513A",
+      "canon": "45000",
+      "deposito": "90000",
+      "inicio": 1801440000,
+      "fin": 1832976000,
+      "periodos": 12,
+      "diasGracia": 5,
+      "multaBps": 500,
+      "versionPolitica": 3
+    },
+    "atestaciones": [
+      "0x4f7c2b9e1d8a6c3f5b0e9d2a7c4f1b8e6d3a0c9f2e5b8d1a4c7f0e3b6d9a2c5f",
+      "0x9a1e5c3f7b2d8e4a6c0f9b3d5e7a1c8f2b4d6e9a3c5f7b1d8e0a2c4f6b9d3e5a"
+    ],
+    "calendario": [
+      1801785600,
+      1804204800,
+      1806883200,
+      1809475200,
+      1812153600,
+      1814745600,
+      1817424000,
+      1820102400,
+      1822694400,
+      1825372800,
+      1827964800,
+      1830643200
+    ]
+  }
+}

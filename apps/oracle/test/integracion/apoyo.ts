@@ -16,6 +16,12 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { inject } from "vitest";
 import type { Configuracion } from "../../src/config.js";
 import {
+  type Instruccion,
+  requiereDecision,
+  type SolicitudOperacion,
+  type TerminosArriendo,
+} from "../../src/domain/arriendo.js";
+import {
   type CodigoDecision,
   Decision,
   type Hex,
@@ -24,15 +30,20 @@ import {
   TipoDocumento,
 } from "../../src/domain/modelos.js";
 import {
+  codificarParametros,
   dominioAdministracion,
   dominioIdp,
   mensajeDecision,
+  mensajeDecisionArriendo,
   mensajeResultado,
   mensajeRevocacion,
   TIPOS_DECISION,
+  TIPOS_DECISION_ARRIENDO,
   TIPOS_RESULTADO,
   TIPOS_REVOCACION,
 } from "../../src/infrastructure/firma/verificador-eip712.js";
+import { CuentaOraculo } from "../../src/infrastructure/ledger/cuenta-oraculo.js";
+import { LedgerLeaseManager } from "../../src/infrastructure/ledger/ledger-arriendos.js";
 import { LedgerEas } from "../../src/infrastructure/ledger/ledger-eas.js";
 import { claveAnvil, cuentaAnvil } from "./entorno.js";
 
@@ -65,17 +76,23 @@ export function clienteDePrueba() {
   return createTestClient({ chain: cadena(), mode: "anvil", transport: http(entorno().rpcUrl) });
 }
 
-export function ledger(cuenta: Account = ORACULO, esperaConfirmacionMs = 10_000): LedgerEas {
-  const { eas, esquemaDocumento } = entorno();
-  return new LedgerEas({
+export function cuentaOraculo(cuenta: Account = ORACULO, esperaConfirmacionMs = 10_000): CuentaOraculo {
+  return new CuentaOraculo({
     publico: clientePublico(),
     billetera: createWalletClient({ chain: cadena(), transport: http(entorno().rpcUrl), account: cuenta }),
     cuenta,
     cadena: cadena(),
-    eas,
-    esquema: esquemaDocumento,
     esperaConfirmacionMs,
   });
+}
+
+export function ledger(cuenta: Account = ORACULO, esperaConfirmacionMs = 10_000): LedgerEas {
+  const { eas, esquemaDocumento } = entorno();
+  return new LedgerEas(cuentaOraculo(cuenta, esperaConfirmacionMs), { eas, esquema: esquemaDocumento });
+}
+
+export function ledgerArriendos(cuenta: Account = ORACULO): LedgerLeaseManager {
+  return new LedgerLeaseManager(cuentaOraculo(cuenta), entorno().leaseManager);
 }
 
 export function configuracion(cambios: Partial<Configuracion> = {}): Configuracion {
@@ -85,6 +102,7 @@ export function configuracion(cambios: Partial<Configuracion> = {}): Configuraci
     chainId: e.chainId,
     eas: e.eas,
     esquemaDocumento: e.esquemaDocumento,
+    leaseManager: e.leaseManager,
     clavePrivada: claveAnvil(1),
     firmantesIdp: [IDP.address],
     administradores: [ADMINISTRADOR.address],
@@ -107,6 +125,7 @@ const ahora = () => Math.floor(Date.now() / 1000);
 export async function solicitudFirmada(
   emitidoEn = ahora(),
   decision: CodigoDecision = Decision.APROBADO,
+  receptor: Hex = privateKeyToAccount(generatePrivateKey()).address,
 ): Promise<SolicitudAtestacion> {
   const documentoId = randomUUID();
   const resultado = {
@@ -123,8 +142,7 @@ export async function solicitudFirmada(
     primaryType: "ResultadoValidacion",
     message: mensajeResultado(resultado),
   });
-  // Receptor nuevo por solicitud: cada prueba cuenta solo sus propias atestaciones.
-  const receptor = privateKeyToAccount(generatePrivateKey()).address;
+  // Receptor nuevo por solicitud, salvo que se indique: cada prueba cuenta solo sus propias atestaciones.
   return { id: randomUUID(), documentoId, receptor, resultado, firma };
 }
 
@@ -174,6 +192,72 @@ export async function solicitudRevocacion(
     message: mensajeRevocacion(revocacion),
   });
   return { ...revocacion, firma };
+}
+
+/** Mensaje `oraculo.operar-arriendo` ya convertido; con la decisión del administrador si la operación la exige. */
+export async function solicitudOperacion(
+  contratoId: string,
+  instruccion: Instruccion,
+  leaseId?: string,
+  firmante: Account = ADMINISTRADOR,
+): Promise<SolicitudOperacion> {
+  const solicitud = { id: randomUUID(), operacionId: randomUUID(), contratoId, instruccion };
+  if (!requiereDecision(instruccion)) return solicitud;
+  if (!leaseId) throw new Error("La decisión del administrador necesita el leaseId");
+  const decision = {
+    leaseId,
+    parametrosHash: keccak256(codificarParametros(instruccion)),
+    motivoHash: keccak256(stringToHex(`Decisión de prueba sobre ${instruccion.operacion}`)),
+    decididoEn: ahora(),
+  };
+  const firma = await firmar(firmante, {
+    domain: dominioAdministracion(entorno().chainId),
+    types: TIPOS_DECISION_ARRIENDO,
+    primaryType: "DecisionArriendo",
+    message: mensajeDecisionArriendo(solicitud, decision),
+  });
+  return { ...solicitud, decisionAdministrador: { ...decision, firma } };
+}
+
+/** Firma EIP-712 `LeaseSignature` de una parte, como la produciría su cuenta custodiada. */
+export function firmaArriendo(parte: Account, leaseId: string, t: TerminosArriendo): Promise<Hex> {
+  return firmar(parte, {
+    domain: {
+      name: "LeaseManager",
+      version: "1",
+      chainId: entorno().chainId,
+      verifyingContract: entorno().leaseManager,
+    },
+    types: {
+      LeaseSignature: [
+        { name: "leaseId", type: "uint256" },
+        { name: "landlord", type: "address" },
+        { name: "tenant", type: "address" },
+        { name: "rent", type: "uint128" },
+        { name: "deposit", type: "uint128" },
+        { name: "startsAt", type: "uint64" },
+        { name: "endsAt", type: "uint64" },
+        { name: "periods", type: "uint32" },
+        { name: "graceDays", type: "uint16" },
+        { name: "lateFeeBps", type: "uint16" },
+        { name: "policyVersion", type: "uint32" },
+      ],
+    },
+    primaryType: "LeaseSignature",
+    message: {
+      leaseId: BigInt(leaseId),
+      landlord: t.arrendador,
+      tenant: t.arrendatario,
+      rent: BigInt(t.canon),
+      deposit: BigInt(t.deposito),
+      startsAt: BigInt(t.inicio),
+      endsAt: BigInt(t.fin),
+      periods: t.periodos,
+      graceDays: t.diasGracia,
+      lateFeeBps: t.multaBps,
+      policyVersion: t.versionPolitica,
+    },
+  });
 }
 
 function firmar(cuenta: Account, datos: Parameters<NonNullable<Account["signTypedData"]>>[0]): Promise<Hex> {

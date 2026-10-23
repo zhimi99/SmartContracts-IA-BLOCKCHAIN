@@ -1,0 +1,17 @@
+{
+  "id": "a9d3f7b1-5e0c-4a6d-8f2b-6e1a4c8d2f75",
+  "operacionId": "f1b5d9e3-7a2c-4d8f-9b6e-2a0c4e8f6d19",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "LIQUIDAR_DEUDA",
+  "parametros": {
+    "monto": "2250"
+  },
+  "decisionAdministrador": {
+    "leaseId": "7",
+    "parametrosHash": "0x804636b124e75dc171892b286339dba7c43aa6501aabc6f39862ca529a759aa0",
+    "motivoHash": "0x11a6772718f52dd21383ce974397321e866559c381d9ec86056a34d7f02104bf",
+    "decididoEn": 1808096400,
+    "firma": "0x7706faf5748601956d42db41939c4aeafabdf8951ab3bea3af4cc538a39111c3342173f6ae50958e772e8a81ee5658076545a24d7571ffa60fb6cfe7e1241b4a1c",
+    "firmante": "0x0CA71Ef2e85042Bd3e83a0C64EFA4496ee927aA0"
+  }
+}

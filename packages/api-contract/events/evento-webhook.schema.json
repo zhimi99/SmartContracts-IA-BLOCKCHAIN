@@ -15,6 +15,7 @@
         "documento.rechazado",
         "documento.revocado",
         "expediente.aprobado",
+        "contrato.validado",
         "contrato.firmado",
         "contrato.activo",
         "pago.registrado",

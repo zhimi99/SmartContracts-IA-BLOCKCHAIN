@@ -1,0 +1,18 @@
+{
+  "id": "e2c6a0f4-9b3d-4e7a-a1c5-8f2d6b0e4a93",
+  "operacionId": "4a8c2e6f-0d4b-4f9a-b3e7-1c5f9d3a7e20",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "REGISTRAR_PAGO",
+  "parametros": {
+    "periodo": 2,
+    "pagadoEn": 1807488000
+  },
+  "decisionAdministrador": {
+    "leaseId": "7",
+    "parametrosHash": "0x94da825007b92a359b3010a2b0d6bae93150430cb7067e1f91f55083ef8a0088",
+    "motivoHash": "0x84fe898c5c56e1ab83902dfaad283d33305a6ec68b1c92972ab522b8670eaea6",
+    "decididoEn": 1807491600,
+    "firma": "0x385b8f663b1eb52177a65d406883909ad52d270e93cc1529a6c2ceb30287fa360195f8d7fecaef16ef952f3a104f9da6f24f3c4c12ce0d7e07a50409b27288c81b",
+    "firmante": "0x0CA71Ef2e85042Bd3e83a0C64EFA4496ee927aA0"
+  }
+}

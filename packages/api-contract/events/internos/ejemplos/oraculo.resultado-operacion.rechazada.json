@@ -1,0 +1,11 @@
+{
+  "id": "b7e1c5a9-3d8f-4e2b-9c6a-1f5d9b3e7a04",
+  "operacionId": "4a8c2e6f-0d4b-4f9a-b3e7-1c5f9d3a7e20",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "REGISTRAR_PAGO",
+  "estado": "RECHAZADA",
+  "ocurridoEn": "2027-04-12T16:19:58Z",
+  "leaseId": "7",
+  "motivo": "PERIODO_NO_PENDIENTE",
+  "detalle": "El período 2 no es el pendiente on-chain (1)"
+}

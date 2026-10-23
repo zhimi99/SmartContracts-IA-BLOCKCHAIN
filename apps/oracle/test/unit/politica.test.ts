@@ -1,19 +1,27 @@
 import { describe, expect, it } from "vitest";
+import type { Arriendo } from "../../src/domain/arriendo.js";
 import { type AtestacionConfirmada, Decision, TipoDocumento } from "../../src/domain/modelos.js";
 import { type Firmantes, PoliticaOraculo } from "../../src/domain/politica.js";
 import {
   ADMIN,
   AHORA,
   bytes32,
+  CALENDARIO,
+  CONTRATO,
+  crear,
   DIGEST,
+  decisionArriendo,
   EMITIDO_EN,
   IDP,
+  operacion,
+  PARAMETROS,
   PRIMER_UID,
   RECEPTOR,
   revision,
   revocacion,
   solicitud,
   TERCERO,
+  TERMINOS,
 } from "../apoyo/dobles.js";
 
 const politica = new PoliticaOraculo({
@@ -155,5 +163,66 @@ describe("PoliticaOraculo: revocación (ADR 0015)", () => {
     ["DECISION_VENCIDA", revocacion({ decididoEn: EMITIDO_EN + 60 - 3_601 }), ADMIN],
   ] as const)("rechaza con %s", (motivo, s, administrador) => {
     expect(politica.evaluarRevocacion(s, administrador, confirmada, AHORA)?.motivo).toBe(motivo);
+  });
+});
+
+describe("PoliticaOraculo.evaluarOperacion (ADR 0016)", () => {
+  const arriendo: Arriendo = { contratoId: CONTRATO, leaseId: "1", calendario: CALENDARIO };
+  const decision = { administrador: ADMIN, parametrosHash: PARAMETROS };
+  const motivo = (...args: Parameters<PoliticaOraculo["evaluarOperacion"]>) =>
+    politica.evaluarOperacion(...args)?.motivo ?? null;
+
+  it("acepta crear un arriendo con un vencimiento por período dentro del plazo", () => {
+    expect(motivo(operacion(crear()), { arriendo: null }, AHORA)).toBeNull();
+  });
+
+  it.each([
+    ["con menos vencimientos que períodos", CALENDARIO.slice(0, 2)],
+    ["con un vencimiento antes del inicio", [TERMINOS.inicio - 1, ...CALENDARIO.slice(1)]],
+    ["con un vencimiento después del fin", [...CALENDARIO.slice(0, 2), TERMINOS.fin + 1]],
+    ["con vencimientos que no crecen", [CALENDARIO[0] ?? 0, CALENDARIO[0] ?? 0, CALENDARIO[2] ?? 0]],
+  ])("rechaza un calendario %s", (_, calendario) => {
+    expect(motivo(operacion(crear({ calendario })), { arriendo: null }, AHORA)).toBe("CALENDARIO_INVALIDO");
+  });
+
+  it("crear no admite decisión del administrador", () => {
+    const solicitud = operacion(crear(), { decisionAdministrador: decisionArriendo() });
+    expect(motivo(solicitud, { arriendo: null, decision }, AHORA)).toBe("DECISION_INVALIDA");
+  });
+
+  it("una decisión sin firma verificada no autoriza nada", () => {
+    const solicitud = operacion({ operacion: "ACTIVAR" }, { decisionAdministrador: decisionArriendo() });
+    expect(motivo(solicitud, { arriendo }, AHORA)).toBe("DECISION_INVALIDA");
+  });
+
+  it("rechaza una decisión tomada en el futuro", () => {
+    const solicitud = operacion(
+      { operacion: "ACTIVAR" },
+      { decisionAdministrador: decisionArriendo({ decididoEn: EMITIDO_EN + 60 + 121 }) },
+    );
+    expect(motivo(solicitud, { arriendo, decision }, AHORA)).toBe("DECISION_INVALIDA");
+  });
+
+  it("acepta un pago del período pendiente y rechaza uno fuera del calendario", () => {
+    const pago = (periodo: number) =>
+      operacion(
+        { operacion: "REGISTRAR_PAGO", periodo, pagadoEn: EMITIDO_EN },
+        { decisionAdministrador: decisionArriendo() },
+      );
+    expect(motivo(pago(2), { arriendo, decision, periodosPagados: 2 }, AHORA)).toBeNull();
+    expect(motivo(pago(3), { arriendo, decision, periodosPagados: 3 }, AHORA)).toBe("PERIODO_NO_PENDIENTE");
+    expect(motivo(pago(0), { arriendo, decision }, AHORA)).toBe("PERIODO_NO_PENDIENTE");
+  });
+
+  it("terminar y liquidar deuda solo exigen la decisión y el arriendo", () => {
+    const terminar = operacion(
+      { operacion: "TERMINAR", motivo: "INCUMPLIMIENTO" },
+      { decisionAdministrador: decisionArriendo() },
+    );
+    expect(motivo(terminar, { arriendo, decision }, AHORA)).toBeNull();
+    expect(motivo(terminar, { arriendo: null, decision }, AHORA)).toBe("ARRIENDO_NO_ENCONTRADO");
+    expect(motivo(operacion({ operacion: "LIQUIDAR_DEUDA", monto: "1" }), { arriendo }, AHORA)).toBe(
+      "DECISION_REQUERIDA",
+    );
   });
 });

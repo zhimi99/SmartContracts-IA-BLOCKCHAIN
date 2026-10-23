@@ -1,4 +1,14 @@
-import { FirmaInvalida, SimulacionRevertida } from "../../src/domain/errores.js";
+import type {
+  ArriendoOnChain,
+  DecisionArriendo,
+  EfectoOperacion,
+  Instruccion,
+  OperacionArriendo,
+  ResultadoOperacion,
+  SolicitudOperacion,
+  TerminosArriendo,
+} from "../../src/domain/arriendo.js";
+import { FirmaInvalida, OperacionEnCurso, SimulacionRevertida } from "../../src/domain/errores.js";
 import {
   type Atestacion,
   Decision,
@@ -14,11 +24,16 @@ import {
 } from "../../src/domain/modelos.js";
 import type {
   Confirmacion,
+  ConfirmacionOperacion,
   DatosAtestacion,
+  DatosOperacion,
   Difusion,
   Ledger,
+  LedgerArriendos,
+  PublicadorOperaciones,
   PublicadorResultados,
   RepositorioAtestaciones,
+  RepositorioOperaciones,
   VerificadorFirma,
 } from "../../src/domain/puertos.js";
 
@@ -93,6 +108,59 @@ export function revocacion(cambios: Partial<SolicitudRevocacion> = {}): Solicitu
   };
 }
 
+// ---------------------------------------------------------------- operaciones del arriendo (ADR 0016)
+
+export const CONTRATO = "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35";
+export const ARRENDADOR: Direccion = "0x1111111111111111111111111111111111111111";
+export const ARRENDATARIO: Direccion = "0x2222222222222222222222222222222222222222";
+/** Hash que el `VerificadorFake` atribuye a los parámetros de cualquier instrucción. */
+export const PARAMETROS = bytes32(0xb1);
+const MES = 30 * 86_400;
+export const CALENDARIO = [EMITIDO_EN, EMITIDO_EN + MES, EMITIDO_EN + 2 * MES];
+export const TERMINOS: TerminosArriendo = {
+  arrendador: ARRENDADOR,
+  arrendatario: ARRENDATARIO,
+  canon: "50000",
+  deposito: "100000",
+  inicio: EMITIDO_EN,
+  fin: EMITIDO_EN + 3 * MES,
+  periodos: 3,
+  diasGracia: 5,
+  multaBps: 500,
+  versionPolitica: 1,
+};
+
+let correlativo = 0;
+/** uuid v4 de prueba, distinto en cada llamada. */
+export const uuid = (): string => `00000000-0000-4000-8000-${(++correlativo).toString(16).padStart(12, "0")}`;
+
+export const crear = (cambios: Partial<Extract<Instruccion, { operacion: "CREAR" }>> = {}): Instruccion => ({
+  operacion: "CREAR",
+  terminos: TERMINOS,
+  atestaciones: [bytes32(0xe001), bytes32(0xe002)],
+  calendario: CALENDARIO,
+  ...cambios,
+});
+
+/** Decisión del administrador sobre el arriendo `1` (firma `0xa1`). */
+export function decisionArriendo(cambios: Partial<DecisionArriendo> = {}): DecisionArriendo {
+  return {
+    leaseId: "1",
+    parametrosHash: PARAMETROS,
+    motivoHash: bytes32(5),
+    decididoEn: EMITIDO_EN + 30,
+    firma: "0xa1",
+    ...cambios,
+  };
+}
+
+export function operacion(
+  instruccion: Instruccion,
+  cambios: Partial<Omit<SolicitudOperacion, "instruccion">> = {},
+): SolicitudOperacion {
+  return { id: uuid(), operacionId: uuid(), contratoId: CONTRATO, instruccion, ...cambios };
+}
+
 /** Recupera según la firma: `0xf1` es el IDP, `0xa1` el administrador, `0xbad` es ilegible y otra, un tercero. */
 export class VerificadorFake implements VerificadorFirma {
   async recuperarFirmante(_: unknown, firma: Hex): Promise<Direccion> {
@@ -109,6 +177,14 @@ export class VerificadorFake implements VerificadorFirma {
 
   async recuperarRevocador({ firma }: SolicitudRevocacion): Promise<Direccion> {
     return recuperar(firma);
+  }
+
+  async recuperarAutorizador(_: SolicitudOperacion, { firma }: DecisionArriendo): Promise<Direccion> {
+    return recuperar(firma);
+  }
+
+  hashParametros(): Hex {
+    return PARAMETROS;
   }
 }
 
@@ -188,10 +264,124 @@ export class RepositorioEnMemoria implements RepositorioAtestaciones {
   }
 }
 
-export class PublicadorEnMemoria implements PublicadorResultados {
+export class PublicadorEnMemoria implements PublicadorResultados, PublicadorOperaciones {
   readonly publicados: ResultadoAtestacion[] = [];
+  readonly operaciones: ResultadoOperacion[] = [];
 
   async publicar(resultado: ResultadoAtestacion): Promise<void> {
     this.publicados.push(resultado);
+  }
+
+  async publicarOperacion(resultado: ResultadoOperacion): Promise<void> {
+    this.operaciones.push(resultado);
+  }
+}
+
+/** `LeaseManager` simulado: mina al difundir y emite el efecto que corresponde a cada instrucción. */
+export class LedgerArriendosFake implements LedgerArriendos {
+  readonly preparadas: DatosOperacion[] = [];
+  readonly difundidas: Hex[] = [];
+  readonly minadas = new Map<Hex, ConfirmacionOperacion>();
+  readonly consultas: { leaseId: string; bloque?: number }[] = [];
+  difusion: Difusion = "ENVIADA";
+  minarAlDifundir = true;
+  revertir = false;
+  /** Si no es `null`, la simulación revierte con este error del contrato. */
+  simulacionRevertida: string | null = null;
+  /** Lo que devuelve `consultarArriendo`. */
+  arriendo: ArriendoOnChain = { estado: "VALIDADO", periodosPagados: 0, deuda: "0" };
+  private siguiente = 1;
+  private siguienteLease = 1;
+  private readonly llamadas = new Map<Hex, DatosOperacion>();
+
+  async prepararOperacion(datos: DatosOperacion): Promise<TransaccionPreparada> {
+    if (this.simulacionRevertida) throw new SimulacionRevertida(this.simulacionRevertida);
+    this.preparadas.push(datos);
+    const n = this.siguiente++;
+    this.llamadas.set(bytes32(0x5000 + n), datos);
+    return { txHash: bytes32(0x7000 + n), transaccionFirmada: bytes32(0x5000 + n) };
+  }
+
+  async difundir(transaccionFirmada: Hex): Promise<Difusion> {
+    this.difundidas.push(transaccionFirmada);
+    const datos = this.llamadas.get(transaccionFirmada);
+    if (datos && this.difusion !== "NONCE_CONSUMIDO" && this.minarAlDifundir) {
+      const txHash = bytes32(Number(BigInt(transaccionFirmada)) - 0x5000 + 0x7000);
+      const bloque = 200 + this.minadas.size;
+      this.minadas.set(
+        txHash,
+        this.revertir
+          ? { exitosa: false, bloque, efecto: {} }
+          : {
+              exitosa: true,
+              bloque,
+              ...(datos.instruccion.operacion === "CREAR" ? { leaseId: String(this.siguienteLease++) } : {}),
+              efecto: efecto(datos.instruccion),
+            },
+      );
+    }
+    return this.difusion;
+  }
+
+  async buscarConfirmacion(txHash: Hex): Promise<ConfirmacionOperacion | null> {
+    return this.minadas.get(txHash) ?? null;
+  }
+
+  async esperarConfirmacion(txHash: Hex): Promise<ConfirmacionOperacion | null> {
+    return this.minadas.get(txHash) ?? null;
+  }
+
+  async consultarArriendo(leaseId: string, bloque?: number): Promise<ArriendoOnChain> {
+    this.consultas.push({ leaseId, ...(bloque === undefined ? {} : { bloque }) });
+    return this.arriendo;
+  }
+}
+
+function efecto(instruccion: Instruccion): EfectoOperacion {
+  switch (instruccion.operacion) {
+    case "FIRMAR":
+      return { firmante: ARRENDADOR };
+    case "REGISTRAR_PAGO":
+      return { periodo: instruccion.periodo, multa: "0" };
+    case "MARCAR_MORA":
+      return { periodo: instruccion.periodo };
+    case "TERMINAR":
+      return { aArrendador: "0", aArrendatario: TERMINOS.deposito };
+    default:
+      return {};
+  }
+}
+
+export class RepositorioOperacionesEnMemoria implements RepositorioOperaciones {
+  readonly historial: OperacionArriendo[] = [];
+  private readonly filas = new Map<string, OperacionArriendo>();
+
+  async buscar(operacionId: string): Promise<OperacionArriendo | null> {
+    return this.filas.get(operacionId) ?? null;
+  }
+
+  async buscarArriendo(contratoId: string) {
+    for (const o of this.filas.values()) {
+      if (o.contratoId === contratoId && o.estado === "CONFIRMADA" && o.instruccion.operacion === "CREAR") {
+        return { contratoId, leaseId: o.leaseId, calendario: o.instruccion.calendario };
+      }
+    }
+    return null;
+  }
+
+  async buscarEnVuelo(contratoId: string): Promise<string | null> {
+    for (const o of this.filas.values()) {
+      if (o.contratoId === contratoId && o.estado === "PENDIENTE") return o.operacionId;
+    }
+    return null;
+  }
+
+  async guardar(operacion: OperacionArriendo): Promise<void> {
+    const enVuelo = await this.buscarEnVuelo(operacion.contratoId);
+    if (operacion.estado === "PENDIENTE" && enVuelo && enVuelo !== operacion.operacionId) {
+      throw new OperacionEnCurso(operacion.contratoId, enVuelo);
+    }
+    this.filas.set(operacion.operacionId, operacion);
+    this.historial.push(operacion);
   }
 }
