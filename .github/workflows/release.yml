@@ -1,0 +1,85 @@
+name: Publicación
+
+# Publica cada versión del módulo (ADR 0013). Al llegar a main una versión nueva en package.json, crea el
+# tag anotado vX.Y.Z y el GitHub Release con las notas de esa sección del CHANGELOG.
+# Con workflow_dispatch se publica una versión del CHANGELOG en un commit dado o se reescriben sus notas.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión del CHANGELOG, por ejemplo 0.1.0
+        required: true
+      commit:
+        description: Commit donde crear el tag si aún no existe (por defecto, el último de main)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicacion
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Determinar la versión
+        id: version
+        env:
+          ENTRADA: ${{ inputs.version }}
+        run: |
+          actual=$(node -p 'require("./package.json").version')
+          version="${ENTRADA:-$actual}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Versión inválida: $version"; exit 1; }
+          existe=false
+          git rev-parse -q --verify "refs/tags/v$version" > /dev/null && existe=true
+          publicar=true
+          if [[ "$GITHUB_EVENT_NAME" == push && "$existe" == true ]]; then
+            publicar=false
+            echo "v$version ya está publicada; este push no cambia la versión."
+          fi
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "crear_tag=$([[ "$existe" == false ]] && echo true || echo false)"
+            echo "publicar=$publicar"
+            echo "ultima=$([[ "$version" == "$actual" ]] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Extraer las notas del CHANGELOG
+        if: steps.version.outputs.publicar == 'true'
+        run: node scripts/version.mjs notas "${{ steps.version.outputs.version }}" > notas.md
+      - name: Crear el tag
+        if: steps.version.outputs.publicar == 'true' && steps.version.outputs.crear_tag == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$COMMIT" -m "$TAG"
+          git push origin "$TAG"
+      - name: Publicar el release
+        if: steps.version.outputs.publicar == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          ULTIMA: ${{ steps.version.outputs.ultima }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file notas.md
+          else
+            opciones=("--latest=$ULTIMA")
+            [[ "$TAG" == *-* ]] && opciones=(--prerelease --latest=false)
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notas.md "${opciones[@]}"
+          fi

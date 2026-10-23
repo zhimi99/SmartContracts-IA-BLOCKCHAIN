@@ -1,0 +1,54 @@
+# Registro de cambios
+
+Todos los cambios relevantes del módulo de gobernanza se documentan en este archivo.
+
+El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [Versionado Semántico 2.0.0](https://semver.org/lang/es/). El proceso de publicación está en la [ADR 0013](docs/adr/0013-versionado-y-publicacion.md).
+
+## [Sin publicar]
+
+## [0.2.0] - 2026-10-23
+
+Motor de IA base (OE2) y capa blockchain completa (OE3).
+
+### Añadido
+
+- **Smart contracts (OE3)** en `packages/contracts`, con Solidity 0.8.29, OpenZeppelin 5 y Foundry:
+  - `OracleAttesterResolver`: resolver de EAS para el esquema `DocumentoValidado`, que solo acepta atestaciones del rol `ORACLE`;
+  - `GuaranteeToken`: token ERC-20 de garantía simulado;
+  - `LeaseManager` (UUPS, ERC-7201, ERC-5192): ciclo de vida del arriendo, firmas EIP-712 de las partes, depósito en garantía, pagos, mora con tope y liquidación;
+  - script de despliegue con matriz de roles en `AccessManager` y renuncia del desplegador;
+  - 34 pruebas unitarias, de fuzz e invariantes, con cobertura del 99 % de líneas.
+- **Red Hyperledger Besu (OE3)** en `infra/besu`: 4 validadores QBFT (Besu 26.9.0), permisionamiento de nodos y cuentas, Blockscout opcional y `red.sh` para generar, iniciar, desplegar y verificar la red.
+- **Motor IDP (OE2)** en `services/idp`, con Python 3.12 y FastAPI:
+  - preprocesamiento con OpenCV (perspectiva, inclinación, ruido y contraste);
+  - OCR con PaddleOCR PP-OCRv5 y Tesseract como línea base;
+  - extractor dual: Claude por API y un VLM local con Ollama, con estrategias de respaldo y de consenso;
+  - reglas deterministas (dígito verificador de cédula y RUC, vigencias, coherencia de nombre e identificación, anclaje al texto del OCR);
+  - política de decisión versionada (aprobado, revisión humana o rechazado);
+  - resultado firmado con EIP-712 para el oráculo;
+  - 118 pruebas con cobertura mínima del 90 % e imagen Docker.
+- ADR 0011 (un solo `LeaseManager`) y ADR 0012 (extractor dual).
+- Jobs de CI: "Smart contracts", "Motor IDP (Python)" y "Red Besu (QBFT)", que levanta la red real, despliega y verifica roles y permisos.
+- Proceso de versionado: este registro de cambios, `scripts/version.mjs` y el workflow «Publicación», que crea el tag y el GitHub Release de cada versión nueva que llega a `main` (ADR 0013).
+
+### Cambiado
+
+- La ADR 0004 (Supabase Auth) pasa a confirmada.
+- El motor IDP queda en la red interna: solo lo invoca la API del módulo, con token de servicio.
+
+## [0.1.0] - 2026-10-22
+
+Arquitectura y gobernanza (OE1).
+
+### Añadido
+
+- Monorepo pnpm + Turborepo con la estructura de `apps/api`, `apps/oracle`, `services/idp`, `packages/contracts` y `packages/sdk`.
+- Arquitectura: componentes, flujo TO-BE, máquina de estados del arriendo y modelo de dominio.
+- Gobernanza: roles, matriz de permisos y clasificación de datos off-chain y on-chain.
+- ADR 0001 a 0010.
+- Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
+- Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
+
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/releases/tag/v0.1.0

@@ -102,6 +102,17 @@ jobs:
       - if: always()
         run: infra/besu/red.sh detener
 
+  versionado:
+    name: Versionado
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node --test scripts/*.test.mjs
+      - run: node scripts/version.mjs verificar
+
   infra:
     name: Docker Compose
     runs-on: ubuntu-latest

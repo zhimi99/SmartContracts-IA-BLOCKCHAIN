@@ -13,3 +13,4 @@
 
 - [ ] Sin datos personales on-chain ni secretos en el código
 - [ ] Contrato de API y ADRs actualizados si aplica
+- [ ] Entrada en `CHANGELOG.md`, sección «Sin publicar», si el cambio es visible
