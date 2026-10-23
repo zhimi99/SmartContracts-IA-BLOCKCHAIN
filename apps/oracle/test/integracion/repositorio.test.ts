@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Atestacion } from "../../src/domain/modelos.js";
+import type { Atestacion, Direccion } from "../../src/domain/modelos.js";
 import { aplicarMigraciones } from "../../src/infrastructure/persistencia/migraciones.js";
 import { RepositorioAtestacionesPg } from "../../src/infrastructure/persistencia/repositorio-pg.js";
 import { entorno, hexAleatorio } from "./apoyo.js";
@@ -92,5 +92,54 @@ describe("RepositorioAtestacionesPg", () => {
         [randomUUID(), hexAleatorio(), "0xcD41Fa35751333f0EF7752DBB70951DD117c513A"],
       ),
     ).rejects.toThrow(/atestacion_confirmada/);
+  });
+
+  it("guarda el revisor y la revocación, y anota quién decidió en la bitácora", async () => {
+    const revisor: Direccion = "0x0CA71Ef2e85042Bd3e83a0C64EFA4496ee927aA0";
+    const p = { ...pendiente(), revision: { revisor, motivoHash: hexAleatorio() } };
+    if (p.estado !== "PENDIENTE") throw new Error();
+    await repositorio.guardar(p);
+    expect(await repositorio.buscar(p.documentoId)).toEqual(p);
+
+    const { transaccionFirmada: _, ...base } = p;
+    const confirmada = { ...base, estado: "CONFIRMADA", easUid: hexAleatorio(), bloque: 42 } as const;
+    const revocacion = { revocador: revisor, motivoHash: hexAleatorio(), txHash: hexAleatorio() };
+    const revocando: Atestacion = {
+      ...confirmada,
+      estado: "REVOCANDO",
+      revocacion: { ...revocacion, transaccionFirmada: "0xf86c0186" },
+    };
+    const revocada: Atestacion = {
+      ...confirmada,
+      estado: "REVOCADA",
+      revocacion: { ...revocacion, bloque: 50 },
+    };
+    await repositorio.guardar(confirmada);
+    await repositorio.guardar(revocando);
+    expect(await repositorio.buscar(p.documentoId)).toEqual(revocando);
+    await repositorio.guardar(revocada);
+    expect(await repositorio.buscar(p.documentoId)).toEqual(revocada);
+
+    const { rows } = await pool.query(
+      "SELECT estado, tx_hash, actor FROM oraculo.bitacora WHERE documento_id = $1 ORDER BY id",
+      [p.documentoId],
+    );
+    expect(rows).toEqual([
+      { estado: "PENDIENTE", tx_hash: p.txHash, actor: revisor },
+      { estado: "CONFIRMADA", tx_hash: p.txHash, actor: null },
+      { estado: "REVOCANDO", tx_hash: revocacion.txHash, actor: revisor },
+      { estado: "REVOCADA", tx_hash: revocacion.txHash, actor: revisor },
+    ]);
+  });
+
+  it("la base rechaza una revocación sin quién la firmó", async () => {
+    await expect(
+      pool.query(
+        `INSERT INTO oraculo.atestacion (documento_id, doc_hash, receptor, estado, tx_hash, eas_uid, bloque,
+           revocacion_tx_hash, revocacion_bloque, creada_en, actualizada_en)
+         VALUES ($1, $2, $3, 'REVOCADA', $2, $2, 1, $2, 2, now(), now())`,
+        [randomUUID(), hexAleatorio(), "0xcD41Fa35751333f0EF7752DBB70951DD117c513A"],
+      ),
+    ).rejects.toThrow(/atestacion_revocada/);
   });
 });

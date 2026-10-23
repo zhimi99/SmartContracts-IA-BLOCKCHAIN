@@ -1,6 +1,9 @@
 # apps/oracle: Microservicio oráculo
 
-Puente entre el motor de IA y la blockchain (OE4). Es el único componente con el rol `ORACLE` ([ADR 0008](../../docs/adr/0008-oraculo-unico-escritor.md)). En este incremento atesta en EAS los documentos aprobados por el motor IDP, una sola vez por documento ([ADR 0014](../../docs/adr/0014-oraculo-idempotente.md)).
+Puente entre el motor de IA y la blockchain (OE4). Es el único componente con el rol `ORACLE` ([ADR 0008](../../docs/adr/0008-oraculo-unico-escritor.md)). Hace dos cosas, cada una una sola vez por documento:
+
+- **Atesta en EAS** los documentos aprobados por el motor IDP, o por un administrador si estaban en revisión humana ([ADR 0014](../../docs/adr/0014-oraculo-idempotente.md) y [ADR 0015](../../docs/adr/0015-revision-humana-y-revocacion.md)).
+- **Revoca la atestación** cuando un administrador lo decide ([ADR 0015](../../docs/adr/0015-revision-humana-y-revocacion.md)).
 
 ```mermaid
 sequenceDiagram
@@ -20,21 +23,52 @@ sequenceDiagram
   O->>Q: api.resultados-oraculo / resultado-atestacion
 ```
 
-Los mensajes están definidos en [`packages/api-contract/events/internos`](../../packages/api-contract/events/internos). El oráculo atesta un resultado solo si cumple todo esto:
+Los mensajes están definidos en [`packages/api-contract/events/internos`](../../packages/api-contract/events/internos):
 
-- la decisión es `APROBADO`;
-- lo firmó una dirección de `ORACULO_FIRMANTES_IDP`;
-- tiene menos de `ORACULO_ANTIGUEDAD_MAXIMA_S` de antigüedad;
-- el receptor es válido.
+| Trabajo en `oraculo.atestaciones` | Mensaje | Firmas |
+| --- | --- | --- |
+| `atestar-documento` | `oraculo.atestar-documento` | IDP; y la del administrador si el resultado está en revisión humana |
+| `revocar-atestacion` | `oraculo.revocar-atestacion` | Administrador |
 
-La atestación vence según el tipo de documento: 365 días para la cédula y el contrato, y 90 días para el resto.
+Los desenlaces van a `api.resultados-oraculo` como `oraculo.resultado-atestacion`: `ATESTADO`, `RECHAZADO`, `REVOCADO` o `REVOCACION_RECHAZADA`.
+
+### Política
+
+| Resultado del IDP | El oráculo atesta si... |
+| --- | --- |
+| `APROBADO` | lo firmó una dirección de `ORACULO_FIRMANTES_IDP` y tiene menos de `ORACULO_ANTIGUEDAD_MAXIMA_S` |
+| `REVISION_HUMANA` | además trae la decisión `APROBADO` firmada por una dirección de `ORACULO_ADMINISTRADORES`, para ese resultado, tomada después de él y hace menos de `ORACULO_ANTIGUEDAD_MAXIMA_S`; el resultado tiene menos de `ORACULO_PLAZO_REVISION_S` |
+| `RECHAZADO` | nunca |
+
+En todos los casos el receptor debe ser válido. La atestación vence según el tipo de documento: 365 días para la cédula y el contrato, y 90 días para el resto.
+
+Una revocación se ejecuta si la firmó una dirección de `ORACULO_ADMINISTRADORES` hace menos de `ORACULO_ANTIGUEDAD_MAXIMA_S`, y si el `easUid` y el `docHash` son los de la atestación vigente del documento.
+
+Un rechazo que no dejó nada en la cadena no es definitivo: la siguiente solicitud del mismo documento se evalúa otra vez. Una atestación confirmada o revocada sí lo es: el oráculo republica su resultado.
+
+### Revocación
+
+```mermaid
+sequenceDiagram
+  participant API as API del módulo
+  participant O as Oráculo
+  participant DB as PostgreSQL
+  participant EAS as EAS en Besu
+  API->>O: revocar-atestacion (firma EIP-712 del administrador)
+  O->>O: recupera el firmante y aplica la política
+  O->>EAS: simula revoke
+  O->>DB: REVOCANDO + transacción firmada
+  O->>EAS: difunde y espera el evento Revoked
+  O->>DB: REVOCADA + bitácora (actor = administrador)
+  O->>API: REVOCADO
+```
 
 ## Arquitectura
 
 | Capa | Contenido |
 | --- | --- |
 | `src/domain` | Modelo, `PoliticaOraculo`, puertos y errores. Sin frameworks ni viem. |
-| `src/application` | `AtestarDocumento`: idempotencia, transacción prefirmada y recuperación tras caídas. |
+| `src/application` | `AtestarDocumento` y `RevocarAtestacion`: idempotencia, transacción prefirmada y recuperación tras caídas. |
 | `src/infrastructure` | Adaptadores: EIP-712 y EAS con viem, PostgreSQL con `pg`, BullMQ con ioredis. |
 | `src/contenedor.ts` | Raíz de composición y servidor `GET /salud`. |
 | `migraciones/` | SQL versionado del esquema `oraculo`; se aplica al iniciar. |
@@ -47,7 +81,9 @@ La atestación vence según el tipo de documento: 365 días para la cédula y el
 | `ORACULO_EAS`, `ORACULO_ESQUEMA_DOCUMENTO` | `eas` y `documentSchema` de `packages/contracts/deployments/<chainId>.json`. |
 | `ORACULO_CLAVE_PRIVADA` | Cuenta con rol `ORACLE` (`ORACULO_KEY` de `infra/besu/red/red.env`). Solo desarrollo; en producción, KMS o HSM. |
 | `ORACULO_FIRMANTES_IDP` | Direcciones del IDP separadas por comas (la de `IDP_FIRMANTE_CLAVE_PRIVADA`). |
-| `ORACULO_ANTIGUEDAD_MAXIMA_S` | Por defecto 86400. |
+| `ORACULO_ADMINISTRADORES` | Cuentas custodiadas de los administradores, separadas por comas. Vacía, el oráculo rechaza toda decisión y revocación. |
+| `ORACULO_ANTIGUEDAD_MAXIMA_S` | Por defecto 86400. Vale para resultados aprobados y para decisiones del administrador. |
+| `ORACULO_PLAZO_REVISION_S` | Antigüedad máxima de un resultado en revisión humana. Por defecto 2592000 (30 días). |
 | `ORACULO_TOLERANCIA_FUTURO_S` | Por defecto 120. |
 | `ORACULO_ESPERA_CONFIRMACION_MS` | Por defecto 30000. |
 | `ORACULO_VIGENCIA_DIAS` | JSON por código de tipo, por ejemplo `{"3": 30}`. `0` = sin vencimiento. |
@@ -67,10 +103,12 @@ docker build -f apps/oracle/Dockerfile -t gobernanza-oraculo .
 
 Las pruebas de integración levantan anvil, despliegan `DeployGobernanza.s.sol` y crean la base `oraculo_pruebas`. Necesitan `anvil` y `forge`, `pnpm infra:up` (o un PostgreSQL y un Redis locales). Sin acceso a la red, usa `FORGE_FLAGS="--use ~/.solc/solc-0.8.29 --offline"`.
 
-`test/unit/mensajes-y-firma.test.ts` verifica la firma del vector compartido con el motor IDP, que también se comprueba en `services/idp/tests/unit/test_vector_oraculo.py`.
+`test/unit/mensajes-y-firma.test.ts` verifica las firmas de los ejemplos del contrato:
+
+- la del vector compartido con el motor IDP, que también se comprueba en `services/idp/tests/unit/test_vector_oraculo.py`;
+- las del administrador en la revisión humana y en la revocación.
 
 ## Próximos incrementos
 
-1. Decisiones de administrador firmadas para los resultados en revisión humana, y revocación de atestaciones.
-2. Operaciones del `LeaseManager` (crear, firmar, activar, pagos, mora y terminación) y sincronización de eventos on-chain con la API.
-3. Cuenta del oráculo respaldada por un KMS o HSM.
+1. Operaciones del `LeaseManager` (crear, firmar, activar, pagos, mora y terminación) y sincronización de eventos on-chain con la API.
+2. Cuenta del oráculo respaldada por un KMS o HSM. Solo el atestador original puede revocar, así que la cuenta actual debe seguir disponible para revocar lo que firmó.

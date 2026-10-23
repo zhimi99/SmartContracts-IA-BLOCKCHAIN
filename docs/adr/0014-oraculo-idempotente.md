@@ -1,6 +1,6 @@
 # ADR 0014: Oráculo idempotente con transacción prefirmada, estado en PostgreSQL y mensajes internos versionados
 
-- Estado: Aceptada
+- Estado: Aceptada; el punto 1 lo modifica la [ADR 0015](0015-revision-humana-y-revocacion.md) (un rechazo de política se puede volver a evaluar)
 - Fecha: 2026-10-23
 
 ## Contexto

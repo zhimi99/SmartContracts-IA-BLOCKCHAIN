@@ -6,10 +6,12 @@ import { type Logger, pino } from "pino";
 import { createPublicClient, createWalletClient, defineChain, http, type PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { AtestarDocumento } from "./application/atestar-documento.js";
+import type { DependenciasOraculo } from "./application/dependencias.js";
+import { RevocarAtestacion } from "./application/revocar-atestacion.js";
 import type { Configuracion } from "./config.js";
 import { PoliticaOraculo } from "./domain/politica.js";
 import type { Reloj } from "./domain/puertos.js";
-import { crearTrabajador, PublicadorBullmq } from "./infrastructure/cola/bullmq.js";
+import { type CasosOraculo, crearTrabajador, PublicadorBullmq } from "./infrastructure/cola/bullmq.js";
 import { VerificadorEip712 } from "./infrastructure/firma/verificador-eip712.js";
 import { LedgerEas } from "./infrastructure/ledger/ledger-eas.js";
 import { aplicarMigraciones } from "./infrastructure/persistencia/migraciones.js";
@@ -17,7 +19,7 @@ import { RepositorioAtestacionesPg } from "./infrastructure/persistencia/reposit
 
 export interface Oraculo {
   readonly trabajador: Worker;
-  readonly caso: AtestarDocumento;
+  readonly casos: CasosOraculo;
   readonly cuenta: `0x${string}`;
   iniciar(): Promise<void>;
   detener(): Promise<void>;
@@ -46,12 +48,14 @@ export function crearOraculo(config: Configuracion, reloj: Reloj = relojDelSiste
   const conexion = new Redis(config.redisUrl, { maxRetriesPerRequest: null });
   const publicador = new PublicadorBullmq(conexion, reloj);
 
-  const caso = new AtestarDocumento({
+  const dependencias: DependenciasOraculo = {
     verificador: new VerificadorEip712(config.chainId),
     politica: new PoliticaOraculo({
       firmantesAutorizados: config.firmantesIdp,
+      administradoresAutorizados: config.administradores,
       antiguedadMaximaSegundos: config.antiguedadMaximaSegundos,
       toleranciaFuturoSegundos: config.toleranciaFuturoSegundos,
+      plazoRevisionSegundos: config.plazoRevisionSegundos,
       vigenciaDias: config.vigenciaDias,
     }),
     ledger: new LedgerEas({
@@ -66,13 +70,17 @@ export function crearOraculo(config: Configuracion, reloj: Reloj = relojDelSiste
     repositorio: new RepositorioAtestacionesPg(pool),
     publicador,
     reloj,
-  });
-  const trabajador = crearTrabajador(conexion, caso, registro);
+  };
+  const casos: CasosOraculo = {
+    atestar: new AtestarDocumento(dependencias),
+    revocar: new RevocarAtestacion(dependencias),
+  };
+  const trabajador = crearTrabajador(conexion, casos, registro);
   let servidor: Server | undefined;
 
   return {
     trabajador,
-    caso,
+    casos,
     cuenta: cuenta.address,
     async iniciar() {
       const aplicadas = await aplicarMigraciones(pool);

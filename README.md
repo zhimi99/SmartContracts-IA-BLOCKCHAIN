@@ -24,7 +24,7 @@ Ningún dato personal se guarda on-chain (LOPDP). El módulo se integra a la pla
 | [`services/idp`](services/idp/README.md) | Motor de procesamiento inteligente de documentos (Python) | OE2 |
 | [`packages/contracts`](packages/contracts/README.md) | Smart contracts (Solidity + Foundry) | OE3 |
 | [`apps/api`](apps/api/README.md) | API del módulo (NestJS + Prisma) | OE2 a OE4 |
-| [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo: atestaciones EAS idempotentes (TypeScript + viem) | OE4 |
+| [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo: atestaciones y revocaciones EAS idempotentes (TypeScript + viem) | OE4 |
 | [`packages/sdk`](packages/sdk/README.md) | SDK TypeScript para la plataforma | OE4 |
 | [`infra`](infra/docker-compose.yml) | Docker Compose local; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md) | Todos |
 
@@ -48,7 +48,7 @@ pnpm --filter @gobernanza/oracle start         # oráculo (variables ORACULO_* e
 - [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1 (v0.1.0)
 - [ ] OE2: motor IA (motor IDP base listo en v0.2.0; faltan clasificador, NER, análisis forense y evaluación)
 - [x] OE3: smart contracts y red Besu QBFT con permisionamiento (v0.2.0)
-- [ ] OE4: oráculo, integración y pruebas (oráculo de atestaciones listo en v0.3.0; faltan decisiones de administrador, operaciones del arriendo, API, SDK y pruebas de carga y seguridad)
+- [ ] OE4: oráculo, integración y pruebas (oráculo de atestaciones en v0.3.0; revisión humana y revocación en v0.4.0; faltan operaciones del arriendo, API, SDK y pruebas de carga y seguridad)
 
 ## Versiones
 

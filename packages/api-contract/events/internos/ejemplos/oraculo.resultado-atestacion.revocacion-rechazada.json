@@ -1,0 +1,8 @@
+{
+  "id": "6c8e0a2b-4d6f-4a1c-8e3b-5d7f9a1c3e5b",
+  "documentoId": "a3d5f7b9-1c2e-4a6b-8d0f-2e4c6a8b0d13",
+  "estado": "REVOCACION_RECHAZADA",
+  "ocurridoEn": "2027-01-16T12:00:01Z",
+  "motivo": "ADMINISTRADOR_NO_AUTORIZADO",
+  "detalle": "0x0CA71Ef2e85042Bd3e83a0C64EFA4496ee927aA0 no está en la lista de administradores"
+}

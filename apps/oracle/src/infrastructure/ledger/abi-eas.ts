@@ -29,6 +29,29 @@ export const ABI_EAS = [
   },
   {
     type: "function",
+    name: "revoke",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "request",
+        type: "tuple",
+        components: [
+          { name: "schema", type: "bytes32" },
+          {
+            name: "data",
+            type: "tuple",
+            components: [
+              { name: "uid", type: "bytes32" },
+              { name: "value", type: "uint256" },
+            ],
+          },
+        ],
+      },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
     name: "getAttestation",
     stateMutability: "view",
     inputs: [{ name: "uid", type: "bytes32" }],
@@ -54,6 +77,16 @@ export const ABI_EAS = [
   {
     type: "event",
     name: "Attested",
+    inputs: [
+      { name: "recipient", type: "address", indexed: true },
+      { name: "attester", type: "address", indexed: true },
+      { name: "uid", type: "bytes32", indexed: false },
+      { name: "schemaUID", type: "bytes32", indexed: true },
+    ],
+  },
+  {
+    type: "event",
+    name: "Revoked",
     inputs: [
       { name: "recipient", type: "address", indexed: true },
       { name: "attester", type: "address", indexed: true },

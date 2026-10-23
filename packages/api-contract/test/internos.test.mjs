@@ -47,3 +47,37 @@ test('un resultado atestado lleva la prueba on-chain y uno rechazado lleva el mo
   assert.equal(validar({ ...rechazado, motivo: 'OTRO' }), false);
   assert.equal(validar({ ...atestado, campoNuevo: 1 }), false);
 });
+
+test('un resultado en revisión humana exige la decisión del administrador y solo él la admite', () => {
+  const validar = validadores['oraculo.atestar-documento'];
+  const revision = leer('oraculo.atestar-documento.revision.json');
+  const aprobado = leer('oraculo.atestar-documento.json');
+  const { decisionAdministrador, ...sinDecision } = revision;
+  assert.equal(validar(sinDecision), false);
+  assert.equal(validar({ ...aprobado, decisionAdministrador }), false);
+  assert.equal(validar({ ...revision, decisionAdministrador: { ...decisionAdministrador, decision: 2 } }), false);
+  const { motivoHash, ...sinMotivo } = decisionAdministrador;
+  assert.equal(validar({ ...revision, decisionAdministrador: sinMotivo }), false);
+});
+
+test('una revocación lleva la firma del administrador y nada más', () => {
+  const validar = validadores['oraculo.revocar-atestacion'];
+  const revocacion = leer('oraculo.revocar-atestacion.json');
+  const { firma, ...sinFirma } = revocacion;
+  assert.equal(validar(sinFirma), false);
+  assert.equal(validar({ ...revocacion, receptor: revocacion.firmante }), false);
+  assert.equal(validar({ ...revocacion, decididoEn: -1 }), false);
+});
+
+test('una revocación lleva su transacción y quién la firmó', () => {
+  const validar = validadores['oraculo.resultado-atestacion'];
+  const revocado = leer('oraculo.resultado-atestacion.revocado.json');
+  const revisado = leer('oraculo.resultado-atestacion.revisado.json');
+  const rechazada = leer('oraculo.resultado-atestacion.revocacion-rechazada.json');
+  const { revocador, ...sinRevocador } = revocado;
+  assert.equal(validar(sinRevocador), false);
+  assert.equal(validar({ ...revocado, motivo: 'FIRMA_INVALIDA' }), false);
+  assert.equal(validar({ ...revisado, revocador }), false);
+  assert.equal(validar({ ...rechazada, revocador }), false);
+  assert.equal(validar({ ...leer('oraculo.resultado-atestacion.rechazado.json'), revisor: revisado.revisor }), false);
+});

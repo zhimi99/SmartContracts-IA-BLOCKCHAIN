@@ -163,12 +163,40 @@ paths:
                 $ref: '#/components/schemas/Validacion'
         '404':
           $ref: '#/components/responses/Problem'
+  /v1/documentos/{documentoId}/revocacion:
+    post:
+      tags: [Documentos]
+      operationId: revocarAtestacion
+      summary: Revocar la atestación on-chain de un documento
+      description: Roles permitidos - Admin. Para un documento ATESTADO en el que se detecta un fraude o un error después de certificarlo. El motivo es obligatorio y queda en la bitácora; on-chain solo viaja su hash, firmado con EIP-712 (RevocacionAtestacion) por la cuenta custodiada del administrador. Responde 202; el desenlace llega por el webhook documento.revocado. Los contratos ya activos no cambian; la revocación impide usar el documento en contratos nuevos.
+      parameters:
+        - $ref: '#/components/parameters/DocumentoId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevocacionAtestacion'
+      responses:
+        '202':
+          description: Revocación en curso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Documento'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /v1/validaciones/{validacionId}/decision:
     post:
       tags: [Validaciones]
       operationId: decidirRevision
       summary: Resolver un caso en revisión humana
-      description: Roles permitidos - Admin. El motivo es obligatorio y queda en la bitácora.
+      description: Roles permitidos - Admin. El motivo es obligatorio y queda en la bitácora. Una aprobación se firma con EIP-712 (DecisionRevision) con la cuenta custodiada del administrador y el documento pasa a atestarse on-chain de forma asíncrona.
       parameters:
         - name: validacionId
           in: path
@@ -523,7 +551,7 @@ components:
       enum: [ABIERTO, EN_VALIDACION, APROBADO, RECHAZADO, CONTRATADO, CERRADO]
     EstadoDocumento:
       type: string
-      enum: [RECIBIDO, PROCESANDO, APROBADO, REVISION_HUMANA, RECHAZADO, ATESTADO]
+      enum: [RECIBIDO, PROCESANDO, APROBADO, REVISION_HUMANA, RECHAZADO, ATESTADO, REVOCADO]
     EstadoContrato:
       type: string
       enum: [BORRADOR, VALIDADO, FIRMADO, ACTIVO, EN_MORA, TERMINADO]
@@ -533,6 +561,7 @@ components:
         - documento.validado
         - documento.requiere_revision
         - documento.rechazado
+        - documento.revocado
         - expediente.aprobado
         - contrato.firmado
         - contrato.activo
@@ -656,6 +685,14 @@ components:
         motivo:
           type: string
           minLength: 10
+    RevocacionAtestacion:
+      type: object
+      required: [motivo]
+      properties:
+        motivo:
+          type: string
+          minLength: 10
+          description: Queda en la bitácora; no debe contener datos personales.
     Expediente:
       type: object
       required: [id, externalPropertyId, estado, partes, documentos]

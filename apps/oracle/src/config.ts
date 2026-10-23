@@ -8,8 +8,11 @@ export interface Configuracion {
   /** Solo para desarrollo y pruebas; en producción la clave vive en un KMS o HSM (ADR 0008). */
   readonly clavePrivada: Hex;
   readonly firmantesIdp: readonly Direccion[];
+  /** Cuentas custodiadas de los administradores (ADR 0015); vacía, el oráculo no acepta sus decisiones. */
+  readonly administradores: readonly Direccion[];
   readonly antiguedadMaximaSegundos: number;
   readonly toleranciaFuturoSegundos: number;
+  readonly plazoRevisionSegundos: number;
   readonly esperaConfirmacionMs: number;
   readonly vigenciaDias: Partial<Record<CodigoTipoDocumento, number>>;
   readonly databaseUrl: string;
@@ -44,12 +47,14 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     return valor;
   };
 
-  const firmantesIdp = texto("ORACULO_FIRMANTES_IDP")
-    .split(",")
-    .map((d) => d.trim())
-    .filter(Boolean) as Direccion[];
-  if (firmantesIdp.some((d) => !DIRECCION.test(d)))
-    errores.push("ORACULO_FIRMANTES_IDP contiene direcciones inválidas");
+  const direcciones = (nombre: string, defecto?: string): Direccion[] => {
+    const lista = texto(nombre, defecto)
+      .split(",")
+      .map((d) => d.trim())
+      .filter(Boolean) as Direccion[];
+    if (lista.some((d) => !DIRECCION.test(d))) errores.push(`${nombre} contiene direcciones inválidas`);
+    return lista;
+  };
 
   let vigenciaDias: Partial<Record<CodigoTipoDocumento, number>> = {};
   try {
@@ -64,9 +69,11 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     eas: patron<Direccion>("ORACULO_EAS", DIRECCION),
     esquemaDocumento: patron<Hex>("ORACULO_ESQUEMA_DOCUMENTO", BYTES32),
     clavePrivada: patron<Hex>("ORACULO_CLAVE_PRIVADA", BYTES32),
-    firmantesIdp,
+    firmantesIdp: direcciones("ORACULO_FIRMANTES_IDP"),
+    administradores: direcciones("ORACULO_ADMINISTRADORES", ""),
     antiguedadMaximaSegundos: entero("ORACULO_ANTIGUEDAD_MAXIMA_S", 86_400),
     toleranciaFuturoSegundos: entero("ORACULO_TOLERANCIA_FUTURO_S", 120),
+    plazoRevisionSegundos: entero("ORACULO_PLAZO_REVISION_S", 30 * 86_400),
     esperaConfirmacionMs: entero("ORACULO_ESPERA_CONFIRMACION_MS", 30_000),
     vigenciaDias,
     databaseUrl: texto("DATABASE_URL"),

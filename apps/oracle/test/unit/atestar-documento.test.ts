@@ -4,12 +4,15 @@ import { ConfirmacionPendiente } from "../../src/domain/errores.js";
 import { Decision } from "../../src/domain/modelos.js";
 import { PoliticaOraculo } from "../../src/domain/politica.js";
 import {
+  ADMIN,
   AHORA,
+  bytes32,
   IDP,
   LedgerFake,
   PublicadorEnMemoria,
   RECEPTOR,
   RepositorioEnMemoria,
+  revision,
   solicitud,
   VerificadorFake,
 } from "../apoyo/dobles.js";
@@ -19,8 +22,10 @@ describe("AtestarDocumento", () => {
   let repositorio: RepositorioEnMemoria;
   let publicador: PublicadorEnMemoria;
   let caso: AtestarDocumento;
+  let ahora: Date;
 
   beforeEach(() => {
+    ahora = AHORA;
     ledger = new LedgerFake();
     repositorio = new RepositorioEnMemoria();
     publicador = new PublicadorEnMemoria();
@@ -28,13 +33,14 @@ describe("AtestarDocumento", () => {
       verificador: new VerificadorFake(),
       politica: new PoliticaOraculo({
         firmantesAutorizados: [IDP],
+        administradoresAutorizados: [ADMIN],
         antiguedadMaximaSegundos: 3_600,
         toleranciaFuturoSegundos: 120,
       }),
       ledger,
       repositorio,
       publicador,
-      reloj: { ahora: () => AHORA },
+      reloj: { ahora: () => ahora },
     });
   });
 
@@ -119,10 +125,40 @@ describe("AtestarDocumento", () => {
     expect(ledger.preparadas).toHaveLength(0);
   });
 
-  it("no atesta resultados en revisión humana", async () => {
+  it("no atesta un resultado en revisión humana sin la decisión del administrador", async () => {
     const resultado = await caso.ejecutar(solicitud({ resultado: { decision: Decision.REVISION_HUMANA } }));
-    expect(resultado).toMatchObject({ estado: "RECHAZADO", motivo: "DECISION_NO_APROBADA" });
+    expect(resultado).toMatchObject({ estado: "RECHAZADO", motivo: "REVISION_SIN_DECISION" });
     expect(repositorio.historial.map((a) => a.estado)).toEqual(["RECHAZADA"]);
+    expect(ledger.preparadas).toEqual([]);
+  });
+
+  it("atesta un caso aprobado por un administrador y publica quién lo revisó", async () => {
+    const resultado = await caso.ejecutar(revision());
+
+    expect(resultado).toMatchObject({ estado: "ATESTADO", revisor: ADMIN });
+    expect(repositorio.historial.map((a) => [a.estado, a.revision])).toEqual([
+      ["PENDIENTE", { revisor: ADMIN, motivoHash: bytes32(3) }],
+      ["CONFIRMADA", { revisor: ADMIN, motivoHash: bytes32(3) }],
+    ]);
+  });
+
+  it("una firma ilegible del administrador es una decisión inválida", async () => {
+    expect(await caso.ejecutar(revision({ firma: "0xbad" }))).toMatchObject({
+      estado: "RECHAZADO",
+      motivo: "DECISION_INVALIDA",
+    });
+  });
+
+  it("un rechazo sin efecto en la cadena se vuelve a evaluar con la solicitud siguiente", async () => {
+    const sinDecision = solicitud({ resultado: { decision: Decision.REVISION_HUMANA, score: 7800 } });
+    expect((await caso.ejecutar(sinDecision)).estado).toBe("RECHAZADO");
+
+    ahora = new Date(AHORA.getTime() + 10_000);
+    const resultado = await caso.ejecutar(revision({}, { id: "con-decision" }));
+
+    expect(resultado).toMatchObject({ estado: "ATESTADO", revisor: ADMIN });
+    expect(repositorio.historial.map((a) => a.estado)).toEqual(["RECHAZADA", "PENDIENTE", "CONFIRMADA"]);
+    expect(repositorio.historial.at(-1)).toMatchObject({ creadaEn: AHORA, actualizadaEn: ahora });
   });
 
   it("un mismo documentoId con otro archivo es un conflicto y no altera lo registrado", async () => {

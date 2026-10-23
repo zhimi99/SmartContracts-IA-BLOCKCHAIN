@@ -1,37 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { Decision, TipoDocumento } from "../../src/domain/modelos.js";
-import { PoliticaOraculo } from "../../src/domain/politica.js";
-import { AHORA, EMITIDO_EN, IDP, solicitud } from "../apoyo/dobles.js";
+import { type AtestacionConfirmada, Decision, TipoDocumento } from "../../src/domain/modelos.js";
+import { type Firmantes, PoliticaOraculo } from "../../src/domain/politica.js";
+import {
+  ADMIN,
+  AHORA,
+  bytes32,
+  DIGEST,
+  EMITIDO_EN,
+  IDP,
+  PRIMER_UID,
+  RECEPTOR,
+  revision,
+  revocacion,
+  solicitud,
+  TERCERO,
+} from "../apoyo/dobles.js";
 
 const politica = new PoliticaOraculo({
   firmantesAutorizados: [IDP],
+  administradoresAutorizados: [ADMIN],
   antiguedadMaximaSegundos: 3_600,
   toleranciaFuturoSegundos: 120,
+  plazoRevisionSegundos: 7 * 86_400,
+});
+const delIdp: Firmantes = { idp: IDP };
+const revisada = (administrador = ADMIN): Firmantes => ({
+  idp: IDP,
+  revision: { administrador, resultadoDigest: DIGEST },
 });
 
 describe("PoliticaOraculo", () => {
   it("acepta un resultado aprobado, reciente y firmado por el IDP", () => {
-    expect(politica.evaluar(solicitud(), IDP, AHORA)).toBeNull();
+    expect(politica.evaluar(solicitud(), delIdp, AHORA)).toBeNull();
   });
 
   it("compara firmantes sin distinguir mayúsculas (checksum EIP-55)", () => {
-    expect(politica.evaluar(solicitud(), IDP.toLowerCase() as typeof IDP, AHORA)).toBeNull();
+    expect(politica.evaluar(solicitud(), { idp: IDP.toLowerCase() as typeof IDP }, AHORA)).toBeNull();
   });
 
   it.each([
-    ["FIRMANTE_NO_AUTORIZADO", solicitud(), "0x0000000000000000000000000000000000000bad"],
-    ["DECISION_NO_APROBADA", solicitud({ resultado: { decision: Decision.REVISION_HUMANA } }), IDP],
-    ["DECISION_NO_APROBADA", solicitud({ resultado: { decision: Decision.RECHAZADO } }), IDP],
-    ["RESULTADO_VENCIDO", solicitud({ resultado: { emitidoEn: EMITIDO_EN - 3_600 } }), IDP],
-    ["RESULTADO_FUTURO", solicitud({ resultado: { emitidoEn: EMITIDO_EN + 60 + 121 } }), IDP],
-    ["RECEPTOR_INVALIDO", solicitud({ receptor: `0x${"0".repeat(40)}` }), IDP],
-  ] as const)("rechaza con %s", (motivo, s, firmante) => {
-    expect(politica.evaluar(s, firmante, AHORA)?.motivo).toBe(motivo);
+    ["FIRMANTE_NO_AUTORIZADO", solicitud(), { idp: TERCERO }],
+    ["DECISION_NO_APROBADA", solicitud({ resultado: { decision: Decision.RECHAZADO } }), delIdp],
+    ["RESULTADO_VENCIDO", solicitud({ resultado: { emitidoEn: EMITIDO_EN - 3_600 } }), delIdp],
+    ["RESULTADO_FUTURO", solicitud({ resultado: { emitidoEn: EMITIDO_EN + 60 + 121 } }), delIdp],
+    ["RECEPTOR_INVALIDO", solicitud({ receptor: `0x${"0".repeat(40)}` }), delIdp],
+  ] as const)("rechaza con %s", (motivo, s, firmantes) => {
+    expect(politica.evaluar(s, firmantes, AHORA)?.motivo).toBe(motivo);
   });
 
   it("tolera el desfase de reloj configurado", () => {
     expect(
-      politica.evaluar(solicitud({ resultado: { emitidoEn: EMITIDO_EN + 60 + 120 } }), IDP, AHORA),
+      politica.evaluar(solicitud({ resultado: { emitidoEn: EMITIDO_EN + 60 + 120 } }), delIdp, AHORA),
     ).toBeNull();
   });
 
@@ -59,5 +78,82 @@ describe("PoliticaOraculo", () => {
           toleranciaFuturoSegundos: 0,
         }),
     ).toThrow(/firmante/);
+  });
+});
+
+describe("PoliticaOraculo: revisión humana (ADR 0015)", () => {
+  it("acepta un resultado en revisión aprobado por un administrador autorizado", () => {
+    expect(politica.evaluar(revision(), revisada(), AHORA)).toBeNull();
+  });
+
+  it("acepta un resultado en revisión de varios días, dentro del plazo de revisión", () => {
+    const cuatroDias = 4 * 86_400;
+    const s = revision({}, { resultado: { emitidoEn: EMITIDO_EN - cuatroDias } });
+    expect(politica.evaluar(s, revisada(), AHORA)).toBeNull();
+  });
+
+  it.each([
+    ["REVISION_SIN_DECISION", solicitud({ resultado: { decision: Decision.REVISION_HUMANA } }), revisada()],
+    ["DECISION_INVALIDA", revision(), delIdp],
+    ["ADMINISTRADOR_NO_AUTORIZADO", revision(), revisada(TERCERO)],
+    ["DECISION_NO_APROBADA", revision({ decision: Decision.RECHAZADO }), revisada()],
+    ["DECISION_INVALIDA", revision({ resultadoDigest: bytes32(0xd2) }), revisada()],
+    ["DECISION_INVALIDA", revision({ docHash: bytes32(9) }), revisada()],
+    ["DECISION_INVALIDA", revision({ decididoEn: EMITIDO_EN - 1 }), revisada()],
+    ["DECISION_INVALIDA", revision({ decididoEn: EMITIDO_EN + 60 + 121 }), revisada()],
+    [
+      "DECISION_VENCIDA",
+      revision({ decididoEn: EMITIDO_EN - 3_600 }, { resultado: { emitidoEn: EMITIDO_EN - 4_000 } }),
+      revisada(),
+    ],
+    [
+      "RESULTADO_VENCIDO",
+      revision({ decididoEn: EMITIDO_EN }, { resultado: { emitidoEn: EMITIDO_EN - 8 * 86_400 } }),
+      revisada(),
+    ],
+  ] as const)("rechaza con %s", (motivo, s, firmantes) => {
+    expect(politica.evaluar(s, firmantes, AHORA)?.motivo).toBe(motivo);
+  });
+
+  it("un resultado aprobado no admite decisión del administrador", () => {
+    const { decisionAdministrador } = revision();
+    const s = solicitud({ ...(decisionAdministrador ? { decisionAdministrador } : {}) });
+    expect(politica.evaluar(s, revisada(), AHORA)?.motivo).toBe("DECISION_INVALIDA");
+  });
+
+  it("sin administradores configurados no acepta ninguna decisión", () => {
+    const soloIdp = new PoliticaOraculo({
+      firmantesAutorizados: [IDP],
+      antiguedadMaximaSegundos: 3_600,
+      toleranciaFuturoSegundos: 120,
+    });
+    expect(soloIdp.evaluar(revision(), revisada(), AHORA)?.motivo).toBe("ADMINISTRADOR_NO_AUTORIZADO");
+  });
+});
+
+describe("PoliticaOraculo: revocación (ADR 0015)", () => {
+  const confirmada: AtestacionConfirmada = {
+    estado: "CONFIRMADA",
+    documentoId: solicitud().documentoId,
+    docHash: bytes32(1),
+    receptor: RECEPTOR,
+    txHash: bytes32(0x7001),
+    easUid: PRIMER_UID,
+    bloque: 100,
+    creadaEn: AHORA,
+    actualizadaEn: AHORA,
+  };
+
+  it("acepta la revocación firmada por un administrador autorizado", () => {
+    expect(politica.evaluarRevocacion(revocacion(), ADMIN, confirmada, AHORA)).toBeNull();
+  });
+
+  it.each([
+    ["ADMINISTRADOR_NO_AUTORIZADO", revocacion(), TERCERO],
+    ["DECISION_INVALIDA", revocacion({ docHash: bytes32(9) }), ADMIN],
+    ["DECISION_INVALIDA", revocacion({ decididoEn: EMITIDO_EN + 60 + 121 }), ADMIN],
+    ["DECISION_VENCIDA", revocacion({ decididoEn: EMITIDO_EN + 60 - 3_601 }), ADMIN],
+  ] as const)("rechaza con %s", (motivo, s, administrador) => {
+    expect(politica.evaluarRevocacion(s, administrador, confirmada, AHORA)?.motivo).toBe(motivo);
   });
 });

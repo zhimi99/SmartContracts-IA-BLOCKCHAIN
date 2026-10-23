@@ -10,7 +10,7 @@ flowchart TB
   gw --> api["API del módulo (NestJS)<br/>REST /v1 + webhooks, Prisma"]
   api -- "red privada, token de servicio" --> idp["Motor IDP (FastAPI)<br/>OpenCV, PaddleOCR,<br/>Claude + VLM local, reglas"]
   api <--> data[("PostgreSQL, Supabase Storage,<br/>Redis + BullMQ, Vault")]
-  data -- "cola: atestar documento" --> oracle["Microservicio Oráculo<br/>verifica firma IA (EIP-712), viem,<br/>transacción prefirmada idempotente"]
+  data -- "cola: atestar o revocar" --> oracle["Microservicio Oráculo<br/>verifica firmas de la IA y del Admin (EIP-712),<br/>viem, transacción prefirmada idempotente"]
   oracle -- "sincroniza estado" --> api
   oracle <-- "tx firmadas / eventos" --> besu
   subgraph besu ["Hyperledger Besu (QBFT, 4 nodos)"]
@@ -33,8 +33,9 @@ flowchart TD
   r -- vuelve a subir --> b
   d -- medio --> h[Revisión humana: Admin aprueba o rechaza]
   h -- rechaza --> r
-  h -- aprueba --> e[Oráculo emite atestación EAS]
+  h -- "aprueba (firma EIP-712)" --> e[Oráculo emite atestación EAS]
   d -- alto --> e
+  e -- fraude detectado después --> v["Admin revoca (firma EIP-712)<br/>Oráculo revoca en EAS"]
   e -- todos los documentos aprobados --> f[Contrato generado y firmado]
   f --> g["Contrato activo on-chain<br/>LeaseManager + depósito en custodia"]
 ```
@@ -65,8 +66,8 @@ Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-u
 | `Documento` | id, tipo, storageKey, sha256, salt, mime, estado | Pertenece a una Parte |
 | `Extraccion` | documentoId, ocrText (cifrado), campos (cifrado), motor, modelVersion | 1 a 1 con Documento |
 | `Validacion` | documentoId, decision, score, hallazgos, firmaEip712 | 1 a N con Documento |
-| `RevisionHumana` | validacionId, adminId, decision, motivo | Opcional por Validación |
-| `Atestacion` | documentoId, easUid, txHash, bloque, revocada | 1 a 1 con Documento aprobado |
+| `RevisionHumana` | validacionId, adminId, decision, motivo, firmaEip712 | Opcional por Validación |
+| `Atestacion` | documentoId, easUid, txHash, bloque, revisor, revocada, revocador | 1 a 1 con Documento aprobado |
 | `Contrato` | id, leaseAddress, tokenId, canon, deposito, inicio, fin, estado | 1 a 1 con Expediente |
 | `Pago` | contratoId, periodo, monto, fecha, txHash, mora | N por Contrato |
 | `EventoAuditoria` | actor, accion, entidad, payloadHash, prevHash | Bitácora encadenada |

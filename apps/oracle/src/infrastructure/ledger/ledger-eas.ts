@@ -39,7 +39,7 @@ export interface ConfiguracionLedger {
 const YA_CONOCIDA = /already known|known transaction|already imported/i;
 const NONCE_USADO = /nonce too low|nonce is too low/i;
 
-/** Atestaciones EAS con viem sobre Besu o anvil. Transacciones legacy firmadas antes de enviarse. */
+/** Atestaciones y revocaciones EAS con viem sobre Besu o anvil. Transacciones legacy firmadas antes de enviarse. */
 export class LedgerEas implements Ledger {
   constructor(private readonly c: ConfiguracionLedger) {}
 
@@ -65,6 +65,20 @@ export class LedgerEas implements Ledger {
         },
       ],
     });
+    return this.firmar(data);
+  }
+
+  async prepararRevocacion(easUid: Hex): Promise<TransaccionPreparada> {
+    const data = encodeFunctionData({
+      abi: ABI_EAS,
+      functionName: "revoke",
+      args: [{ schema: this.c.esquema, data: { uid: easUid, value: 0n } }],
+    });
+    return this.firmar(data);
+  }
+
+  /** Simula la llamada a EAS y la firma con el nonce pendiente, sin enviarla. */
+  private async firmar(data: Hex): Promise<TransaccionPreparada> {
     const { publico, cuenta } = this.c;
 
     let gas: bigint;
@@ -128,7 +142,11 @@ export class LedgerEas implements Ledger {
   private confirmacion(recibo: TransactionReceipt): Confirmacion {
     const bloque = Number(recibo.blockNumber);
     if (recibo.status !== "success") return { exitosa: false, bloque };
-    const [evento] = parseEventLogs({ abi: ABI_EAS, eventName: "Attested", logs: recibo.logs }).filter(
+    const [evento] = parseEventLogs({
+      abi: ABI_EAS,
+      eventName: ["Attested", "Revoked"],
+      logs: recibo.logs,
+    }).filter(
       (e) => e.address.toLowerCase() === this.c.eas.toLowerCase() && e.args.schemaUID === this.c.esquema,
     );
     return evento ? { exitosa: true, bloque, easUid: evento.args.uid } : { exitosa: false, bloque };

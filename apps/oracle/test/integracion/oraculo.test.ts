@@ -6,9 +6,20 @@ import {
   COLA_ATESTACIONES,
   COLA_RESULTADOS,
   TRABAJO_ATESTAR,
+  TRABAJO_REVOCAR,
 } from "../../src/infrastructure/cola/mensajes.js";
 import { ABI_EAS } from "../../src/infrastructure/ledger/abi-eas.js";
-import { clientePublico, configuracion, entorno, ORACULO, solicitudFirmada } from "./apoyo.js";
+import {
+  ADMINISTRADOR,
+  clientePublico,
+  configuracion,
+  entorno,
+  hexAleatorio,
+  ORACULO,
+  solicitudFirmada,
+  solicitudRevisada,
+  solicitudRevocacion,
+} from "./apoyo.js";
 
 /** De punta a punta: cola de la API → oráculo → EAS en anvil → cola de resultados. */
 describe("oráculo completo", () => {
@@ -77,7 +88,7 @@ describe("oráculo completo", () => {
     const solicitud = await solicitudFirmada(Math.floor(Date.now() / 1000) - 7_200);
     await entrada.add(TRABAJO_ATESTAR, solicitud);
 
-    const resultado = await esperarResultado(`${solicitud.documentoId}.RECHAZADO`);
+    const resultado = await esperarResultado(`${solicitud.documentoId}.RECHAZADO.RESULTADO_VENCIDO`);
     expect(resultado.data).toMatchObject({ estado: "RECHAZADO", motivo: "RESULTADO_VENCIDO" });
     expect(await atestaciones(solicitud.receptor)).toHaveLength(0);
   });
@@ -89,6 +100,48 @@ describe("oráculo completo", () => {
     const fallido = await entrada.getJob(trabajo.id ?? "");
     expect(await fallido?.isFailed()).toBe(true);
     expect(fallido?.attemptsMade).toBe(1);
+  });
+
+  it("atesta un caso en revisión humana aprobado por un administrador", async () => {
+    const solicitud = await solicitudRevisada();
+    await entrada.add(TRABAJO_ATESTAR, solicitud);
+
+    const resultado = await esperarResultado(`${solicitud.documentoId}.ATESTADO`);
+    expect(resultado.data).toMatchObject({ estado: "ATESTADO", revisor: ADMINISTRADOR.address });
+    expect(await atestaciones(solicitud.receptor)).toHaveLength(1);
+  });
+
+  it("revoca por decisión del administrador y EAS deja la atestación revocada", async () => {
+    const solicitud = await solicitudFirmada();
+    await entrada.add(TRABAJO_ATESTAR, solicitud);
+    const { easUid } = (await esperarResultado(`${solicitud.documentoId}.ATESTADO`)).data;
+
+    const revocacion = await solicitudRevocacion(solicitud.documentoId, easUid, solicitud.resultado.docHash);
+    await entrada.add(TRABAJO_REVOCAR, revocacion);
+
+    const resultado = await esperarResultado(`${solicitud.documentoId}.REVOCADO`);
+    expect(resultado.data).toMatchObject({ estado: "REVOCADO", easUid, revocador: ADMINISTRADOR.address });
+    const atestacion = await clientePublico().readContract({
+      address: entorno().eas,
+      abi: ABI_EAS,
+      functionName: "getAttestation",
+      args: [easUid],
+    });
+    expect(atestacion.revocationTime).toBeGreaterThan(0n);
+  });
+
+  it("rechaza revocar un documento sin atestación e informa el motivo", async () => {
+    const documentoId = crypto.randomUUID();
+    await entrada.add(
+      TRABAJO_REVOCAR,
+      await solicitudRevocacion(documentoId, hexAleatorio(), hexAleatorio()),
+    );
+
+    const resultado = await esperarResultado(`${documentoId}.REVOCACION_RECHAZADA.ATESTACION_NO_ENCONTRADA`);
+    expect(resultado.data).toMatchObject({
+      estado: "REVOCACION_RECHAZADA",
+      motivo: "ATESTACION_NO_ENCONTRADA",
+    });
   });
 
   it("expone su estado en /salud", async () => {

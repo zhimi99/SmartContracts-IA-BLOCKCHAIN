@@ -6,6 +6,33 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.4.0] - 2026-10-23
+
+Segundo incremento del OE4: revisión humana con firma del administrador y revocación de atestaciones.
+
+### Añadido
+
+- **Revisión humana en el oráculo (OE4)**:
+  - un resultado en `REVISION_HUMANA` se atesta si trae la decisión `APROBADO` firmada con EIP-712 (`DecisionRevision`) por un administrador de `ORACULO_ADMINISTRADORES`;
+  - la decisión queda atada al resultado exacto que firmó el IDP, por su digest EIP-712;
+  - `ATESTADO` informa el `revisor`, y la bitácora del oráculo registra quién decidió.
+- **Revocación de atestaciones (OE4)**:
+  - el trabajo `revocar-atestacion` revoca en EAS por decisión firmada de un administrador (`RevocacionAtestacion`);
+  - usa la misma transacción prefirmada e idempotente que la atestación;
+  - los estados nuevos son REVOCANDO y REVOCADA, y la API recibe `REVOCADO` o `REVOCACION_RECHAZADA`.
+- Contrato público: `POST /v1/documentos/{documentoId}/revocacion`, el estado de documento `REVOCADO` y el webhook `documento.revocado`.
+- Mensaje interno `oraculo.revocar-atestacion` y ejemplos con firmas reales del administrador.
+- Migración `002_revision_y_revocacion.sql` del esquema `oraculo`.
+- ADR 0015 (decisiones firmadas del administrador y revocación).
+- Pruebas: 75 unitarias y 19 de integración contra anvil, PostgreSQL y Redis, con cobertura del 96 % de líneas.
+
+### Cambiado
+
+- Un rechazo del oráculo que no dejó nada en la cadena ya no es definitivo: la siguiente solicitud del mismo documento se evalúa otra vez (modifica la ADR 0014).
+- Un resultado en revisión humana sin decisión se rechaza con `REVISION_SIN_DECISION`, en lugar de `DECISION_NO_APROBADA`.
+- El identificador de los trabajos de rechazo en `api.resultados-oraculo` incluye el motivo, para que un rechazo posterior por otra causa también llegue a la API.
+- La matriz de permisos incluye la revocación de atestaciones.
+
 ## [0.3.0] - 2026-10-23
 
 Primer incremento del OE4: oráculo que certifica en EAS los documentos aprobados por el motor IDP.
@@ -71,7 +98,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.3.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/releases/tag/v0.1.0
