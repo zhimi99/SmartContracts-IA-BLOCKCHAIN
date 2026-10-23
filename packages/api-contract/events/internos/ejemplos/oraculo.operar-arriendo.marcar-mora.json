@@ -1,0 +1,9 @@
+{
+  "id": "1e5a9c3f-7b2d-4f6a-8e0c-4b8f2d6a0e93",
+  "operacionId": "9c3f7b1d-5e9a-4c2f-a6e0-8d2b6f0a4c71",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "MARCAR_MORA",
+  "parametros": {
+    "periodo": 3
+  }
+}

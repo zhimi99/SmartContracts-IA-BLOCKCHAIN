@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gobernanza.smartuz.net/schemas/internos/oraculo.operar-arriendo.json",
+  "title": "OperarArriendo",
+  "description": "Mensaje interno de la API al oráculo (cola oraculo.atestaciones, trabajo operar-arriendo): pide ejecutar una operación del LeaseManager (ADR 0016). ACTIVAR, REGISTRAR_PAGO, LIQUIDAR_DEUDA y TERMINAR viajan con la decisión firmada de un administrador; CREAR, FIRMAR y MARCAR_MORA no la admiten.",
+  "type": "object",
+  "required": ["id", "operacionId", "contratoId", "operacion", "parametros"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid", "description": "Identificador del mensaje." },
+    "operacionId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Clave de idempotencia: la API asigna uno por operación de negocio y lo repite en cada reintento."
+    },
+    "contratoId": { "type": "string", "format": "uuid", "description": "Contrato de la API; el oráculo resuelve su leaseId." },
+    "operacion": {
+      "enum": ["CREAR", "FIRMAR", "ACTIVAR", "REGISTRAR_PAGO", "MARCAR_MORA", "LIQUIDAR_DEUDA", "TERMINAR"]
+    },
+    "parametros": { "type": "object", "description": "Parámetros de la operación; su forma depende de `operacion`." },
+    "decisionAdministrador": {
+      "type": "object",
+      "description": "Campos del mensaje EIP-712 DecisionArriendo(string operacionId, uint256 leaseId, uint8 operacion, bytes32 parametrosHash, bytes32 motivoHash, uint64 decididoEn) que no están en el resto del mensaje, firmado por la cuenta custodiada del administrador con el dominio GobernanzaBEMANI v1. Códigos de operación: 3 ACTIVAR, 4 REGISTRAR_PAGO, 6 LIQUIDAR_DEUDA, 7 TERMINAR.",
+      "required": ["leaseId", "parametrosHash", "motivoHash", "decididoEn", "firma"],
+      "additionalProperties": false,
+      "properties": {
+        "leaseId": { "$ref": "#/$defs/leaseId" },
+        "parametrosHash": {
+          "$ref": "#/$defs/bytes32",
+          "description": "keccak-256 de abi.encode de los parámetros on-chain: ninguno (ACTIVAR), (uint32 periodo, uint64 pagadoEn), (uint128 monto) o (uint8 motivo)."
+        },
+        "motivoHash": {
+          "$ref": "#/$defs/bytes32",
+          "description": "keccak-256 del motivo o la referencia del pago en UTF-8; el texto queda en la bitácora de la API."
+        },
+        "decididoEn": { "type": "integer", "minimum": 0, "description": "Segundos Unix." },
+        "firma": { "$ref": "#/$defs/firma", "description": "Firma EIP-712 de 65 bytes del administrador." },
+        "firmante": {
+          "$ref": "#/$defs/direccion",
+          "description": "Informativo: el oráculo recupera el firmante y lo compara con ORACULO_ADMINISTRADORES."
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": { "operacion": { "const": "CREAR" }, "parametros": { "$ref": "#/$defs/crear" } },
+      "not": { "required": ["decisionAdministrador"] }
+    },
+    {
+      "properties": { "operacion": { "const": "FIRMAR" }, "parametros": { "$ref": "#/$defs/firmar" } },
+      "not": { "required": ["decisionAdministrador"] }
+    },
+    {
+      "properties": { "operacion": { "const": "ACTIVAR" }, "parametros": { "$ref": "#/$defs/sinParametros" } },
+      "required": ["decisionAdministrador"]
+    },
+    {
+      "properties": { "operacion": { "const": "REGISTRAR_PAGO" }, "parametros": { "$ref": "#/$defs/registrarPago" } },
+      "required": ["decisionAdministrador"]
+    },
+    {
+      "properties": { "operacion": { "const": "MARCAR_MORA" }, "parametros": { "$ref": "#/$defs/marcarMora" } },
+      "not": { "required": ["decisionAdministrador"] }
+    },
+    {
+      "properties": { "operacion": { "const": "LIQUIDAR_DEUDA" }, "parametros": { "$ref": "#/$defs/liquidarDeuda" } },
+      "required": ["decisionAdministrador"]
+    },
+    {
+      "properties": { "operacion": { "const": "TERMINAR" }, "parametros": { "$ref": "#/$defs/terminar" } },
+      "required": ["decisionAdministrador"]
+    }
+  ],
+  "$defs": {
+    "direccion": { "type": "string", "pattern": "^0x[a-fA-F0-9]{40}$" },
+    "bytes32": { "type": "string", "pattern": "^0x[a-fA-F0-9]{64}$" },
+    "firma": { "type": "string", "pattern": "^0x[a-fA-F0-9]{130}$" },
+    "leaseId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,77}$",
+      "description": "Identificador del arriendo en el LeaseManager (uint256) como texto decimal."
+    },
+    "unidades": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,37})$",
+      "description": "Monto en unidades del token de garantía (centavos) como texto decimal, porque un uint128 no cabe en un número JSON."
+    },
+    "segundos": { "type": "integer", "minimum": 0, "description": "Segundos Unix." },
+    "periodo": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "Índice del período, desde 0." },
+    "crear": {
+      "type": "object",
+      "required": ["terminos", "atestaciones", "calendario"],
+      "additionalProperties": false,
+      "properties": {
+        "terminos": {
+          "type": "object",
+          "description": "Struct Terms del LeaseManager; solo direcciones seudónimas, montos y fechas (ADR 0005).",
+          "required": [
+            "arrendador",
+            "arrendatario",
+            "canon",
+            "deposito",
+            "inicio",
+            "fin",
+            "periodos",
+            "diasGracia",
+            "multaBps",
+            "versionPolitica"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "arrendador": { "$ref": "#/$defs/direccion", "description": "Cuenta custodiada del arrendador." },
+            "arrendatario": { "$ref": "#/$defs/direccion", "description": "Cuenta custodiada del arrendatario." },
+            "canon": { "$ref": "#/$defs/unidades" },
+            "deposito": { "$ref": "#/$defs/unidades" },
+            "inicio": { "$ref": "#/$defs/segundos" },
+            "fin": { "$ref": "#/$defs/segundos" },
+            "periodos": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+            "diasGracia": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "multaBps": { "type": "integer", "minimum": 0, "maximum": 2000, "description": "Multa por mora en puntos básicos del canon; tope 20 %." },
+            "versionPolitica": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+          }
+        },
+        "atestaciones": {
+          "type": "array",
+          "description": "UID de las atestaciones EAS de los documentos de ambas partes; el contrato verifica que estén vigentes.",
+          "minItems": 2,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/bytes32" }
+        },
+        "calendario": {
+          "type": "array",
+          "description": "Vencimiento de cada período, en orden creciente y dentro del plazo; el oráculo lo fija y de él toma el dueAt de pagos y mora (ADR 0016).",
+          "minItems": 1,
+          "maxItems": 600,
+          "items": { "$ref": "#/$defs/segundos" }
+        }
+      }
+    },
+    "firmar": {
+      "type": "object",
+      "required": ["firma"],
+      "additionalProperties": false,
+      "properties": {
+        "firma": {
+          "$ref": "#/$defs/firma",
+          "description": "Firma EIP-712 LeaseSignature de la cuenta custodiada de la parte (dominio LeaseManager v1, verifyingContract el LeaseManager)."
+        },
+        "firmante": { "$ref": "#/$defs/direccion", "description": "Informativo: el contrato recupera el firmante." }
+      }
+    },
+    "sinParametros": { "type": "object", "additionalProperties": false },
+    "registrarPago": {
+      "type": "object",
+      "required": ["periodo", "pagadoEn"],
+      "additionalProperties": false,
+      "properties": {
+        "periodo": { "$ref": "#/$defs/periodo", "description": "Debe ser el período pendiente on-chain." },
+        "pagadoEn": { "$ref": "#/$defs/segundos", "description": "Fecha del pago real, fuera de la cadena." }
+      }
+    },
+    "marcarMora": {
+      "type": "object",
+      "required": ["periodo"],
+      "additionalProperties": false,
+      "properties": { "periodo": { "$ref": "#/$defs/periodo", "description": "Debe ser el período pendiente on-chain." } }
+    },
+    "liquidarDeuda": {
+      "type": "object",
+      "required": ["monto"],
+      "additionalProperties": false,
+      "properties": {
+        "monto": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,37}$",
+          "description": "Monto de multas pagado fuera de la cadena, en unidades del token de garantía."
+        }
+      }
+    },
+    "terminar": {
+      "type": "object",
+      "required": ["motivo"],
+      "additionalProperties": false,
+      "properties": { "motivo": { "enum": ["FIN_DE_PLAZO", "MUTUO_ACUERDO", "INCUMPLIMIENTO"] } }
+    }
+  }
+}

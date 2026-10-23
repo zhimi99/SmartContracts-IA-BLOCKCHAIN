@@ -6,6 +6,39 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.5.0] - 2026-10-23
+
+Tercer incremento del OE4: el oráculo opera los arriendos en el `LeaseManager`.
+
+### Añadido
+
+- **Operaciones del arriendo en el oráculo (OE4)**: el trabajo `operar-arriendo` ejecuta las siete funciones del `LeaseManager`:
+  - crear el arriendo, con un calendario de vencimientos que el oráculo fija y del que toma el `dueAt` de pagos y mora;
+  - registrar la firma EIP-712 `LeaseSignature` de cada parte;
+  - activar, registrar pagos, registrar pagos de multas y terminar, solo con la decisión EIP-712 `DecisionArriendo` de un administrador de `ORACULO_ADMINISTRADORES`, atada a la operación, al arriendo y a sus parámetros;
+  - marcar la mora del período pendiente.
+- **Idempotencia por operación**:
+  - cada `operacionId` se ejecuta una sola vez, con la transacción prefirmada y persistida antes de difundirse;
+  - cada contrato tiene a lo sumo una transacción en vuelo, y la siguiente operación espera con un error transitorio (`OperacionEnCurso`);
+  - un contrato tiene un solo arriendo, y un pago o una mora solo se registran para el período pendiente on-chain.
+- El resultado `oraculo.resultado-operacion` informa el efecto de los eventos (firmante, período, multa, reparto del depósito) y el estado del arriendo en el bloque de la transacción.
+- El mensaje de rechazo nombra el error del contrato cuando la simulación revierte, por ejemplo `InvalidStatus(7, 1)`.
+- Contrato público:
+  - `POST /v1/contratos/{contratoId}/activacion` y `POST /v1/contratos/{contratoId}/pagos-multa`;
+  - el estado on-chain del contrato (períodos pagados y deuda);
+  - los estados de pago `PENDIENTE_APROBACION` y `RECHAZADO`;
+  - el webhook `contrato.validado`.
+- Mensajes internos `oraculo.operar-arriendo` y `oraculo.resultado-operacion`, con ejemplos firmados por un administrador y por una parte.
+- Migración `003_operaciones_arriendo.sql` del esquema `oraculo` y variable `ORACULO_LEASE_MANAGER`.
+- ADR 0016 (operaciones del arriendo, decisiones firmadas y calendario fijado al crear).
+- Pruebas: 134 unitarias y 27 de integración, con cobertura del 97 % de líneas. Las de integración recorren el ciclo de vida completo de un arriendo contra anvil: crear, dos firmas, activar, pago al día, mora, pago con multa, pago de la multa y terminar.
+
+### Cambiado
+
+- La regla 2 de gobernanza reconoce dos escrituras sin decisión de un administrador, ambas verificadas on-chain: la firma del contrato por las partes y la mora del calendario. La matriz de permisos incluye la activación y el pago de multas.
+- El `dueAt` de pagos y mora ya no lo envía la API en cada operación: sale del calendario fijado al crear el arriendo.
+- Las cuentas del oráculo para EAS y para el `LeaseManager` comparten un solo adaptador (`CuentaOraculo`), que simula, firma y difunde con el mismo nonce.
+
 ## [0.4.0] - 2026-10-23
 
 Segundo incremento del OE4: revisión humana con firma del administrador y revocación de atestaciones.
@@ -98,7 +131,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.4.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.1.0...v0.2.0

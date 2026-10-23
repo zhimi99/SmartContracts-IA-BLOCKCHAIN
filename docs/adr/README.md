@@ -19,3 +19,4 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0013](0013-versionado-y-publicacion.md) | Versionado semántico único y publicación con tags y GitHub Releases | Aceptada |
 | [0014](0014-oraculo-idempotente.md) | Oráculo idempotente: transacción prefirmada, estado en PostgreSQL y mensajes internos versionados | Aceptada; punto 1 modificado por [0015](0015-revision-humana-y-revocacion.md) |
 | [0015](0015-revision-humana-y-revocacion.md) | Decisiones firmadas del administrador para la revisión humana y la revocación de atestaciones | Aceptada |
+| [0016](0016-operaciones-del-arriendo.md) | Operaciones del arriendo en el oráculo, con decisiones firmadas y calendario fijado al crear | Aceptada |

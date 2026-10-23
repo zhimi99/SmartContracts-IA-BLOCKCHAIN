@@ -81,3 +81,48 @@ test('una revocación lleva su transacción y quién la firmó', () => {
   assert.equal(validar({ ...rechazada, revocador }), false);
   assert.equal(validar({ ...leer('oraculo.resultado-atestacion.rechazado.json'), revisor: revisado.revisor }), false);
 });
+
+test('las operaciones con efecto económico exigen la decisión del administrador y las demás no la admiten', () => {
+  const validar = validadores['oraculo.operar-arriendo'];
+  const activar = leer('oraculo.operar-arriendo.activar.json');
+  const firmar = leer('oraculo.operar-arriendo.firmar.json');
+  const mora = leer('oraculo.operar-arriendo.marcar-mora.json');
+  const { decisionAdministrador, ...sinDecision } = activar;
+  assert.equal(validar(sinDecision), false);
+  assert.equal(validar({ ...firmar, decisionAdministrador }), false);
+  assert.equal(validar({ ...mora, decisionAdministrador }), false);
+  assert.equal(validar({ ...activar, decisionAdministrador: { ...decisionAdministrador, leaseId: '07' } }), false);
+  const { motivoHash, ...sinMotivo } = decisionAdministrador;
+  assert.equal(validar({ ...activar, decisionAdministrador: sinMotivo }), false);
+});
+
+test('los parámetros de cada operación tienen su forma y no se mezclan', () => {
+  const validar = validadores['oraculo.operar-arriendo'];
+  const crear = leer('oraculo.operar-arriendo.crear.json');
+  const pago = leer('oraculo.operar-arriendo.registrar-pago.json');
+  const deuda = leer('oraculo.operar-arriendo.liquidar-deuda.json');
+  const { terminos } = crear.parametros;
+  assert.equal(validar({ ...crear, parametros: { ...crear.parametros, calendario: [] } }), false);
+  assert.equal(validar({ ...crear, parametros: { ...crear.parametros, atestaciones: ['0x' + '1'.repeat(64)] } }), false);
+  assert.equal(validar({ ...crear, parametros: { ...crear.parametros, terminos: { ...terminos, canon: 450.5 } } }), false);
+  assert.equal(validar({ ...crear, parametros: { ...crear.parametros, terminos: { ...terminos, multaBps: 2001 } } }), false);
+  assert.equal(validar({ ...pago, parametros: { periodo: 2 } }), false);
+  assert.equal(validar({ ...pago, operacion: 'MARCAR_MORA' }), false);
+  assert.equal(validar({ ...deuda, parametros: { monto: '0' } }), false);
+  assert.equal(validar({ ...leer('oraculo.operar-arriendo.terminar.json'), parametros: { motivo: 'OTRO' } }), false);
+  assert.equal(validar({ ...leer('oraculo.operar-arriendo.activar.json'), parametros: { periodo: 1 } }), false);
+});
+
+test('una operación ejecutada lleva la prueba on-chain y el estado del arriendo, y una rechazada el motivo', () => {
+  const validar = validadores['oraculo.resultado-operacion'];
+  const ejecutada = leer('oraculo.resultado-operacion.json');
+  const rechazada = leer('oraculo.resultado-operacion.rechazada.json');
+  const { arriendo, ...sinArriendo } = ejecutada;
+  assert.equal(validar(sinArriendo), false);
+  assert.equal(validar({ ...ejecutada, motivo: 'TRANSACCION_REVERTIDA' }), false);
+  assert.equal(validar({ ...rechazada, arriendo }), false);
+  assert.equal(validar({ ...rechazada, autorizador: ejecutada.autorizador }), false);
+  assert.equal(validar({ ...rechazada, motivo: 'FIRMA_INVALIDA' }), false);
+  assert.equal(validar({ ...ejecutada, arriendo: { ...arriendo, estado: 'BORRADOR' } }), false);
+  assert.equal(validar({ ...ejecutada, efecto: { ...ejecutada.efecto, multa: 2250 } }), false);
+});

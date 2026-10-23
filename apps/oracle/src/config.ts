@@ -5,6 +5,8 @@ export interface Configuracion {
   readonly chainId: number;
   readonly eas: Direccion;
   readonly esquemaDocumento: Hex;
+  /** Proxy UUPS del `LeaseManager` (ADR 0011 y 0016). */
+  readonly leaseManager: Direccion;
   /** Solo para desarrollo y pruebas; en producción la clave vive en un KMS o HSM (ADR 0008). */
   readonly clavePrivada: Hex;
   readonly firmantesIdp: readonly Direccion[];
@@ -68,6 +70,7 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     chainId: entero("ORACULO_CHAIN_ID"),
     eas: patron<Direccion>("ORACULO_EAS", DIRECCION),
     esquemaDocumento: patron<Hex>("ORACULO_ESQUEMA_DOCUMENTO", BYTES32),
+    leaseManager: patron<Direccion>("ORACULO_LEASE_MANAGER", DIRECCION),
     clavePrivada: patron<Hex>("ORACULO_CLAVE_PRIVADA", BYTES32),
     firmantesIdp: direcciones("ORACULO_FIRMANTES_IDP"),
     administradores: direcciones("ORACULO_ADMINISTRADORES", ""),

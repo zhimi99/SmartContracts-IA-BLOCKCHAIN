@@ -1,0 +1,17 @@
+{
+  "id": "0f4b8d2a-6e1c-4a5f-9b3d-7e2a6c0f4b18",
+  "operacionId": "8e41c7a2-5d9b-4f30-a6e8-1b7c3d5f9a02",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "CREAR",
+  "estado": "EJECUTADA",
+  "ocurridoEn": "2027-01-28T15:04:11Z",
+  "leaseId": "7",
+  "txHash": "0x5e8b1d4a7c0f3e6b9d2a5c8f1e4b7d0a3c6f9e2b5d8a1c4f7e0b3d6a9c2f5e8b",
+  "bloque": 18342,
+  "efecto": {},
+  "arriendo": {
+    "estado": "VALIDADO",
+    "periodosPagados": 0,
+    "deuda": "0"
+  }
+}

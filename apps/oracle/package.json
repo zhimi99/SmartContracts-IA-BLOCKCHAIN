@@ -2,7 +2,7 @@
   "name": "@gobernanza/oracle",
   "version": "0.0.0",
   "private": true,
-  "description": "Microservicio oráculo: verifica resultados firmados por el motor IDP y los atesta en EAS (OE4)",
+  "description": "Microservicio oráculo: atesta en EAS los resultados firmados por el motor IDP y opera los arriendos en el LeaseManager (OE4)",
   "type": "module",
   "engines": {
     "node": ">=22"

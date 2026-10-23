@@ -24,7 +24,7 @@ Contratos del OE3 para Hyperledger Besu (QBFT, EVM `cancun`). Solidity 0.8.29, O
 | `settleDebt(leaseId, amount)` | — | Pago de multas registrado fuera de la cadena |
 | `terminate(leaseId, reason)` | Active/Delinquent → Terminated | Fin de plazo solo tras `endsAt`; la deuda se cobra del depósito y el resto vuelve al arrendatario |
 
-El estado Borrador existe solo off-chain. El calendario de vencimientos (`dueAt`) lo calcula la API con la política vigente y lo envía el oráculo.
+El estado Borrador existe solo off-chain. El calendario de vencimientos lo calcula la API con la política vigente al crear el contrato; el oráculo lo fija en ese momento y toma de él el `dueAt` de cada pago y de cada mora ([ADR 0016](../../docs/adr/0016-operaciones-del-arriendo.md)).
 
 ## Uso
 

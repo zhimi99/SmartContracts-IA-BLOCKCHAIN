@@ -1,0 +1,10 @@
+{
+  "id": "c4a8e2f6-1b9d-4c7e-8a3f-5d0b2e6c9a17",
+  "operacionId": "2d6f9b1e-4a8c-4e3d-b7f2-9c5a1e8d3b64",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "FIRMAR",
+  "parametros": {
+    "firma": "0xc63b630cb4f616a2a3e1e2700aa6168be35a0f3e3463a9c1e5eaa17bff898e727cf80beef1bba6f157d3f6791534bd3cca2f2373473044f0bfea86d660ce808b1b",
+    "firmante": "0xE7731435B3028e2D1480289F2d716f04F1F22ba9"
+  }
+}

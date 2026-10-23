@@ -84,8 +84,8 @@ export type MotivoRechazo =
   | "DECISION_VENCIDA"
   | "ATESTACION_NO_ENCONTRADA";
 
-export interface Rechazo {
-  readonly motivo: MotivoRechazo;
+export interface Rechazo<M extends string = MotivoRechazo> {
+  readonly motivo: M;
   readonly detalle: string;
 }
 

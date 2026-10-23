@@ -10,7 +10,7 @@ flowchart TB
   gw --> api["API del módulo (NestJS)<br/>REST /v1 + webhooks, Prisma"]
   api -- "red privada, token de servicio" --> idp["Motor IDP (FastAPI)<br/>OpenCV, PaddleOCR,<br/>Claude + VLM local, reglas"]
   api <--> data[("PostgreSQL, Supabase Storage,<br/>Redis + BullMQ, Vault")]
-  data -- "cola: atestar o revocar" --> oracle["Microservicio Oráculo<br/>verifica firmas de la IA y del Admin (EIP-712),<br/>viem, transacción prefirmada idempotente"]
+  data -- "cola: atestar, revocar u operar el arriendo" --> oracle["Microservicio Oráculo<br/>verifica firmas de la IA y del Admin (EIP-712),<br/>viem, transacción prefirmada idempotente"]
   oracle -- "sincroniza estado" --> api
   oracle <-- "tx firmadas / eventos" --> besu
   subgraph besu ["Hyperledger Besu (QBFT, 4 nodos)"]
@@ -36,8 +36,8 @@ flowchart TD
   h -- "aprueba (firma EIP-712)" --> e[Oráculo emite atestación EAS]
   d -- alto --> e
   e -- fraude detectado después --> v["Admin revoca (firma EIP-712)<br/>Oráculo revoca en EAS"]
-  e -- todos los documentos aprobados --> f[Contrato generado y firmado]
-  f --> g["Contrato activo on-chain<br/>LeaseManager + depósito en custodia"]
+  e -- todos los documentos aprobados --> f["Oráculo registra el contrato on-chain<br/>con su calendario; las partes lo firman (EIP-712)"]
+  f -- "Admin confirma el depósito (firma EIP-712)" --> g["Contrato activo on-chain<br/>LeaseManager + depósito en custodia"]
 ```
 
 ## Máquina de estados del contrato
@@ -47,7 +47,7 @@ stateDiagram-v2
   [*] --> Borrador
   Borrador --> Validado: IA aprueba todos los documentos
   Validado --> Firmado: ambas partes firman
-  Firmado --> Activo: depósito en custodia del LeaseManager
+  Firmado --> Activo: Admin confirma el depósito, en custodia del LeaseManager
   Activo --> EnMora: vence el plazo de gracia
   EnMora --> Activo: paga + multa
   Activo --> Terminado: fin de plazo o terminación
@@ -55,7 +55,7 @@ stateDiagram-v2
   Terminado --> [*]
 ```
 
-Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-unico.md)); Borrador existe solo off-chain. Solo el oráculo puede mover estados on-chain. La mora y la multa usan la versión de política vigente al firmar.
+Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-unico.md)); Borrador existe solo off-chain. Solo el oráculo puede mover estados on-chain, y cada transición con efecto económico (activar, pagos, pagos de multas y terminación) exige la decisión firmada de un administrador ([ADR 0016](../adr/0016-operaciones-del-arriendo.md)). La mora y la multa usan la versión de política vigente al firmar, y los vencimientos salen del calendario fijado al registrar el contrato on-chain.
 
 ## Modelo de dominio (esquema `gobernanza`)
 
@@ -68,8 +68,8 @@ Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-u
 | `Validacion` | documentoId, decision, score, hallazgos, firmaEip712 | 1 a N con Documento |
 | `RevisionHumana` | validacionId, adminId, decision, motivo, firmaEip712 | Opcional por Validación |
 | `Atestacion` | documentoId, easUid, txHash, bloque, revisor, revocada, revocador | 1 a 1 con Documento aprobado |
-| `Contrato` | id, leaseAddress, tokenId, canon, deposito, inicio, fin, estado | 1 a 1 con Expediente |
-| `Pago` | contratoId, periodo, monto, fecha, txHash, mora | N por Contrato |
+| `Contrato` | id, leaseAddress, tokenId, canon, deposito, inicio, fin, calendario, estado | 1 a 1 con Expediente |
+| `Pago` | contratoId, periodo, monto, fecha, estado, aprobadoPor, txHash, multa | N por Contrato |
 | `EventoAuditoria` | actor, accion, entidad, payloadHash, prevHash | Bitácora encadenada |
 
 Soporte: `Politica` (versionada), `WebhookSubscription`, `OutboxEvent`.

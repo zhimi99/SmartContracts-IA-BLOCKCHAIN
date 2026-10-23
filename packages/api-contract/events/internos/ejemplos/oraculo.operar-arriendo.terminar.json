@@ -1,0 +1,17 @@
+{
+  "id": "6b0e4a8c-3f7d-4b1e-a5c9-0d4f8b2e6a57",
+  "operacionId": "d8f2b6e0-1c5a-4e9d-b3f7-5a9e3c7b1d42",
+  "contratoId": "5c2e8a10-7b3d-4f6a-9e1c-2d4b6f8a0c35",
+  "operacion": "TERMINAR",
+  "parametros": {
+    "motivo": "MUTUO_ACUERDO"
+  },
+  "decisionAdministrador": {
+    "leaseId": "7",
+    "parametrosHash": "0xb10e2d527612073b26eecdfd717e6a320cf44b4afac2b0732d9fcbe2b7fa0cf6",
+    "motivoHash": "0x70809315300a3edf7047e4df8180eabb6171e9b67339d4d87d172041b6643a91",
+    "decididoEn": 1820188800,
+    "firma": "0x4a19f83923b0b06ab1156010fb181308f8447852e26bb84344d7af1209aa464976120c30cea2081f0abe68add6e8cac04d248432b915bef94886688a5ecbfdda1c",
+    "firmante": "0x0CA71Ef2e85042Bd3e83a0C64EFA4496ee927aA0"
+  }
+}
