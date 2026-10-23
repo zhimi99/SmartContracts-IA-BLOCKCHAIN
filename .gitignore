@@ -32,6 +32,7 @@ datasets/raw/
 
 # Infra local
 infra/data/
+infra/besu/red/
 
 # Sistema
 .DS_Store
@@ -41,3 +42,4 @@ infra/data/
 
 # Despliegues en nodos locales (anvil, chain id 31337)
 packages/contracts/deployments/31337.json
+packages/contracts/deployments/1337.json

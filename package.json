@@ -12,7 +12,11 @@
     "test": "turbo run test",
     "contract:lint": "pnpm --filter @gobernanza/api-contract lint",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infra/docker-compose.yml down"
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "red:generar": "infra/besu/red.sh generar",
+    "red:iniciar": "infra/besu/red.sh iniciar && infra/besu/red.sh esperar",
+    "red:desplegar": "infra/besu/red.sh desplegar && infra/besu/red.sh verificar",
+    "red:detener": "infra/besu/red.sh detener"
   },
   "devDependencies": {
     "turbo": "^2.5.0"

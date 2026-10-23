@@ -26,7 +26,7 @@ Ningún dato personal se guarda on-chain (LOPDP). El módulo se integra a la pla
 | [`apps/api`](apps/api/README.md) | API del módulo (NestJS + Prisma) | OE2 a OE4 |
 | [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo | OE4 |
 | [`packages/sdk`](packages/sdk/README.md) | SDK TypeScript para la plataforma | OE4 |
-| [`infra`](infra/docker-compose.yml) | Docker Compose local | Todos |
+| [`infra`](infra/docker-compose.yml) | Docker Compose local; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md) | Todos |
 
 ## Inicio rápido
 
@@ -38,11 +38,13 @@ cp .env.example .env
 pnpm infra:up                                  # PostgreSQL + Redis
 pnpm --filter @gobernanza/api-contract lint    # valida el contrato OpenAPI
 pnpm --filter @gobernanza/api-contract test    # valida los esquemas de eventos
+pnpm red:generar && pnpm red:iniciar           # red Besu QBFT de 4 nodos (requiere uv)
+pnpm red:desplegar                             # contratos en la red local
 ```
 
 ## Estado
 
 - [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1
 - [ ] OE2: motor IA
-- [ ] OE3: smart contracts (contratos base listos; falta red Besu)
+- [ ] OE3: smart contracts (contratos base y red Besu QBFT listos; falta integrar con el oráculo)
 - [ ] OE4: oráculo, integración y pruebas

@@ -1,0 +1,157 @@
+# Red Hyperledger Besu QBFT de 4 validadores con permisionamiento de nodos y cuentas (ADR 0006).
+# Se opera con infra/besu/red.sh, que genera ./red y pasa ./red/red.env como archivo de variables.
+# Blockscout es opcional: `red.sh iniciar --explorador`.
+name: gobernanza-besu
+
+x-besu: &besu
+  image: hyperledger/besu:26.9.0
+  restart: unless-stopped
+  # Besu reescribe el archivo de permisos al arrancar (y con perm_* por RPC), así que cada nodo usa una
+  # copia propia dentro de su data-path; /red queda de solo lectura. El entrypoint oficial luego cede
+  # la data-path al usuario besu.
+  entrypoint:
+    - /bin/bash
+    - -c
+    - mkdir -p /opt/besu/data && { [ -f /opt/besu/data/permisos.toml ] || cp /red/permisos.toml /opt/besu/data/; } && exec besu-entry.sh
+  volumes:
+    - ./red:/red:ro
+
+x-besu-env: &besu-env
+  BESU_GENESIS_FILE: /red/genesis.json
+  # Sin volumen: `docker compose stop` conserva la cadena y `down` la borra junto con los contenedores.
+  BESU_DATA_PATH: /opt/besu/data
+  BESU_P2P_INTERFACE: 0.0.0.0
+  BESU_RPC_HTTP_ENABLED: "true"
+  BESU_RPC_HTTP_HOST: 0.0.0.0
+  BESU_RPC_HTTP_CORS_ORIGINS: "*"
+  BESU_HOST_ALLOWLIST: "*"
+  BESU_REVERT_REASON_ENABLED: "true"
+  BESU_PERMISSIONS_NODES_CONFIG_FILE_ENABLED: "true"
+  BESU_PERMISSIONS_NODES_CONFIG_FILE: /opt/besu/data/permisos.toml
+  BESU_PERMISSIONS_ACCOUNTS_CONFIG_FILE_ENABLED: "true"
+  BESU_PERMISSIONS_ACCOUNTS_CONFIG_FILE: /opt/besu/data/permisos.toml
+  BESU_RPC_HTTP_API: ETH,NET,WEB3,QBFT,ADMIN
+
+services:
+  besu-1:
+    <<: *besu
+    environment:
+      <<: *besu-env
+      BESU_NODE_PRIVATE_KEY_FILE: /red/nodo-1/key
+      BESU_P2P_HOST: 172.16.239.11
+      # Nodo RPC del oráculo y de Blockscout: expone además depuración, trazas y permisos.
+      BESU_RPC_HTTP_API: ETH,NET,WEB3,QBFT,ADMIN,TXPOOL,DEBUG,TRACE,PERM
+    ports:
+      - "127.0.0.1:8545:8545"
+    networks:
+      besu:
+        ipv4_address: 172.16.239.11
+
+  besu-2:
+    <<: *besu
+    environment:
+      <<: *besu-env
+      BESU_NODE_PRIVATE_KEY_FILE: /red/nodo-2/key
+      BESU_P2P_HOST: 172.16.239.12
+      BESU_BOOTNODES: ${BESU_BOOTNODE:?ejecuta infra/besu/red.sh generar}
+    ports:
+      - "127.0.0.1:8546:8545"
+    networks:
+      besu:
+        ipv4_address: 172.16.239.12
+
+  besu-3:
+    <<: *besu
+    environment:
+      <<: *besu-env
+      BESU_NODE_PRIVATE_KEY_FILE: /red/nodo-3/key
+      BESU_P2P_HOST: 172.16.239.13
+      BESU_BOOTNODES: ${BESU_BOOTNODE:?ejecuta infra/besu/red.sh generar}
+    ports:
+      - "127.0.0.1:8547:8545"
+    networks:
+      besu:
+        ipv4_address: 172.16.239.13
+
+  besu-4:
+    <<: *besu
+    environment:
+      <<: *besu-env
+      BESU_NODE_PRIVATE_KEY_FILE: /red/nodo-4/key
+      BESU_P2P_HOST: 172.16.239.14
+      BESU_BOOTNODES: ${BESU_BOOTNODE:?ejecuta infra/besu/red.sh generar}
+    ports:
+      - "127.0.0.1:8548:8545"
+    networks:
+      besu:
+        ipv4_address: 172.16.239.14
+
+  blockscout-db:
+    profiles: [explorador]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blockscout
+      POSTGRES_PASSWORD: blockscout
+      POSTGRES_DB: blockscout
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blockscout"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [besu]
+
+  blockscout:
+    profiles: [explorador]
+    image: ghcr.io/blockscout/blockscout:9.0.2
+    depends_on:
+      blockscout-db:
+        condition: service_healthy
+      besu-1:
+        condition: service_started
+    command: sh -c 'bin/blockscout eval "Elixir.Explorer.ReleaseTasks.create_and_migrate()" && bin/blockscout start'
+    environment:
+      ETHEREUM_JSONRPC_VARIANT: besu
+      ETHEREUM_JSONRPC_HTTP_URL: http://besu-1:8545/
+      ETHEREUM_JSONRPC_TRACE_URL: http://besu-1:8545/
+      DATABASE_URL: postgresql://blockscout:blockscout@blockscout-db:5432/blockscout
+      SECRET_KEY_BASE: ${BLOCKSCOUT_SECRET_KEY_BASE:?ejecuta infra/besu/red.sh generar}
+      CHAIN_ID: "1337"
+      NETWORK: BEMANI
+      SUBNETWORK: Gobernanza local
+      ECTO_USE_SSL: "false"
+      PORT: "4000"
+      API_V2_ENABLED: "true"
+      DISABLE_EXCHANGE_RATES: "true"
+      MICROSERVICE_SC_VERIFIER_ENABLED: "false"
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks: [besu]
+
+  blockscout-frontend:
+    profiles: [explorador]
+    image: ghcr.io/blockscout/frontend:v2.3.1
+    depends_on: [blockscout]
+    environment:
+      NEXT_PUBLIC_API_HOST: localhost
+      NEXT_PUBLIC_API_PORT: "4000"
+      NEXT_PUBLIC_API_PROTOCOL: http
+      NEXT_PUBLIC_API_WEBSOCKET_PROTOCOL: ws
+      NEXT_PUBLIC_APP_HOST: localhost
+      NEXT_PUBLIC_APP_PORT: "3001"
+      NEXT_PUBLIC_APP_PROTOCOL: http
+      NEXT_PUBLIC_NETWORK_NAME: BEMANI Gobernanza
+      NEXT_PUBLIC_NETWORK_SHORT_NAME: BEMANI
+      NEXT_PUBLIC_NETWORK_ID: "1337"
+      NEXT_PUBLIC_NETWORK_CURRENCY_NAME: Ether
+      NEXT_PUBLIC_NETWORK_CURRENCY_SYMBOL: ETH
+      NEXT_PUBLIC_NETWORK_CURRENCY_DECIMALS: "18"
+      NEXT_PUBLIC_IS_TESTNET: "true"
+    ports:
+      - "127.0.0.1:3001:3000"
+    networks: [besu]
+
+networks:
+  besu:
+    ipam:
+      config:
+        - subnet: 172.16.239.0/24
