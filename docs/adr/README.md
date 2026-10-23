@@ -14,3 +14,4 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0008](0008-oraculo-unico-escritor.md) | Oráculo como único escritor on-chain con billeteras custodiadas | Aceptada |
 | [0009](0009-mensajeria-outbox.md) | Comunicación asíncrona con outbox + Redis/BullMQ | Aceptada |
 | [0010](0010-stack-ia.md) | IA con PyTorch, PaddleOCR y VLM detrás de `ExtractorPort` | Aceptada |
+| [0011](0011-lease-manager-unico.md) | Un solo LeaseManager (UUPS, ERC-5192) sobre EAS y AccessManager | Aceptada |

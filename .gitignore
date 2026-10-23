@@ -37,3 +37,6 @@ infra/data/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Despliegues en nodos locales (anvil, chain id 31337)
+packages/contracts/deployments/31337.json

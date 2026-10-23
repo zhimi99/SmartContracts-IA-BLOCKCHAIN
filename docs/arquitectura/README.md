@@ -15,10 +15,10 @@ flowchart TB
   oracle -- "sincroniza estado" --> api
   oracle <-- "tx firmadas / eventos" --> besu
   subgraph besu ["Hyperledger Besu (QBFT, 4 nodos)"]
-    gov[GovernanceRegistry]
-    eas[EAS / DocumentRegistry]
-    lease[LeaseAgreement + Factory]
-    escrow["Escrow (ERC-20 garantía)"]
+    gov["AccessManager<br/>roles de gobernanza"]
+    eas["EAS + OracleAttesterResolver<br/>atestaciones DocumentoValidado"]
+    lease["LeaseManager (UUPS, ERC-5192)<br/>estados, firmas, depósito, mora"]
+    token["GuaranteeToken<br/>ERC-20 de garantía"]
   end
   api -- "webhooks HMAC" --> app
 ```
@@ -37,7 +37,7 @@ flowchart TD
   h -- aprueba --> e[Oráculo emite atestación EAS]
   d -- alto --> e
   e -- todos los documentos aprobados --> f[Contrato generado y firmado]
-  f --> g["Contrato activo on-chain<br/>LeaseAgreement + depósito en Escrow"]
+  f --> g["Contrato activo on-chain<br/>LeaseManager + depósito en custodia"]
 ```
 
 ## Máquina de estados del contrato
@@ -47,7 +47,7 @@ stateDiagram-v2
   [*] --> Borrador
   Borrador --> Validado: IA aprueba todos los documentos
   Validado --> Firmado: ambas partes firman
-  Firmado --> Activo: depósito bloqueado en Escrow
+  Firmado --> Activo: depósito en custodia del LeaseManager
   Activo --> EnMora: vence el plazo de gracia
   EnMora --> Activo: paga + multa
   Activo --> Terminado: fin de plazo o terminación
@@ -55,7 +55,7 @@ stateDiagram-v2
   Terminado --> [*]
 ```
 
-Solo el oráculo puede mover estados on-chain. La mora y la multa usan la versión de política vigente al firmar.
+Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-unico.md)); Borrador existe solo off-chain. Solo el oráculo puede mover estados on-chain. La mora y la multa usan la versión de política vigente al firmar.
 
 ## Modelo de dominio (esquema `gobernanza`)
 
