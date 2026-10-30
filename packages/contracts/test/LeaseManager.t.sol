@@ -11,6 +11,7 @@ import {
 } from "@ethereum-attestation-service/eas-contracts/contracts/IEAS.sol";
 import {BaseTest} from "./Base.t.sol";
 import {LeaseManager} from "../src/LeaseManager.sol";
+import {Roles} from "../src/Roles.sol";
 import {IERC5192} from "../src/interfaces/IERC5192.sol";
 
 contract LeaseManagerTest is BaseTest {
@@ -231,6 +232,28 @@ contract LeaseManagerTest is BaseTest {
                         revocable: true,
                         refUID: bytes32(0),
                         data: abi.encode(bytes32(0), uint8(1), uint16(10_000), bytes32("falso")),
+                        value: 0
+                    })
+                })
+            );
+    }
+
+    function test_ResolverRechazaOraculoConRetardoDeEjecucion() public {
+        address diferido = makeAddr("oraculoDiferido");
+        vm.prank(admin);
+        d.manager.grantRole(Roles.ORACLE, diferido, 1 days);
+        vm.prank(diferido);
+        vm.expectRevert();
+        d.eas
+            .attest(
+                AttestationRequest({
+                    schema: d.documentSchema,
+                    data: AttestationRequestData({
+                        recipient: tenant,
+                        expirationTime: 0,
+                        revocable: true,
+                        refUID: bytes32(0),
+                        data: abi.encode(bytes32(0), uint8(1), uint16(10_000), bytes32("diferido")),
                         value: 0
                     })
                 })

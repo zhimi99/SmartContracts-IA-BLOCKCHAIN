@@ -26,7 +26,8 @@ Ningún dato personal se guarda on-chain (LOPDP). El módulo se integra a la pla
 | [`apps/api`](apps/api/README.md) | API del módulo: expedientes, documentos validados por el IDP y atestados por el oráculo, contratos y pagos on-chain, webhooks firmados (NestJS + Prisma) | OE4 |
 | [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo: atestaciones EAS y operaciones del arriendo en el `LeaseManager`, idempotentes (TypeScript + viem) | OE4 |
 | [`packages/sdk`](packages/sdk/README.md) | SDK TypeScript para la plataforma: cliente tipado generado del contrato, tokens de servicio y verificación de webhooks | OE4 |
-| [`infra`](infra/docker-compose.yml) | Docker Compose local; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md) | Todos |
+| [`infra`](infra/docker-compose.yml) | Docker Compose local; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md); API Gateway Traefik con la pila de la API en [`infra/gateway`](infra/gateway/README.md) | Todos |
+| [`pruebas`](pruebas/README.md) | Pruebas de carga, estrés, picos y seguridad (k6, OWASP ZAP, openssl); resultados en [`docs/pruebas`](docs/pruebas/README.md) | OE4 |
 
 ## Inicio rápido
 
@@ -45,12 +46,14 @@ pnpm --filter @gobernanza/api migrar           # esquema gobernanza
 pnpm --filter @gobernanza/api build && pnpm --filter @gobernanza/api start   # API en :3000
 ```
 
+Para la pila completa detrás del API Gateway (HTTPS en :8443) y sus pruebas, ver [`infra/gateway`](infra/gateway/README.md) y [`pruebas`](pruebas/README.md).
+
 ## Estado
 
 - [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1 (v0.1.0)
 - [ ] OE2: motor IA (motor IDP base listo en v0.2.0; faltan clasificador, NER, análisis forense y evaluación)
 - [x] OE3: smart contracts y red Besu QBFT con permisionamiento (v0.2.0)
-- [ ] OE4: oráculo, integración y pruebas (oráculo de atestaciones en v0.3.0; revisión humana y revocación en v0.4.0; operaciones del arriendo en v0.5.0; API de integración con documentos de punta a punta en v0.6.0; contratos y pagos en la API y SDK en v0.7.0; faltan gateway y pruebas de carga y seguridad)
+- [x] OE4: oráculo, integración y pruebas (oráculo de atestaciones en v0.3.0; revisión humana y revocación en v0.4.0; operaciones del arriendo en v0.5.0; API de integración con documentos de punta a punta en v0.6.0; contratos y pagos en la API y SDK en v0.7.0; API Gateway y pruebas de carga, estrés y seguridad en v0.8.0)
 
 ## Versiones
 

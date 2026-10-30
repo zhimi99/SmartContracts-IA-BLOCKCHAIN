@@ -6,3 +6,8 @@ packages:
 onlyBuiltDependencies:
   - "@prisma/engines"
   - prisma
+
+# EAS publica sus fuentes Solidity con hardhat 2.23 como dependencia, aunque el módulo solo importa los .sol.
+# Se quita para no instalar sus dependencias vulnerables (OSV-Scanner, ADR 0020).
+overrides:
+  "@ethereum-attestation-service/eas-contracts>hardhat": "-"

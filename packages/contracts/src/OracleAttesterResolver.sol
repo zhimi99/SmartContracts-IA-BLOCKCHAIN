@@ -26,7 +26,11 @@ contract OracleAttesterResolver is SchemaResolver {
         return _isOracle(attestation.attester);
     }
 
-    function _isOracle(address account) private view returns (bool isMember) {
-        (isMember,) = ACCESS_MANAGER.hasRole(Roles.ORACLE, account);
+    /// @dev Un rol concedido con retardo de ejecución exige programar cada operación en el AccessManager, y el
+    ///      resolver no puede comprobar esa programación: solo vale el rol ORACLE sin retardo (hallazgo de Slither,
+    ///      ADR 0020).
+    function _isOracle(address account) private view returns (bool) {
+        (bool isMember, uint32 executionDelay) = ACCESS_MANAGER.hasRole(Roles.ORACLE, account);
+        return isMember && executionDelay == 0;
     }
 }

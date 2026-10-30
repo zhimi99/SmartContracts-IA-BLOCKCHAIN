@@ -1,0 +1,77 @@
+name: Rendimiento
+
+# Perfiles largos de k6 contra la pila completa del gateway (ADR 0020). Los resultados quedan en el resumen del job
+# y como artefacto; los de la tesis están en docs/pruebas.
+on:
+  workflow_dispatch:
+    inputs:
+      perfil:
+        description: Perfil de k6
+        type: choice
+        default: carga
+        options: [carga, estres, picos, comparacion, todos]
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    name: k6 (${{ inputs.perfil }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE: docker compose -f infra/gateway/docker-compose.yml
+      GATEWAY_PROFUNDIDAD_IP: "1"
+      GATEWAY_IPS_CONFIABLES: 172.30.250.0/24
+      GATEWAY_REGISTRO_ACCESOS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Variables de prueba con secretos aleatorios
+        run: |
+          pruebas/preparar-entorno.sh
+          mkdir -p pruebas/resultados && chmod 777 pruebas/resultados
+      - name: Pila (gateway, API, migraciones, PostgreSQL y Redis)
+        run: $COMPOSE up -d --build --wait
+      - name: Entorno de la medición
+        run: |
+          {
+            echo "## Entorno"
+            echo
+            echo "- Procesadores: $(nproc), memoria: $(free -g | awk '/Mem:/ {print $2}') GiB"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Perfiles
+        env:
+          PERFIL: ${{ inputs.perfil }}
+        run: |
+          k6() { $COMPOSE --profile pruebas run --rm "$@" k6 run --quiet /pruebas/carga/flujo.js; }
+          case "$PERFIL" in
+            comparacion) perfiles="comparacion" ;;
+            todos) perfiles="comparacion carga estres picos" ;;
+            *) perfiles="$PERFIL" ;;
+          esac
+          estado=0
+          for p in $perfiles; do
+            if [ "$p" = comparacion ]; then
+              k6 -e PERFIL=comparacion -e PRUEBAS_OBJETIVO=directo || estado=1
+              k6 -e PERFIL=comparacion -e PRUEBAS_OBJETIVO=gateway || estado=1
+            else
+              k6 -e PERFIL="$p" || estado=1
+            fi
+          done
+          exit "$estado"
+      - name: Resumen
+        if: always()
+        run: cat pruebas/resultados/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - name: Registros de la API
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 200 api gateway
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rendimiento-${{ inputs.perfil }}
+          path: pruebas/resultados/
+          if-no-files-found: ignore
+      - if: always()
+        run: $COMPOSE --profile pruebas down -v

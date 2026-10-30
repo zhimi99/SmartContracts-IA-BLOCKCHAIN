@@ -1,0 +1,99 @@
+name: Seguridad
+
+# Análisis de vulnerabilidades fuera de la pila (ADR 0020): dependencias e imágenes (OSV-Scanner), secretos en el
+# historial (Gitleaks) y análisis estático de los contratos (Slither). Corre también cada semana, porque aparecen
+# vulnerabilidades nuevas en dependencias que no cambiaron. El DAST con ZAP corre en CI contra la pila completa.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OSV_SCANNER: github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.0
+  GITLEAKS: github.com/zricethezav/gitleaks/v8@v8.30.1
+  SLITHER: slither-analyzer==0.11.6
+
+jobs:
+  dependencias:
+    name: Dependencias (OSV-Scanner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go install "$OSV_SCANNER"
+      - name: Lockfiles de TypeScript y Python
+        run: |
+          osv-scanner scan source \
+            --lockfile pnpm-lock.yaml --lockfile services/idp/uv.lock --format markdown > osv-dependencias.md \
+            || estado=$?
+          cat osv-dependencias.md >> "$GITHUB_STEP_SUMMARY"
+          exit "${estado:-0}"
+
+  imagenes:
+    name: Imágenes de la API y el oráculo (OSV-Scanner, informe)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go install "$OSV_SCANNER"
+      - run: |
+          docker build -q -f apps/api/Dockerfile -t gobernanza-api:analisis .
+          docker build -q -f apps/oracle/Dockerfile -t gobernanza-oraculo:analisis .
+      # Informativo: la imagen base de Debian arrastra CVE sin corrección publicada, que no dependen del módulo.
+      # Las dependencias de Node de las imágenes ya se exigen sin vulnerabilidades en el job anterior.
+      - name: Paquetes del sistema y de Node en las imágenes (informe)
+        run: |
+          for imagen in api oraculo; do
+            docker save "gobernanza-$imagen:analisis" -o "$RUNNER_TEMP/$imagen.tar"
+            echo "### Imagen $imagen" >> "$GITHUB_STEP_SUMMARY"
+            osv-scanner scan image --archive "$RUNNER_TEMP/$imagen.tar" --format markdown > "osv-$imagen.md" || true
+            cat "osv-$imagen.md" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  secretos:
+    name: Secretos en el historial (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go install "$GITLEAKS"
+      - run: gitleaks git --redact --verbose --config pruebas/seguridad/gitleaks.toml .
+
+  contratos:
+    name: Contratos inteligentes (Slither)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - uses: astral-sh/setup-uv@v6
+      - name: Detectores de Slither (falla con hallazgos de impacto medio o alto)
+        run: uvx --from "$SLITHER" slither . --config-file slither.config.json --fail-medium

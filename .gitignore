@@ -47,3 +47,6 @@ packages/contracts/deployments/1337.json
 # API: cliente de Prisma generado y almacén local de documentos cifrados
 apps/api/src/infrastructure/persistencia/prisma/
 .almacen/
+
+# Resultados de las pruebas de carga y seguridad (pruebas/README.md)
+pruebas/resultados/

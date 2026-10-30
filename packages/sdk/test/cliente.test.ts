@@ -112,5 +112,37 @@ describe("cliente de la API", () => {
       (e: unknown) => e as ErrorApi,
     );
     expect(texto).toMatchObject({ status: 503, titulo: "HTTP 503", detalle: "sin servicio" });
+    expect(texto).toHaveProperty("reintentarEnSegundos", undefined);
+  });
+
+  it("informa la espera de Retry-After del límite de peticiones del gateway", async () => {
+    const error = (respuesta: Response) =>
+      exigir(
+        crearCliente({ baseUrl: "https://api.example.com", fetch: async () => respuesta }).GET("/salud"),
+      ).then(
+        () => expect.fail("la petición debía fallar"),
+        (e: unknown) => e as ErrorApi,
+      );
+    const limitada = await error(
+      new Response("Too Many Requests", {
+        status: 429,
+        statusText: "Too Many Requests",
+        headers: { "Content-Type": "text/plain", "Retry-After": "7" },
+      }),
+    );
+    expect(limitada).toMatchObject({ status: 429, detalle: "Too Many Requests", reintentarEnSegundos: 7 });
+
+    const enUnMinuto = new Date(Date.now() + 60_000).toUTCString();
+    const fecha = await error(
+      new Response(JSON.stringify({ type: "about:blank", title: "Sin servicio", status: 503 }), {
+        status: 503,
+        headers: { "Content-Type": "application/problem+json", "Retry-After": enUnMinuto },
+      }),
+    );
+    expect(fecha.reintentarEnSegundos).toBeGreaterThan(55);
+    expect(fecha.reintentarEnSegundos).toBeLessThanOrEqual(60);
+
+    const invalida = await error(new Response("x", { status: 429, headers: { "Retry-After": "pronto" } }));
+    expect(invalida.reintentarEnSegundos).toBeUndefined();
   });
 });

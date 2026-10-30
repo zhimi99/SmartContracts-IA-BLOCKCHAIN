@@ -6,8 +6,8 @@ El módulo es un servicio API-first que la plataforma existente consume por REST
 
 ```mermaid
 flowchart TB
-  app["App existente<br/>React + Vite / Next.js API<br/>cliente @gobernanza/sdk"] --> gw["API Gateway (Traefik)<br/>JWT Supabase, rate limiting"]
-  gw --> api["API del módulo (NestJS)<br/>REST /v1 + webhooks, Prisma"]
+  app["App existente<br/>React + Vite / Next.js API<br/>cliente @gobernanza/sdk"] --> gw["API Gateway (Traefik)<br/>TLS, límite de peticiones,<br/>cabeceras de seguridad, CORS"]
+  gw --> api["API del módulo (NestJS)<br/>REST /v1 + webhooks, Prisma<br/>verifica el JWT de Supabase"]
   api -- "red privada, token de servicio" --> idp["Motor IDP (FastAPI)<br/>OpenCV, PaddleOCR,<br/>Claude + VLM local, reglas"]
   api <--> data[("PostgreSQL, Supabase Storage,<br/>Redis + BullMQ, Vault")]
   data -- "cola: atestar, revocar u operar el arriendo" --> oracle["Microservicio Oráculo<br/>verifica firmas de la IA y del Admin (EIP-712),<br/>viem, transacción prefirmada idempotente"]

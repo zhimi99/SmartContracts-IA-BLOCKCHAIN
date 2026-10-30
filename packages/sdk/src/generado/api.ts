@@ -730,6 +730,17 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description El API Gateway limitó las peticiones del cliente (ADR 0020). Se puede reintentar después de `Retry-After`. */
+        DemasiadasPeticiones: {
+            headers: {
+                /** @description Segundos que el cliente debe esperar antes de reintentar. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
     };
     parameters: {
         IdempotencyKey: string;
@@ -774,6 +785,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     obtenerExpediente: {
@@ -799,6 +811,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     agregarParte: {
@@ -833,6 +846,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     subirDocumento: {
@@ -873,6 +887,7 @@ export interface operations {
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     obtenerValidacion: {
@@ -897,6 +912,7 @@ export interface operations {
             };
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     revocarAtestacion: {
@@ -931,6 +947,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     decidirRevision: {
@@ -965,6 +982,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     generarContrato: {
@@ -999,6 +1017,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     obtenerContrato: {
@@ -1024,6 +1043,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     firmarContrato: {
@@ -1058,6 +1078,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     listarPagos: {
@@ -1085,6 +1106,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     registrarPago: {
@@ -1119,6 +1141,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     activarContrato: {
@@ -1153,6 +1176,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     registrarPagoMulta: {
@@ -1187,6 +1211,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     terminarContrato: {
@@ -1223,6 +1248,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     decidirSolicitud: {
@@ -1257,6 +1283,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     verificarDocumento: {
@@ -1280,6 +1307,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     listarAuditoria: {
@@ -1309,6 +1337,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     suscribirWebhook: {
@@ -1348,6 +1377,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     emitirTokenServicio: {
@@ -1403,6 +1433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOauth"];
                 };
             };
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     obtenerSalud: {
@@ -1426,6 +1457,7 @@ export interface operations {
                     };
                 };
             };
+            429: components["responses"]["DemasiadasPeticiones"];
         };
     };
     recibirEventoDominio: {

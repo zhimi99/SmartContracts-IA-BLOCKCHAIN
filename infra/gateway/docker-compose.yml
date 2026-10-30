@@ -1,0 +1,181 @@
+# Pila del módulo detrás del API Gateway (ADR 0020): Traefik, la API, sus migraciones, PostgreSQL y Redis.
+# Solo el gateway publica puertos; la API, la base de datos y Redis quedan en la red interna.
+#
+#   pruebas/preparar-entorno.sh          # secretos aleatorios en pruebas/.env.pruebas
+#   docker compose -f infra/gateway/docker-compose.yml up -d --build --wait
+#   docker compose -f infra/gateway/docker-compose.yml --profile pruebas run --rm k6 run /pruebas/carga/flujo.js
+#
+# PILA_ENV elige el archivo de variables de la API (por omisión, el de las pruebas; en un despliegue, el .env
+# propio). El gateway no lo lee: recibe solo las variables GATEWAY_* del entorno de Compose, con los valores por
+# omisión de dinamica/api.yml.
+name: gobernanza-pila
+
+x-endurecido: &endurecido
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  gateway:
+    image: traefik:v3.7.15
+    <<: *endurecido
+    # Configuración estática por argumentos: Traefik no combina un archivo estático con variables de entorno.
+    command:
+      - --global.checkNewVersion=false
+      - --global.sendAnonymousUsage=false
+      - --entryPoints.web.address=:8080
+      - --entryPoints.web.http.redirections.entryPoint.to=${GATEWAY_REDIRECCION_HTTPS:-websecure}
+      - --entryPoints.web.http.redirections.entryPoint.scheme=https
+      - --entryPoints.web.http.redirections.entryPoint.permanent=true
+      - --entryPoints.websecure.address=:8443
+      - --entryPoints.websecure.asDefault=true
+      - --entryPoints.websecure.http.tls=true
+      # Balanceador de confianza delante del gateway: solo de él se aceptan las cabeceras X-Forwarded-*.
+      - --entryPoints.websecure.forwardedHeaders.trustedIPs=${GATEWAY_IPS_CONFIABLES:-127.0.0.1/32}
+      # Un cliente lento no retiene conexiones (slowloris). 60 s alcanzan para subir 15 MB a 2 Mbit/s.
+      - --entryPoints.websecure.transport.respondingTimeouts.readTimeout=60s
+      - --entryPoints.websecure.transport.respondingTimeouts.writeTimeout=60s
+      - --entryPoints.websecure.transport.respondingTimeouts.idleTimeout=90s
+      - --entryPoints.websecure.transport.lifeCycle.graceTimeOut=10s
+      # Cabeceras que se hacen pasar por otras (X_Forwarded_For) y caracteres codificados que ninguna ruta usa
+      # (%2F, %5C, %00, %3B, %25, %3F, %23): se descartan o se rechazan antes de llegar a la API.
+      - --entryPoints.web.http.aliasHeadersStrategy=delete
+      - --entryPoints.websecure.http.aliasHeadersStrategy=delete
+      - --entryPoints.interno.http.aliasHeadersStrategy=delete
+      - --entryPoints.websecure.http.encodedCharacters.allowEncodedSlash=false
+      - --entryPoints.websecure.http.encodedCharacters.allowEncodedBackSlash=false
+      - --entryPoints.websecure.http.encodedCharacters.allowEncodedNullCharacter=false
+      - --entryPoints.websecure.http.encodedCharacters.allowEncodedSemicolon=false
+      - --entryPoints.websecure.http.encodedCharacters.allowEncodedPercent=false
+      - --entryPoints.websecure.http.encodedCharacters.allowEncodedQuestionMark=false
+      - --entryPoints.websecure.http.encodedCharacters.allowEncodedHash=false
+      # Métricas Prometheus y ping: solo en la red interna, nunca publicados.
+      - --entryPoints.interno.address=:8082
+      - --ping.entryPoint=interno
+      - --metrics.prometheus.entryPoint=interno
+      - --metrics.prometheus.addEntryPointsLabels=true
+      - --metrics.prometheus.addRoutersLabels=true
+      - --metrics.prometheus.addServicesLabels=true
+      # Proveedor de archivos y no de Docker: el gateway no necesita el socket de Docker.
+      - --providers.file.directory=/etc/traefik/dinamica
+      - --providers.file.watch=true
+      # Sin dashboard ni API de Traefik: exponen la topología interna.
+      - --api.dashboard=false
+      - --log.level=${GATEWAY_NIVEL_REGISTRO:-INFO}
+      - --log.format=json
+      # Registro de accesos sin cabeceras: Authorization y las cookies nunca llegan al registro.
+      - --accessLog=${GATEWAY_REGISTRO_ACCESOS:-true}
+      - --accessLog.format=json
+      - --accessLog.bufferingSize=100
+      - --accessLog.fields.headers.defaultMode=drop
+      - --accessLog.fields.headers.names.User-Agent=keep
+    user: "65534:65534"
+    environment:
+      GATEWAY_API_URL: http://api:3000
+      GATEWAY_PROFUNDIDAD_IP: ${GATEWAY_PROFUNDIDAD_IP:-}
+      GATEWAY_ORIGENES_CORS: ${GATEWAY_ORIGENES_CORS:-}
+      GATEWAY_LIMITE_PROMEDIO: ${GATEWAY_LIMITE_PROMEDIO:-}
+      GATEWAY_LIMITE_RAFAGA: ${GATEWAY_LIMITE_RAFAGA:-}
+      GATEWAY_LIMITE_PUBLICO: ${GATEWAY_LIMITE_PUBLICO:-}
+      GATEWAY_LIMITE_DOCUMENTOS: ${GATEWAY_LIMITE_DOCUMENTOS:-}
+      GATEWAY_LIMITE_OAUTH_POR_MINUTO: ${GATEWAY_LIMITE_OAUTH_POR_MINUTO:-}
+      GATEWAY_CONCURRENCIA_POR_IP: ${GATEWAY_CONCURRENCIA_POR_IP:-}
+      GATEWAY_RESOLVEDOR_TLS: ${GATEWAY_RESOLVEDOR_TLS:-}
+      GATEWAY_CERTIFICADO: ${GATEWAY_CERTIFICADO:-}
+      GATEWAY_CLAVE_CERTIFICADO: ${GATEWAY_CLAVE_CERTIFICADO:-}
+      GATEWAY_SNI_ESTRICTO: ${GATEWAY_SNI_ESTRICTO:-}
+    ports:
+      - "${GATEWAY_PUERTO_HTTP:-8080}:8080"
+      - "${GATEWAY_PUERTO_HTTPS:-8443}:8443"
+    volumes:
+      - ./dinamica:/etc/traefik/dinamica:ro
+    # El cuerpo de las subidas que excede 2 MiB se guarda aquí mientras se lee.
+    tmpfs:
+      - /tmp:size=256m
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping", "--ping.entryPoint=interno", "--entryPoints.interno.address=:8082"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [pila]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: gobernanza-api:pila
+    <<: *endurecido
+    env_file: ${PILA_ENV:-../../pruebas/.env.pruebas}
+    environment:
+      DATABASE_URL: postgresql://gobernanza:gobernanza@postgres:5432/gobernanza?schema=gobernanza
+      REDIS_URL: redis://redis:6379
+      API_ALMACEN: disco
+      API_ALMACEN_DIRECTORIO: /tmp/almacen
+    tmpfs:
+      - /tmp:size=512m,uid=1000,gid=1000
+    depends_on:
+      migraciones:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [pila]
+
+  migraciones:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: gobernanza-api:pila
+    command: ["npm", "run", "migrar"]
+    env_file: ${PILA_ENV:-../../pruebas/.env.pruebas}
+    environment:
+      DATABASE_URL: postgresql://gobernanza:gobernanza@postgres:5432/gobernanza?schema=gobernanza
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [pila]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gobernanza
+      POSTGRES_PASSWORD: gobernanza
+      POSTGRES_DB: gobernanza
+    command: ["postgres", "-c", "max_connections=200"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gobernanza"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [pila]
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [pila]
+
+  # Generador de carga y de las comprobaciones de seguridad (pruebas/). Se usa con `run`.
+  k6:
+    image: grafana/k6:1.8.1
+    profiles: [pruebas]
+    env_file: ${PILA_ENV:-../../pruebas/.env.pruebas}
+    environment:
+      PRUEBAS_GATEWAY_URL: https://gateway:8443
+      PRUEBAS_GATEWAY_HTTP_URL: http://gateway:8080
+      PRUEBAS_API_URL: http://api:3000
+      PRUEBAS_RESULTADOS: /pruebas/resultados
+    volumes:
+      - ../../pruebas:/pruebas
+    networks: [pila]
+
+networks:
+  pila:
+    ipam:
+      config:
+        - subnet: ${PILA_SUBRED:-172.30.250.0/24}

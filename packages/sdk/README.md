@@ -113,6 +113,15 @@ try {
 
 `ErrorApi` expone `status`, `tipo`, `titulo`, `detalle`, `errores` (qué parte de la petición no cumple el contrato) e `instancia`, además del `problema` completo. Sin `exigir`, cada método devuelve `{ data, error, response }` como [openapi-fetch](https://openapi-ts.dev/openapi-fetch/).
 
+El API Gateway responde 429 cuando un cliente excede su límite de peticiones, y 503 mientras el cortacircuitos protege a la API ([ADR 0020](../../docs/adr/0020-api-gateway-y-pruebas.md)). En ambos casos, `reintentarEnSegundos` trae la espera de `Retry-After`. Para reintentar un `POST`, reutiliza la misma `Idempotency-Key`:
+
+```ts
+if (error instanceof ErrorApi && error.status === 429 && error.reintentarEnSegundos !== undefined) {
+  await new Promise((r) => setTimeout(r, error.reintentarEnSegundos! * 1000));
+  // reintentar con la misma Idempotency-Key
+}
+```
+
 ## Webhooks
 
 La API firma cada entrega con `X-Gobernanza-Signature: t=<unix>,v1=<HMAC-SHA256(secreto, "t.cuerpo")>`. El secreto se recibe una sola vez, al crear la suscripción con `POST /v1/webhooks`.
