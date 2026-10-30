@@ -6,6 +6,41 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-10-30
+
+Sexto y último incremento del OE4: la API queda detrás de un API Gateway, y su rendimiento y su seguridad se miden con pruebas reproducibles.
+
+### Añadido
+
+- **API Gateway Traefik v3.7 (`infra/gateway`, ADR 0020)** delante de la API:
+  - TLS 1.2 con ECDHE y AEAD, TLS 1.3, HSTS y redirección de HTTP a HTTPS;
+  - solo publica `/v1/*` y `/salud`; el resto responde 404, y las métricas Prometheus quedan en un punto de entrada interno;
+  - límites de peticiones por IP: general, rutas públicas, subidas de documentos y emisión de tokens OAuth (contra la adivinación de secretos), además de un límite de peticiones simultáneas;
+  - cabeceras de seguridad OWASP y CORS para el frontend de la plataforma;
+  - tamaños de cuerpo de 1 MiB, o 16 MiB al subir un documento, cortacircuitos y rechazo de caracteres codificados y cabeceras con alias;
+  - proveedor de archivos sin socket de Docker y contenedor sin privilegios;
+  - pila completa en Docker Compose: gateway, API, migraciones, PostgreSQL y Redis.
+- **Pruebas de rendimiento con k6 (`pruebas/carga`)**: perfiles de humo, carga, estrés, picos y comparación con y sin gateway, sobre el flujo del alta de un arriendo y con SLO por operación.
+- **Pruebas de seguridad (`pruebas/seguridad`)**:
+  - comprobaciones del gateway con k6: transporte, cabeceras, superficie, CORS, tamaños, límites, JWT alterados, IDOR y roles;
+  - configuración TLS con openssl;
+  - DAST con OWASP ZAP guiado por `openapi.yaml`.
+- **CI**: el job «API Gateway y pruebas de seguridad» levanta la pila en cada PR y corre la prueba de humo, las pruebas de seguridad, TLS y ZAP.
+- **Workflow «Seguridad»** en cada PR y cada semana: OSV-Scanner sobre los lockfiles y las imágenes de la API y el oráculo, Gitleaks sobre el historial y Slither sobre los contratos.
+- **Workflow «Rendimiento»** bajo demanda para los perfiles largos, con los resultados como artefacto.
+- Resultados medidos en [`docs/pruebas`](docs/pruebas/README.md) y ADR 0020.
+
+### Cambiado
+
+- Contrato público: cada operación documenta la respuesta 429 del gateway (`DemasiadasPeticiones`, con `Retry-After`), la descripción general menciona el 413 y el 503, y se añade el servidor del gateway local.
+- SDK: `ErrorApi.reintentarEnSegundos` informa la espera de `Retry-After` en las respuestas 429 y 503.
+- Arquitectura: el diagrama refleja que el JWT se verifica en la API y no en el gateway (ADR 0020).
+
+### Seguridad
+
+- `OracleAttesterResolver` solo acepta el rol ORACLE sin retardo de ejecución: antes ignoraba el retardo que devuelve `AccessManager.hasRole` (hallazgo de impacto medio de Slither). La nueva prueba `test_ResolverRechazaOraculoConRetardoDeEjecucion` lo cubre.
+- Se quita `hardhat` 2.23, dependencia de `eas-contracts` que el módulo no usa, con un *override* de pnpm. Elimina 33 vulnerabilidades conocidas en 8 paquetes transitivos (OSV-Scanner).
+
 ## [0.7.0] - 2026-10-23
 
 Quinto incremento del OE4: la API lleva el contrato de arriendo on-chain de punta a punta, y la plataforma la consume con un SDK tipado.
@@ -204,7 +239,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.4.0...v0.5.0

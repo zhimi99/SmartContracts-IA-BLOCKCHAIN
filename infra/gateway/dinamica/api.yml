@@ -1,0 +1,176 @@
+# Configuración dinámica del API Gateway (ADR 0020): rutas hacia la API del módulo y sus protecciones.
+# Es una plantilla de Go que Traefik evalúa con las variables GATEWAY_* del entorno (valores por omisión abajo).
+#
+# Solo se publican /v1 y /salud. Cualquier otra ruta responde 404 en el gateway sin llegar a la API.
+# Los límites cuentan por IP de origen. Detrás de un balanceador de confianza, GATEWAY_PROFUNDIDAD_IP=1 toma la IP
+# del cliente de X-Forwarded-For; sin balanceador debe quedar en 0, o un cliente podría elegir su propia IP.
+{{ $profundidad := env "GATEWAY_PROFUNDIDAD_IP" | default "0" }}
+{{ $origenes := env "GATEWAY_ORIGENES_CORS" | default "http://localhost:5173" }}
+{{ $resolvedor := env "GATEWAY_RESOLVEDOR_TLS" }}
+http:
+  routers:
+    # Tokens de cuentas de servicio: límite estricto contra la adivinación de secretos.
+    oauth:
+      rule: Path(`/v1/oauth/token`)
+      priority: 400
+      entryPoints: [websecure]
+      service: api
+      middlewares: [cabeceras, limite-oauth, cuerpo-json, cortacircuitos]
+      tls: {{ if $resolvedor }}{ certResolver: {{ $resolvedor }} }{{ else }}{}{{ end }}
+
+    # Subida de documentos: cuerpo hasta 16 MiB y menos peticiones por segundo.
+    documentos:
+      rule: Method(`POST`) && PathRegexp(`^/v1/expedientes/[^/]+/documentos$`)
+      priority: 300
+      entryPoints: [websecure]
+      service: api
+      middlewares: [cabeceras, limite-documentos, concurrencia, cuerpo-documentos, cortacircuitos]
+      tls: {{ if $resolvedor }}{ certResolver: {{ $resolvedor }} }{{ else }}{}{{ end }}
+
+    # Rutas públicas sin token: verificación por huella y salud.
+    publicas:
+      rule: PathPrefix(`/v1/verificar/`) || Path(`/salud`)
+      priority: 200
+      entryPoints: [websecure]
+      service: api
+      middlewares: [cabeceras, limite-publico, concurrencia, cuerpo-json, cortacircuitos]
+      tls: {{ if $resolvedor }}{ certResolver: {{ $resolvedor }} }{{ else }}{}{{ end }}
+
+    api:
+      rule: PathPrefix(`/v1/`)
+      priority: 100
+      entryPoints: [websecure]
+      service: api
+      middlewares: [cabeceras, limite-general, concurrencia, cuerpo-json, cortacircuitos]
+      tls: {{ if $resolvedor }}{ certResolver: {{ $resolvedor }} }{{ else }}{}{{ end }}
+
+  middlewares:
+    # Cabeceras de seguridad (OWASP Secure Headers) y CORS para el frontend de la plataforma.
+    # Responde las peticiones preflight sin llegar a la API.
+    cabeceras:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: no-referrer
+        contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'"
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+        customResponseHeaders:
+          Server: ""
+          X-Powered-By: ""
+          Cache-Control: no-store
+        accessControlAllowOriginList:
+{{- range splitList "," $origenes }}
+          - {{ trim . | quote }}
+{{- end }}
+        accessControlAllowMethods: [GET, POST, OPTIONS]
+        accessControlAllowHeaders: [Authorization, Content-Type, Idempotency-Key]
+        accessControlExposeHeaders: [Location, Retry-After, Idempotent-Replayed]
+        accessControlMaxAge: 600
+        addVaryHeader: true
+
+    limite-general:
+      rateLimit:
+        average: {{ env "GATEWAY_LIMITE_PROMEDIO" | default "50" }}
+        burst: {{ env "GATEWAY_LIMITE_RAFAGA" | default "100" }}
+        period: 1s
+        sourceCriterion:
+          ipStrategy:
+            depth: {{ $profundidad }}
+
+    limite-publico:
+      rateLimit:
+        average: {{ env "GATEWAY_LIMITE_PUBLICO" | default "10" }}
+        burst: 20
+        period: 1s
+        sourceCriterion:
+          ipStrategy:
+            depth: {{ $profundidad }}
+
+    limite-documentos:
+      rateLimit:
+        average: {{ env "GATEWAY_LIMITE_DOCUMENTOS" | default "2" }}
+        burst: 10
+        period: 1s
+        sourceCriterion:
+          ipStrategy:
+            depth: {{ $profundidad }}
+
+    # 10 por minuto y por IP: con secretos de 32 bytes, adivinar uno es impracticable.
+    limite-oauth:
+      rateLimit:
+        average: {{ env "GATEWAY_LIMITE_OAUTH_POR_MINUTO" | default "10" }}
+        burst: 5
+        period: 1m
+        sourceCriterion:
+          ipStrategy:
+            depth: {{ $profundidad }}
+
+    # Peticiones simultáneas por IP: un solo cliente no ocupa todas las conexiones de la API.
+    concurrencia:
+      inFlightReq:
+        amount: {{ env "GATEWAY_CONCURRENCIA_POR_IP" | default "40" }}
+        sourceCriterion:
+          ipStrategy:
+            depth: {{ $profundidad }}
+
+    # El gateway lee el cuerpo completo antes de pasarlo a la API y rechaza con 413 lo que excede el límite.
+    cuerpo-json:
+      buffering:
+        maxRequestBodyBytes: 1048576
+        memRequestBodyBytes: 1048576
+
+    # 15 MB del archivo (política v1) más el resto del multipart. Sobre 2 MiB se guarda en /tmp (tmpfs).
+    cuerpo-documentos:
+      buffering:
+        maxRequestBodyBytes: 16777216
+        memRequestBodyBytes: 2097152
+
+    # Si la API falla de forma sostenida, el gateway responde 503 durante 10 s en lugar de acumular peticiones.
+    cortacircuitos:
+      circuitBreaker:
+        expression: "NetworkErrorRatio() > 0.50 || ResponseCodeRatio(500, 600, 0, 600) > 0.50"
+        checkPeriod: 1s
+        fallbackDuration: 10s
+        recoveryDuration: 10s
+
+  services:
+    api:
+      loadBalancer:
+        passHostHeader: true
+        serversTransport: api
+        servers:
+          - url: {{ env "GATEWAY_API_URL" | default "http://api:3000" | quote }}
+        healthCheck:
+          path: /salud
+          interval: 10s
+          timeout: 3s
+
+  serversTransports:
+    api:
+      maxIdleConnsPerHost: 200
+      forwardingTimeouts:
+        dialTimeout: 5s
+        responseHeaderTimeout: 30s
+        idleConnTimeout: 90s
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: {{ env "GATEWAY_SNI_ESTRICTO" | default "false" }}
+      cipherSuites:
+        - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256
+        - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
+{{- with env "GATEWAY_CERTIFICADO" }}
+  stores:
+    default:
+      defaultCertificate:
+        certFile: {{ . | quote }}
+        keyFile: {{ env "GATEWAY_CLAVE_CERTIFICADO" | quote }}
+{{- end }}

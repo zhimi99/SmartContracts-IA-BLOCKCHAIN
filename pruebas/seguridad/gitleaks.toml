@@ -1,0 +1,10 @@
+# Gitleaks (workflow «Seguridad»): reglas por omisión y una excepción.
+[extend]
+useDefault = true
+
+# Las direcciones Ethereum (20 bytes) son públicas: identifican contratos y cuentas on-chain, no son secretos.
+# Las claves privadas (32 bytes) siguen detectándose.
+[[allowlists]]
+description = "Direcciones Ethereum públicas"
+regexTarget = "secret"
+regexes = ['''^0x[0-9a-fA-F]{40}$''']

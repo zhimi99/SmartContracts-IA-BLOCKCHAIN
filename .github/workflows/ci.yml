@@ -204,9 +204,56 @@ jobs:
       - run: node --test scripts/*.test.mjs
       - run: node scripts/version.mjs verificar
 
+  gateway:
+    name: API Gateway y pruebas de seguridad
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE: docker compose -f infra/gateway/docker-compose.yml
+      # El generador de carga hace de balanceador: el gateway toma la IP del cliente de X-Forwarded-For (ADR 0020).
+      GATEWAY_PROFUNDIDAD_IP: "1"
+      GATEWAY_IPS_CONFIABLES: 172.30.250.0/24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Variables de prueba con secretos aleatorios
+        run: |
+          pruebas/preparar-entorno.sh
+          # k6 y ZAP escriben los resultados con su propio usuario.
+          mkdir -p pruebas/resultados && chmod 777 pruebas/resultados
+      - name: Pila (gateway, API, migraciones, PostgreSQL y Redis)
+        run: $COMPOSE up -d --build --wait
+      - name: Prueba de humo del flujo de arriendo con SLO (k6)
+        run: $COMPOSE --profile pruebas run --rm k6 run --quiet /pruebas/carga/flujo.js
+      - name: Pruebas de seguridad del gateway (k6)
+        run: $COMPOSE --profile pruebas run --rm k6 run --quiet /pruebas/seguridad/gateway.js
+      - name: Configuración TLS
+        run: pruebas/seguridad/tls.sh localhost:8443
+      - name: DAST con OWASP ZAP (API scan)
+        run: pruebas/seguridad/zap.sh
+      - name: Resumen
+        if: always()
+        run: cat pruebas/resultados/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - name: Registros de la pila
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-gateway
+          path: pruebas/resultados/
+          if-no-files-found: ignore
+      - if: always()
+        run: $COMPOSE --profile pruebas down -v
+
   infra:
     name: Docker Compose
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker compose -f infra/docker-compose.yml config --quiet
+      - name: Pila del gateway
+        run: |
+          pruebas/preparar-entorno.sh
+          docker compose -f infra/gateway/docker-compose.yml --profile pruebas config --quiet
