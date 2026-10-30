@@ -1,7 +1,7 @@
 import { leerConfiguracion } from "./config.js";
 import { crearOraculo } from "./contenedor.js";
 
-const oraculo = crearOraculo(leerConfiguracion());
+const oraculo = await crearOraculo(leerConfiguracion());
 await oraculo.iniciar();
 
 for (const senal of ["SIGINT", "SIGTERM"] as const) {

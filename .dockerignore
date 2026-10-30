@@ -1,4 +1,4 @@
-# Contexto de las imágenes que se construyen desde la raíz (apps/oracle y apps/api).
+# Contexto de las imágenes que se construyen desde la raíz (apps/oracle, apps/api e infra/vault).
 **/node_modules
 **/dist
 **/coverage
@@ -6,7 +6,9 @@
 .env
 .env.*
 services
+!services/firmante-vault
 packages/contracts
 infra/besu/red
+infra/vault/.secretos
 **/.almacen
 apps/api/src/infrastructure/persistencia/prisma

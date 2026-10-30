@@ -97,10 +97,57 @@ jobs:
           version: stable
       - run: pnpm --filter @gobernanza/oracle lint
       - run: pnpm --filter @gobernanza/oracle typecheck
-      - name: Pruebas unitarias y de integración (anvil, PostgreSQL y Redis) con cobertura
+      - name: Vault con el plugin firmante-eth y la cuenta 1 de anvil importada (ADR 0021)
+        run: |
+          infra/vault/vault.sh iniciar
+          infra/vault/vault.sh inicializar
+          infra/vault/vault.sh configurar
+          ORACULO_CLAVE_PRIVADA_IMPORTAR="$(cast wallet private-key "test test test test test test test test test test test junk" 1)" \
+            infra/vault/vault.sh clave
+      - name: Pruebas unitarias y de integración (anvil, PostgreSQL, Redis y Vault) con cobertura
         run: pnpm --filter @gobernanza/oracle test:cobertura
+        env:
+          ORACULO_PRUEBAS_VAULT_ADDR: http://127.0.0.1:8200
+      - name: Bitácora de auditoría de Vault con las firmas del oráculo
+        run: |
+          firmas=$(docker compose -f infra/vault/docker-compose.yml exec -T vault \
+            grep -c '"path":"oraculo-eth/claves/oraculo/firmar"' /vault/logs/auditoria.log)
+          echo "Peticiones de firma auditadas: $firmas" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$firmas" -gt 0
+          # La clave importada aparece en la bitácora solo como HMAC.
+          clave=$(cast wallet private-key "test test test test test test test test test test test junk" 1)
+          if docker compose -f infra/vault/docker-compose.yml exec -T vault grep -q "${clave#0x}" /vault/logs/auditoria.log; then
+            echo "::error::La clave privada aparece en claro en la auditoría"; exit 1
+          fi
+      - name: Registros de Vault
+        if: failure()
+        run: docker compose -f infra/vault/docker-compose.yml logs --no-color --tail 200
       - run: pnpm --filter @gobernanza/oracle build
       - run: docker build -f apps/oracle/Dockerfile -t gobernanza-oraculo:ci .
+
+  firmante-vault:
+    name: Firmante en Vault (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/firmante-vault
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/firmante-vault/go.mod
+          cache-dependency-path: services/firmante-vault/go.sum
+      - name: Formato
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go build ./...
+      - name: Pruebas con detector de carreras y cobertura mínima del 90 %
+        run: |
+          go test -race -coverprofile=cobertura.out ./firmante
+          go tool cover -func=cobertura.out | awk '/^total:/ { sub("%", "", $3); print "Cobertura " $3 "%"; exit ($3 + 0 < 90) }'
+      - name: Imagen de Vault con el plugin
+        run: docker build -f infra/vault/Dockerfile -t gobernanza-vault:ci .
+        working-directory: .
 
   api:
     name: API (TypeScript)
@@ -253,6 +300,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose -f infra/docker-compose.yml config --quiet
+      - run: docker compose -f infra/vault/docker-compose.yml config --quiet
       - name: Pila del gateway
         run: |
           pruebas/preparar-entorno.sh

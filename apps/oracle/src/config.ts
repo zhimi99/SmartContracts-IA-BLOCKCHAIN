@@ -1,4 +1,26 @@
+import { readFileSync } from "node:fs";
 import type { CodigoTipoDocumento, Direccion, Hex } from "./domain/modelos.js";
+
+/** Autenticación del oráculo en Vault: AppRole en despliegue; token solo en desarrollo y pruebas. */
+export type AutenticacionVault =
+  | { readonly token: string }
+  | { readonly roleId: string; readonly secretId: string };
+
+/** Cómo firma el oráculo sus transacciones (ADR 0021). */
+export type ConfiguracionFirma =
+  | {
+      /** Clave en una variable de entorno: solo desarrollo y pruebas. */
+      readonly tipo: "local";
+      readonly clavePrivada: Hex;
+    }
+  | {
+      /** Clave dentro de Vault, con el plugin `firmante-eth`; nunca llega al oráculo. */
+      readonly tipo: "vault";
+      readonly url: string;
+      readonly montaje: string;
+      readonly clave: string;
+      readonly autenticacion: AutenticacionVault;
+    };
 
 export interface Configuracion {
   readonly rpcUrl: string;
@@ -7,8 +29,9 @@ export interface Configuracion {
   readonly esquemaDocumento: Hex;
   /** Proxy UUPS del `LeaseManager` (ADR 0011 y 0016). */
   readonly leaseManager: Direccion;
-  /** Solo para desarrollo y pruebas; en producción la clave vive en un KMS o HSM (ADR 0008). */
-  readonly clavePrivada: Hex;
+  readonly firma: ConfiguracionFirma;
+  /** Dirección esperada de la cuenta del oráculo; si se indica, el oráculo no arranca con otra. */
+  readonly direccionOraculo?: Direccion;
   readonly firmantesIdp: readonly Direccion[];
   /** Cuentas custodiadas de los administradores (ADR 0015); vacía, el oráculo no acepta sus decisiones. */
   readonly administradores: readonly Direccion[];
@@ -25,12 +48,17 @@ export interface Configuracion {
 
 const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
 const BYTES32 = /^0x[0-9a-fA-F]{64}$/;
+/** Nombre de clave que acepta el plugin (`framework.GenericNameRegex`). */
+const NOMBRE_VAULT = /^\w([\w.-]*\w)?$/;
 
 export class ConfiguracionInvalida extends Error {
   override readonly name = "ConfiguracionInvalida";
 }
 
-/** Lee la configuración de variables `ORACULO_*`, `DATABASE_URL` y `REDIS_URL`; falla con todos los errores. */
+/**
+ * Lee la configuración de variables `ORACULO_*`, `DATABASE_URL` y `REDIS_URL`; falla con todos los errores. Lee
+ * además el archivo de `ORACULO_VAULT_SECRET_ID_ARCHIVO`, si se indica.
+ */
 export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configuracion {
   const errores: string[] = [];
   const texto = (nombre: string, defecto?: string): string => {
@@ -71,7 +99,10 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     eas: patron<Direccion>("ORACULO_EAS", DIRECCION),
     esquemaDocumento: patron<Hex>("ORACULO_ESQUEMA_DOCUMENTO", BYTES32),
     leaseManager: patron<Direccion>("ORACULO_LEASE_MANAGER", DIRECCION),
-    clavePrivada: patron<Hex>("ORACULO_CLAVE_PRIVADA", BYTES32),
+    firma: leerFirma(env, texto, patron, errores),
+    ...(env.ORACULO_DIRECCION?.trim()
+      ? { direccionOraculo: patron<Direccion>("ORACULO_DIRECCION", DIRECCION) }
+      : {}),
     firmantesIdp: direcciones("ORACULO_FIRMANTES_IDP"),
     administradores: direcciones("ORACULO_ADMINISTRADORES", ""),
     antiguedadMaximaSegundos: entero("ORACULO_ANTIGUEDAD_MAXIMA_S", 86_400),
@@ -86,4 +117,50 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
   };
   if (errores.length) throw new ConfiguracionInvalida(errores.join("; "));
   return config;
+}
+
+/** `ORACULO_FIRMANTE`: `local` (por defecto) o `vault`. Con Vault, la clave privada no puede estar en el entorno. */
+function leerFirma(
+  env: NodeJS.ProcessEnv,
+  texto: (nombre: string, defecto?: string) => string,
+  patron: <T extends string>(nombre: string, re: RegExp) => T,
+  errores: string[],
+): ConfiguracionFirma {
+  const tipo = texto("ORACULO_FIRMANTE", "local");
+  if (tipo === "local") return { tipo, clavePrivada: patron<Hex>("ORACULO_CLAVE_PRIVADA", BYTES32) };
+  if (tipo !== "vault") {
+    errores.push("ORACULO_FIRMANTE debe ser local o vault");
+    return { tipo: "local", clavePrivada: "0x" };
+  }
+
+  if (env.ORACULO_CLAVE_PRIVADA?.trim()) {
+    errores.push("ORACULO_CLAVE_PRIVADA no se usa con ORACULO_FIRMANTE=vault: quítela del entorno");
+  }
+  const url = texto("ORACULO_VAULT_ADDR").replace(/\/+$/, "");
+  if (url && !/^https?:\/\/[^/]+/.test(url)) errores.push("ORACULO_VAULT_ADDR debe ser una URL http(s)");
+  const montaje = texto("ORACULO_VAULT_MONTAJE", "oraculo-eth").replace(/^\/+|\/+$/g, "");
+  const clave = texto("ORACULO_VAULT_CLAVE", "oraculo");
+  if (!NOMBRE_VAULT.test(clave)) errores.push("ORACULO_VAULT_CLAVE tiene un formato inválido");
+
+  const token = env.ORACULO_VAULT_TOKEN?.trim();
+  const roleId = env.ORACULO_VAULT_ROLE_ID?.trim();
+  let secretId = env.ORACULO_VAULT_SECRET_ID?.trim();
+  const archivo = env.ORACULO_VAULT_SECRET_ID_ARCHIVO?.trim();
+  if (archivo) {
+    try {
+      secretId = readFileSync(archivo, "utf8").trim();
+    } catch {
+      errores.push(`No se pudo leer ORACULO_VAULT_SECRET_ID_ARCHIVO (${archivo})`);
+    }
+  }
+  if (token && (roleId || secretId)) {
+    errores.push("Indique ORACULO_VAULT_TOKEN o AppRole (ORACULO_VAULT_ROLE_ID y su secret_id), no ambos");
+  }
+  if (token) return { tipo, url, montaje, clave, autenticacion: { token } };
+  if (!roleId || !secretId) {
+    errores.push(
+      "Con ORACULO_FIRMANTE=vault falta ORACULO_VAULT_ROLE_ID con ORACULO_VAULT_SECRET_ID(_ARCHIVO)",
+    );
+  }
+  return { tipo, url, montaje, clave, autenticacion: { roleId: roleId ?? "", secretId: secretId ?? "" } };
 }

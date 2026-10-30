@@ -1,0 +1,25 @@
+# Vault con el plugin firmante-eth para la cuenta del oráculo (ADR 0021). Uso: infra/vault/vault.sh <comando>
+name: gobernanza-vault
+
+services:
+  vault:
+    build:
+      context: ../..
+      dockerfile: infra/vault/Dockerfile
+    image: gobernanza-vault:local
+    ports:
+      - "127.0.0.1:8200:8200"
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+      # disable_mlock en vault.hcl: el binario no necesita la capacidad IPC_LOCK.
+      SKIP_SETCAP: "true"
+    volumes:
+      - vault-datos:/vault/file
+      - vault-auditoria:/vault/logs
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  vault-datos:
+  vault-auditoria:

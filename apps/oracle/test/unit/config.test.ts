@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ConfiguracionInvalida, leerConfiguracion } from "../../src/config.js";
 
@@ -27,7 +30,9 @@ describe("leerConfiguracion", () => {
       vigenciaDias: {},
       redisUrl: "redis://localhost:6379",
       puerto: 8081,
+      firma: { tipo: "local", clavePrivada: `0x${"c".repeat(64)}` },
     });
+    expect(config.direccionOraculo).toBeUndefined();
   });
 
   it("lee la vigencia por tipo como JSON", () => {
@@ -66,5 +71,67 @@ describe("leerConfiguracion", () => {
     expect(leer).toThrow(
       /ORACULO_CHAIN_ID.*ORACULO_EAS.*ORACULO_CLAVE_PRIVADA|ORACULO_FIRMANTES_IDP.*ORACULO_VIGENCIA_DIAS/,
     );
+  });
+
+  describe("firmante", () => {
+    const { ORACULO_CLAVE_PRIVADA: _, ...sinClave } = valida;
+    const vault = { ...sinClave, ORACULO_FIRMANTE: "vault", ORACULO_VAULT_ADDR: "http://vault:8200/" };
+
+    it("con Vault y AppRole no necesita la clave privada", () => {
+      const config = leerConfiguracion({
+        ...vault,
+        ORACULO_VAULT_ROLE_ID: "rol",
+        ORACULO_VAULT_SECRET_ID: "secreto",
+        ORACULO_DIRECCION: `0x${"9".repeat(40)}`,
+      });
+      expect(config.firma).toEqual({
+        tipo: "vault",
+        url: "http://vault:8200",
+        montaje: "oraculo-eth",
+        clave: "oraculo",
+        autenticacion: { roleId: "rol", secretId: "secreto" },
+      });
+      expect(config.direccionOraculo).toBe(`0x${"9".repeat(40)}`);
+    });
+
+    it("lee el secret_id de un archivo y acepta un token en desarrollo", () => {
+      const archivo = join(mkdtempSync(join(tmpdir(), "oraculo-")), "secret_id");
+      writeFileSync(archivo, "secreto-del-archivo\n");
+      const config = leerConfiguracion({
+        ...vault,
+        ORACULO_VAULT_MONTAJE: "/otro/",
+        ORACULO_VAULT_CLAVE: "oraculo-2",
+        ORACULO_VAULT_ROLE_ID: "rol",
+        ORACULO_VAULT_SECRET_ID_ARCHIVO: archivo,
+      });
+      expect(config.firma).toMatchObject({
+        montaje: "otro",
+        clave: "oraculo-2",
+        autenticacion: { roleId: "rol", secretId: "secreto-del-archivo" },
+      });
+      expect(leerConfiguracion({ ...vault, ORACULO_VAULT_TOKEN: "t" }).firma).toMatchObject({
+        autenticacion: { token: "t" },
+      });
+    });
+
+    it("rechaza la clave privada en el entorno, credenciales ambiguas o ausentes y valores inválidos", () => {
+      const leer = (env: Record<string, string>) => () => leerConfiguracion({ ...vault, ...env });
+      expect(leer({ ORACULO_CLAVE_PRIVADA: valida.ORACULO_CLAVE_PRIVADA, ORACULO_VAULT_TOKEN: "t" })).toThrow(
+        /ORACULO_CLAVE_PRIVADA no se usa con ORACULO_FIRMANTE=vault/,
+      );
+      expect(leer({ ORACULO_VAULT_TOKEN: "t", ORACULO_VAULT_ROLE_ID: "rol" })).toThrow(/no ambos/);
+      expect(leer({ ORACULO_VAULT_ROLE_ID: "rol" })).toThrow(/falta ORACULO_VAULT_ROLE_ID/);
+      expect(leer({ ORACULO_VAULT_TOKEN: "t", ORACULO_VAULT_SECRET_ID_ARCHIVO: "/no/existe" })).toThrow(
+        /No se pudo leer ORACULO_VAULT_SECRET_ID_ARCHIVO/,
+      );
+      expect(leer({ ORACULO_VAULT_TOKEN: "t", ORACULO_VAULT_ADDR: "vault:8200" })).toThrow(/URL http/);
+      expect(leer({ ORACULO_VAULT_TOKEN: "t", ORACULO_VAULT_CLAVE: "a/b" })).toThrow(/ORACULO_VAULT_CLAVE/);
+      expect(leer({ ORACULO_VAULT_TOKEN: "t", ORACULO_DIRECCION: "0x1" })).toThrow(/ORACULO_DIRECCION/);
+      const { ORACULO_VAULT_ADDR: __, ...sinUrl } = vault;
+      expect(() => leerConfiguracion({ ...sinUrl, ORACULO_VAULT_TOKEN: "t" })).toThrow(
+        /Falta ORACULO_VAULT_ADDR/,
+      );
+      expect(() => leerConfiguracion({ ...valida, ORACULO_FIRMANTE: "kms" })).toThrow(/local o vault/);
+    });
   });
 });

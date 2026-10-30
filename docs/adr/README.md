@@ -11,7 +11,7 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0005](0005-datos-personales-off-chain.md) | Datos personales solo off-chain | Aceptada |
 | [0006](0006-besu-qbft.md) | Hyperledger Besu con consenso QBFT | Aceptada |
 | [0007](0007-atestaciones-eas-eip712.md) | Atestaciones con EAS y firmas EIP-712 | Aceptada |
-| [0008](0008-oraculo-unico-escritor.md) | Oráculo como único escritor on-chain con billeteras custodiadas | Aceptada |
+| [0008](0008-oraculo-unico-escritor.md) | Oráculo como único escritor on-chain con billeteras custodiadas | Aceptada; la clave en Vault se concreta en [0021](0021-cuenta-del-oraculo-en-vault.md) |
 | [0009](0009-mensajeria-outbox.md) | Comunicación asíncrona con outbox + Redis/BullMQ | Aceptada |
 | [0010](0010-stack-ia.md) | IA con PyTorch, PaddleOCR y VLM detrás de `ExtractorPort` | Aceptada |
 | [0011](0011-lease-manager-unico.md) | Un solo LeaseManager (UUPS, ERC-5192) sobre EAS y AccessManager | Aceptada |
@@ -24,3 +24,4 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0018](0018-custodia-cifrado-y-huella.md) | Cuentas custodiadas, cifrado de documentos y huella con sal | Aceptada |
 | [0019](0019-contratos-y-pagos-en-la-api.md) | Contratos y pagos en la API, con solicitudes que aprueba el administrador, vigilancia de mora y SDK generado del contrato | Aceptada |
 | [0020](0020-api-gateway-y-pruebas.md) | API Gateway con Traefik y pruebas de carga, estrés y seguridad | Aceptada |
+| [0021](0021-cuenta-del-oraculo-en-vault.md) | Cuenta del oráculo en HashiCorp Vault con un plugin de firma secp256k1 | Aceptada |

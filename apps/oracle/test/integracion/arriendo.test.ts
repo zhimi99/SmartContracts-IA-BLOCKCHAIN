@@ -34,7 +34,7 @@ describe("operaciones del arriendo", () => {
   const atestaciones: `0x${string}`[] = [];
 
   beforeAll(async () => {
-    oraculo = crearOraculo(configuracion());
+    oraculo = await crearOraculo(configuracion());
     await oraculo.iniciar();
     redis = new Redis(entorno().redisUrl, { maxRetriesPerRequest: null });
     entrada = new Queue(COLA_ATESTACIONES, { connection: redis });

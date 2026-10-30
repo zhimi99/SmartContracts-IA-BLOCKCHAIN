@@ -6,6 +6,45 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.9.0] - 2026-10-30
+
+Primer incremento de seguridad tras el OE4: la clave del oráculo sale del entorno y queda custodiada en HashiCorp Vault. KMS y HSM en la nube quedan documentados como trabajo futuro.
+
+### Añadido
+
+- **Plugin de Vault `firmante-eth` (`services/firmante-vault`, Go, ADR 0021)**. Vault Transit no ofrece secp256k1, así que el plugin cubre esa función:
+  - genera o importa la clave del oráculo, la guarda cifrada por la barrera de Vault y nunca la devuelve;
+  - firma solo transacciones legacy EIP-155 sin valor, en la cadena configurada, hacia los destinos permitidos (EAS y `LeaseManager`) y con topes de gas opcionales;
+  - las firmas son idénticas byte a byte a las de viem (RFC 6979, S bajo).
+- **Vault en Docker (`infra/vault`)**:
+  - imagen `hashicorp/vault:2.2.1` con el plugin, registrado con su SHA-256;
+  - políticas de privilegio mínimo: `oraculo` solo lee su dirección y firma, y `admin-oraculo` configura y crea claves pero no firma ni borra;
+  - AppRole con tokens de 1 hora sin la política `default` y bitácora de auditoría;
+  - `vault.sh` inicializa, abre, configura e importa la clave, y hay scripts `pnpm vault:*`.
+- **Oráculo con `ORACULO_FIRMANTE=local|vault`**:
+  - la cuenta en Vault es una cuenta de viem, así que `CuentaOraculo`, los ledgers y el dominio no cambian;
+  - antes de difundir una transacción, el oráculo comprueba que Vault devolvió exactamente lo pedido, firmado por la cuenta esperada;
+  - el token de AppRole se renueva al 80 % de su vida y se vuelve a pedir si Vault lo revoca;
+  - `ORACULO_DIRECCION` impide arrancar con otra cuenta, y `/salud` incluye Vault.
+- **Pruebas**:
+  - del plugin, con vectores contra viem y el backend en memoria (92 % de cobertura);
+  - del adaptador, con un Vault simulado (firma, verificación, renovación, revocación y errores);
+  - de integración contra un Vault real: privilegio mínimo, rechazo de destinos y cadenas no permitidos, y atestación EAS de punta a punta firmada por Vault.
+- **CI**: job «Firmante en Vault (Go)» con `gofmt`, `go vet`, pruebas con detector de carreras y cobertura mínima del 90 %, y la imagen de Vault. El job del oráculo levanta Vault con `vault.sh` y verifica que las firmas quedan en la auditoría.
+- **Documentación**: ADR 0021 y [`docs/seguridad/firma-del-oraculo.md`](docs/seguridad/firma-del-oraculo.md), con el modelo de amenazas, la migración y la rotación de la clave, el paso a producción y el trabajo futuro con AWS KMS, Google Cloud KMS, Azure Managed HSM, HSM por PKCS#11 y varios firmantes.
+
+### Cambiado
+
+- `crearOraculo` es asíncrona: con Vault, lee la dirección del oráculo antes de crear los clientes.
+- La configuración del oráculo agrupa la firma en `firma` (`local` o `vault`). Con `vault`, rechaza `ORACULO_CLAVE_PRIVADA` en el entorno.
+- Seguridad: OSV-Scanner revisa también `services/firmante-vault/go.mod` y la imagen de Vault.
+
+### Seguridad
+
+- La clave privada del oráculo deja de estar en el entorno del proceso cuando se usa Vault. Un token filtrado caduca en una hora como máximo y no permite transferir fondos ni llamar otros contratos.
+- `minimatch` 11.0.1 para `@redocly/openapi-core`, la dependencia de desarrollo del generador del SDK, con un *override* de pnpm: corrige GHSA-g3hv-75wg-m249, publicada el 2026-10-30.
+- Firmar con Vault cuesta 5,5 ms en p50 y 6,6 ms en p95, frente a 0,44 ms y 0,68 ms con la clave local (500 firmas, mismo host, sin TLS).
+
 ## [0.8.0] - 2026-10-30
 
 Sexto y último incremento del OE4: la API queda detrás de un API Gateway, y su rendimiento y su seguridad se miden con pruebas reproducibles.
@@ -239,7 +278,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.5.0...v0.6.0

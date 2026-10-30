@@ -33,6 +33,7 @@ datasets/raw/
 # Infra local
 infra/data/
 infra/besu/red/
+infra/vault/.secretos/
 
 # Sistema
 .DS_Store

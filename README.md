@@ -19,14 +19,16 @@ Ningún dato personal se guarda on-chain (LOPDP). El módulo se integra a la pla
 | --- | --- | --- |
 | [`docs/arquitectura`](docs/arquitectura/README.md) | Componentes, flujo TO-BE, máquina de estados, modelo de dominio | OE1 |
 | [`docs/gobernanza`](docs/gobernanza) | Roles, matriz de permisos, clasificación de datos | OE1 |
+| [`docs/seguridad`](docs/seguridad/firma-del-oraculo.md) | Custodia de la clave del oráculo, operación y trabajo futuro con KMS/HSM | OE4 |
 | [`docs/adr`](docs/adr/README.md) | Decisiones de arquitectura | OE1 |
 | [`packages/api-contract`](packages/api-contract/README.md) | OpenAPI v1 y esquemas de eventos | OE1 |
 | [`services/idp`](services/idp/README.md) | Motor de procesamiento inteligente de documentos (Python) | OE2 |
+| [`services/firmante-vault`](services/firmante-vault/README.md) | Plugin de Vault que custodia la clave del oráculo y firma sus transacciones secp256k1 (Go) | OE4 |
 | [`packages/contracts`](packages/contracts/README.md) | Smart contracts (Solidity + Foundry) | OE3 |
 | [`apps/api`](apps/api/README.md) | API del módulo: expedientes, documentos validados por el IDP y atestados por el oráculo, contratos y pagos on-chain, webhooks firmados (NestJS + Prisma) | OE4 |
 | [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo: atestaciones EAS y operaciones del arriendo en el `LeaseManager`, idempotentes (TypeScript + viem) | OE4 |
 | [`packages/sdk`](packages/sdk/README.md) | SDK TypeScript para la plataforma: cliente tipado generado del contrato, tokens de servicio y verificación de webhooks | OE4 |
-| [`infra`](infra/docker-compose.yml) | Docker Compose local; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md); API Gateway Traefik con la pila de la API en [`infra/gateway`](infra/gateway/README.md) | Todos |
+| [`infra`](infra/docker-compose.yml) | Docker Compose local; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md); API Gateway Traefik con la pila de la API en [`infra/gateway`](infra/gateway/README.md); Vault con la cuenta del oráculo en [`infra/vault`](infra/vault/README.md) | Todos |
 | [`pruebas`](pruebas/README.md) | Pruebas de carga, estrés, picos y seguridad (k6, OWASP ZAP, openssl); resultados en [`docs/pruebas`](docs/pruebas/README.md) | OE4 |
 
 ## Inicio rápido
@@ -42,6 +44,7 @@ pnpm --filter @gobernanza/api-contract test    # valida los esquemas de eventos
 pnpm red:generar && pnpm red:iniciar           # red Besu QBFT de 4 nodos (requiere uv)
 pnpm red:desplegar                             # contratos en la red local
 pnpm --filter @gobernanza/oracle start         # oráculo (variables ORACULO_* en .env)
+                                               # con la clave en Vault: infra/vault/README.md
 pnpm --filter @gobernanza/api migrar           # esquema gobernanza
 pnpm --filter @gobernanza/api build && pnpm --filter @gobernanza/api start   # API en :3000
 ```

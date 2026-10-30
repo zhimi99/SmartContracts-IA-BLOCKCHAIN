@@ -11,3 +11,7 @@ onlyBuiltDependencies:
 # Se quita para no instalar sus dependencias vulnerables (OSV-Scanner, ADR 0020).
 overrides:
   "@ethereum-attestation-service/eas-contracts>hardhat": "-"
+# minimatch < 11.0.1 tiene GHSA-g3hv-75wg-m249 (denegación de servicio con patrones). @redocly/openapi-core 1.x, que el
+# generador del SDK usa solo en desarrollo, lo llama únicamente para cabeceras de referencias remotas por URL; el
+# contrato es local, así que esa ruta no se ejecuta.
+  "@redocly/openapi-core>minimatch": "^11.0.1"
