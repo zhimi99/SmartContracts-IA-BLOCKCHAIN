@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.9.0] - 2026-10-30
+
 Primer incremento de seguridad tras el OE4: la clave del oráculo sale del entorno y queda custodiada en HashiCorp Vault. KMS y HSM en la nube quedan documentados como trabajo futuro.
 
 ### Añadido
@@ -275,7 +277,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.5.0...v0.6.0
