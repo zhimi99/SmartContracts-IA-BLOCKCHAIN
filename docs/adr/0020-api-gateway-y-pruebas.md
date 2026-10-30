@@ -32,7 +32,7 @@ Hay cinco fuerzas:
 
    | Middleware | Amenaza | Respuesta |
    | --- | --- | --- |
-   | `cabeceras` | *Clickjacking*, *sniffing* de tipos, fuga del `Referer`, caché de datos personales, divulgación del servidor | Cabeceras OWASP (HSTS, `nosniff`, `DENY`, CSP `default-src 'none'`, `no-store`) sin `Server`. CORS solo para los orígenes de `GATEWAY_ORIGENES_CORS`, con *preflight* resuelto en el gateway |
+   | `cabeceras` | *Clickjacking*, *sniffing* de tipos, fuga del `Referer`, caché de datos personales, divulgación del servidor | Cabeceras OWASP (HSTS, `nosniff`, `DENY`, CSP `default-src 'none'`, `no-store`, CORP `same-origin`) sin `Server`. CORS solo para los orígenes de `GATEWAY_ORIGENES_CORS`, con *preflight* resuelto en el gateway |
    | `limite-general` | Abuso o denegación de servicio por un cliente | 50 peticiones por segundo por IP, con ráfaga de 100; si se excede, 429 con `Retry-After` |
    | `limite-publico` | Enumeración de huellas en la verificación pública | 10 por segundo por IP, con ráfaga de 20 |
    | `limite-documentos` | Llenado del almacén y de la cola del IDP | 2 subidas por segundo por IP, con ráfaga de 10 |
@@ -66,7 +66,7 @@ Hay cinco fuerzas:
    | Picos | k6, de 10 a 300 usuarios en 10 segundos | Respuesta ante una subida brusca | Bajo demanda |
    | Sobrecosto del gateway | k6, la misma tasa con gateway y sin él | Latencia que agrega el gateway | Bajo demanda |
    | Seguridad del gateway | k6 y openssl | Transporte, cabeceras, superficie, CORS, tamaños, límites, JWT alterados, IDOR y roles | CI, en cada PR |
-   | DAST | OWASP ZAP (*API scan* con `openapi.yaml`) | Vulnerabilidades web con un token de administrador | CI, en cada PR |
+   | DAST | OWASP ZAP (*API scan* con `openapi.yaml`) | Vulnerabilidades web con un token de administrador. El gateway sube sus límites durante el análisis, como con un escáner autorizado, para que los 429 no parezcan efectos de las cargas | CI, en cada PR |
    | SCA | OSV-Scanner | CVE en `pnpm-lock.yaml` y `uv.lock` (bloquea), y en las imágenes de la API y el oráculo (informe) | `seguridad.yml`: PR, `main` y cada semana |
    | Secretos | Gitleaks | Secretos en todo el historial de git | `seguridad.yml` |
    | SAST de contratos | Slither | Detectores de vulnerabilidades de Solidity | `seguridad.yml` |
@@ -89,6 +89,7 @@ Hay cinco fuerzas:
 - **La API queda protegida sin cambiar su código.** Los límites y tamaños son configurables por entorno y cada rechazo queda en el registro de accesos JSON, que nunca guarda `Authorization`.
 - **Hallazgos corregidos en esta versión.**
   - Slither detectó que `OracleAttesterResolver` ignoraba el retardo de ejecución del rol ORACLE. Ahora solo acepta el rol sin retardo, porque el resolver no puede comprobar una operación programada en el AccessManager.
+  - ZAP pidió la cabecera `Cross-Origin-Resource-Policy`. El gateway envía `same-origin`, que solo afecta a las peticiones *no-cors* y no a las llamadas con CORS del frontend.
   - OSV-Scanner encontró 33 vulnerabilidades en 8 paquetes que llegaban con `hardhat` 2.23, dependencia de `eas-contracts`. El módulo solo importa los `.sol` de EAS, así que un *override* de pnpm quita `hardhat` y las dependencias quedan sin vulnerabilidades conocidas.
 - **Evidencia reproducible.** Cada PR corre la prueba de humo, las pruebas de seguridad, el análisis TLS y ZAP contra la pila completa. Los perfiles largos se corren bajo demanda y publican sus resultados como artefactos.
 - **Pendiente para producción:**

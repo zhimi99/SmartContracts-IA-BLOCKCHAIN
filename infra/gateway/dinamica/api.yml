@@ -60,6 +60,8 @@ http:
           Server: ""
           X-Powered-By: ""
           Cache-Control: no-store
+          # Solo afecta a las peticiones no-cors (<img>, <script>): las llamadas con CORS del frontend no cambian.
+          Cross-Origin-Resource-Policy: same-origin
         accessControlAllowOriginList:
 {{- range splitList "," $origenes }}
           - {{ trim . | quote }}

@@ -16,7 +16,7 @@ Sexto y último incremento del OE4: la API queda detrás de un API Gateway, y su
   - TLS 1.2 con ECDHE y AEAD, TLS 1.3, HSTS y redirección de HTTP a HTTPS;
   - solo publica `/v1/*` y `/salud`; el resto responde 404, y las métricas Prometheus quedan en un punto de entrada interno;
   - límites de peticiones por IP: general, rutas públicas, subidas de documentos y emisión de tokens OAuth (contra la adivinación de secretos), además de un límite de peticiones simultáneas;
-  - cabeceras de seguridad OWASP y CORS para el frontend de la plataforma;
+  - cabeceras de seguridad OWASP (con `Cross-Origin-Resource-Policy`) y CORS para el frontend de la plataforma;
   - tamaños de cuerpo de 1 MiB, o 16 MiB al subir un documento, cortacircuitos y rechazo de caracteres codificados y cabeceras con alias;
   - proveedor de archivos sin socket de Docker y contenedor sin privilegios;
   - pila completa en Docker Compose: gateway, API, migraciones, PostgreSQL y Redis.
@@ -24,7 +24,7 @@ Sexto y último incremento del OE4: la API queda detrás de un API Gateway, y su
 - **Pruebas de seguridad (`pruebas/seguridad`)**:
   - comprobaciones del gateway con k6: transporte, cabeceras, superficie, CORS, tamaños, límites, JWT alterados, IDOR y roles;
   - configuración TLS con openssl;
-  - DAST con OWASP ZAP guiado por `openapi.yaml`.
+  - DAST con OWASP ZAP guiado por `openapi.yaml`, con límites de escáner autorizado en el gateway durante el análisis.
 - **CI**: el job «API Gateway y pruebas de seguridad» levanta la pila en cada PR y corre la prueba de humo, las pruebas de seguridad, TLS y ZAP.
 - **Workflow «Seguridad»** en cada PR y cada semana: OSV-Scanner sobre los lockfiles y las imágenes de la API y el oráculo, Gitleaks sobre el historial y Slither sobre los contratos.
 - **Workflow «Rendimiento»** bajo demanda para los perfiles largos, con los resultados como artefacto.

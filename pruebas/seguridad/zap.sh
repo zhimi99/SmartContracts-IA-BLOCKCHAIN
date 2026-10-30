@@ -3,6 +3,11 @@
 # administrador y ejecuta el análisis activo. Las reglas de zap-reglas.tsv hacen fallar el análisis con las
 # vulnerabilidades graves (inyección, XSS, recorrido de rutas, SSRF, XXE, ejecución remota).
 #
+# Durante el análisis, el gateway se recrea con límites de peticiones muy altos, como se hace al dar de alta un
+# escáner autorizado: con los límites normales, ZAP recibe 429 intercalados y los toma por respuestas distintas a
+# sus cargas (falsos positivos de inyección SQL booleana). Los límites se prueban aparte en seguridad/gateway.js.
+# Al terminar, el gateway vuelve a los límites del entorno. ZAP_LIMITES_NORMALES=1 analiza con los límites normales.
+#
 #   pruebas/seguridad/zap.sh      (con la pila de infra/gateway levantada y pruebas/.env.pruebas)
 set -euo pipefail
 
@@ -11,6 +16,7 @@ red="${ZAP_RED:-gobernanza-pila_pila}"
 objetivo="${ZAP_OBJETIVO:-https://gateway:8443}"
 imagen="${ZAP_IMAGEN:-ghcr.io/zaproxy/zaproxy:stable}"
 resultados="$raiz/pruebas/resultados"
+compose=(docker compose -f "$raiz/infra/gateway/docker-compose.yml")
 
 set -a
 # shellcheck disable=SC1091
@@ -40,7 +46,26 @@ replacer.full_list(1).regex=false
 replacer.full_list(1).replacement=198.18.255.254
 scanner.threadPerHost=3
 OPCIONES
-trap 'rm -f "$resultados/zap-opciones.prop"' EXIT
+
+gateway() {
+  "${compose[@]}" up -d --no-deps --wait gateway >/dev/null
+}
+
+restaurar() {
+  rm -f "$resultados/zap-opciones.prop"
+  if [ -z "${ZAP_LIMITES_NORMALES:-}" ]; then
+    echo "Gateway con los límites del entorno"
+    gateway
+  fi
+}
+trap restaurar EXIT
+
+if [ -z "${ZAP_LIMITES_NORMALES:-}" ]; then
+  echo "Gateway con límites de análisis para ZAP"
+  GATEWAY_LIMITE_PROMEDIO=100000 GATEWAY_LIMITE_RAFAGA=100000 GATEWAY_LIMITE_PUBLICO=100000 \
+    GATEWAY_LIMITE_DOCUMENTOS=100000 GATEWAY_LIMITE_OAUTH_POR_MINUTO=100000 GATEWAY_CONCURRENCIA_POR_IP=1000 \
+    gateway
+fi
 
 estado=0
 docker run --rm --network "$red" \

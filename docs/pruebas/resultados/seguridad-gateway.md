@@ -1,12 +1,12 @@
 ## Pruebas de seguridad del gateway
 
 - Nota: las respuestas 4xx son el resultado esperado de casi todos los casos; el umbral es que se cumplan los controles
-- Duración: 0 s
-- Peticiones: 111 (260.2 por segundo)
+- Duración: 2 s
+- Peticiones: 111 (61.0 por segundo)
 - Iteraciones: 1
-- VU máximos: -
+- VU máximos: 1
 - Peticiones fallidas: 72.97 %
-- Latencia global: mediana 1.3 ms, p95 7.2 ms, p99 - ms, máx. 31.7 ms
+- Latencia global: mediana 2.1 ms, p95 18.6 ms, p99 - ms, máx. 609.1 ms
 
 | Código HTTP | Respuestas |
 | --- | ---: |

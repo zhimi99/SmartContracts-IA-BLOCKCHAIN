@@ -10,12 +10,12 @@ Evidencia del OE4: rendimiento y seguridad de la API del módulo a través del A
 | Sobrecosto del gateway | **+1,7 ms** de mediana por petición (TLS y proxy). El p95 no cambia: 53 ms con gateway frente a 52 ms sin él |
 | Estrés (hasta 400 usuarios) | 63 812 peticiones, **0 % de errores**. La latencia sube (p95 de 1,6 s) pero el servicio no falla |
 | Picos (de 10 a 300 usuarios en 10 s) | 17 906 peticiones, **0 % de errores**, p95 de 1,0 s |
-| Seguridad del gateway | **79 de 79** controles: transporte, cabeceras, superficie, CORS, tamaños, límites, JWT alterados, IDOR y roles |
+| Seguridad del gateway | **81 de 81** controles: transporte, cabeceras, superficie, CORS, tamaños, límites, JWT alterados, IDOR y roles |
 | TLS | **7 de 7**: acepta TLS 1.3 y TLS 1.2 con ECDHE y AEAD; rechaza TLS 1.0, 1.1, CBC, 3DES y suites sin secreto perfecto hacia adelante |
 | Contratos inteligentes (Slither 0.11.6) | 1 hallazgo de impacto medio, **corregido**. Quedan 6 de impacto bajo y 2 informativos, revisados y aceptados |
 | Dependencias (OSV-Scanner 2.7.0) | 33 vulnerabilidades en 8 paquetes transitivos, **eliminadas**. 0 en `pnpm-lock.yaml` (600 paquetes) y `uv.lock` (114 paquetes) |
 | Secretos en el historial (Gitleaks 8.30.1) | **0** secretos. Un falso positivo, una dirección Ethereum pública en una prueba, queda excluido por regla |
-| DAST (OWASP ZAP) | Corre en CI contra la pila completa en cada PR (job «API Gateway y pruebas de seguridad») |
+| DAST (OWASP ZAP) | Corre en CI contra la pila completa en cada PR (job «API Gateway y pruebas de seguridad»). La primera ejecución marcó 14 inyecciones SQL que eran **falsos positivos**: el límite de peticiones intercalaba respuestas 429 y ZAP las leyó como diferencias causadas por sus cargas. Ahora el análisis corre con límites de escáner autorizado, y los límites se prueban aparte. También pidió `Cross-Origin-Resource-Policy`, que se **agregó** |
 
 ## Entorno de medición
 
@@ -103,14 +103,14 @@ Interpretación:
 
 ## Seguridad
 
-### Gateway (79 controles)
+### Gateway (81 controles)
 
 [`seguridad-gateway.md`](resultados/seguridad-gateway.md) tiene el detalle. Los casos son:
 
 | Caso | Qué se comprueba | Resultado |
 | --- | --- | --- |
 | Transporte | HTTP redirige con 301 a HTTPS; TLS 1.2 o superior | Cumple |
-| Cabeceras | HSTS, `nosniff`, `DENY`, `no-referrer`, CSP `default-src 'none'`, `no-store`, sin `Server`, en 200 y en 404 | Cumple |
+| Cabeceras | HSTS, `nosniff`, `DENY`, `no-referrer`, CSP `default-src 'none'`, `no-store`, `Cross-Origin-Resource-Policy: same-origin`, sin `Server`, en 200 y en 404 | Cumple |
 | Superficie | `/`, `/dashboard/`, `/api/rawdata`, `/metrics`, `/ping`, `/v2`, `/docs` responden 404 | Cumple |
 | Caracteres codificados | `%2F`, `%00` y `%5C` se rechazan con 400; `/v1/../../etc/passwd` no sale de las rutas publicadas | Cumple |
 | CORS | El origen de la plataforma recibe `Access-Control-Allow-Origin`, un origen ajeno no | Cumple |
@@ -150,4 +150,4 @@ Un *override* de pnpm (`pnpm-workspace.yaml`) quita `hardhat`. Con eso, el lockf
 
 ## Reproducir
 
-Los comandos de [`pruebas/README.md`](../../pruebas/README.md) levantan la misma pila con Docker Compose. En GitHub, el workflow «Rendimiento» corre los perfiles largos bajo demanda, y CI corre en cada PR la prueba de humo, las 79 comprobaciones de seguridad, TLS y ZAP.
+Los comandos de [`pruebas/README.md`](../../pruebas/README.md) levantan la misma pila con Docker Compose. En GitHub, el workflow «Rendimiento» corre los perfiles largos bajo demanda, y CI corre en cada PR la prueba de humo, las 81 comprobaciones de seguridad, TLS y ZAP.

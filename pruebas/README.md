@@ -7,7 +7,7 @@ Pruebas como código de la API del módulo a través del API Gateway ([ADR 0020]
 | [`carga/flujo.js`](carga/flujo.js) | Perfiles de humo, carga, estrés, picos y comparación con y sin gateway | k6 |
 | [`seguridad/gateway.js`](seguridad/gateway.js) | Transporte, cabeceras, superficie, CORS, tamaños, caracteres codificados, límites, JWT alterados, IDOR y roles | k6 |
 | [`seguridad/tls.sh`](seguridad/tls.sh) | Versiones y suites TLS aceptadas y rechazadas | openssl |
-| [`seguridad/zap.sh`](seguridad/zap.sh) | DAST guiado por `openapi.yaml` con un token de administrador | OWASP ZAP |
+| [`seguridad/zap.sh`](seguridad/zap.sh) | DAST guiado por `openapi.yaml` con un token de administrador. Recrea el gateway con límites de escáner autorizado durante el análisis y lo restaura al terminar | OWASP ZAP |
 | [`.github/workflows/seguridad.yml`](../.github/workflows/seguridad.yml) | Vulnerabilidades en dependencias e imágenes, secretos en el historial y análisis estático de los contratos | OSV-Scanner, Gitleaks y Slither |
 | [`lib`](lib) | Tokens, IP simulada del cliente, operaciones de la API y resumen en Markdown | k6 |
 

@@ -42,6 +42,7 @@ const CABECERAS = {
   "Referrer-Policy": (v) => v === "no-referrer",
   "Content-Security-Policy": (v) => /default-src 'none'/.test(v ?? ""),
   "Cache-Control": (v) => v === "no-store",
+  "Cross-Origin-Resource-Policy": (v) => v === "same-origin",
 };
 
 function cabecerasDeSeguridad(r, contexto) {
