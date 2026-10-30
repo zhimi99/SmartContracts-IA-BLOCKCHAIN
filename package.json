@@ -18,6 +18,9 @@
     "red:iniciar": "infra/besu/red.sh iniciar && infra/besu/red.sh esperar",
     "red:desplegar": "infra/besu/red.sh desplegar && infra/besu/red.sh verificar",
     "red:detener": "infra/besu/red.sh detener",
+    "vault:iniciar": "infra/vault/vault.sh iniciar && infra/vault/vault.sh inicializar",
+    "vault:configurar": "infra/vault/vault.sh configurar && infra/vault/vault.sh clave",
+    "vault:detener": "infra/vault/vault.sh detener",
     "version:preparar": "node scripts/version.mjs preparar",
     "version:notas": "node scripts/version.mjs notas",
     "version:verificar": "node scripts/version.mjs verificar"

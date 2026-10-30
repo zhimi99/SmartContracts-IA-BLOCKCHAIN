@@ -12,6 +12,7 @@ flowchart TB
   api <--> data[("PostgreSQL, Supabase Storage,<br/>Redis + BullMQ, Vault")]
   data -- "cola: atestar, revocar u operar el arriendo" --> oracle["Microservicio Oráculo<br/>verifica firmas de la IA y del Admin (EIP-712),<br/>viem, transacción prefirmada idempotente"]
   oracle -- "sincroniza estado" --> api
+  oracle -- "pide firmas (AppRole)" --> vault["Vault + plugin firmante-eth<br/>clave secp256k1 del oráculo,<br/>destinos permitidos, auditoría"]
   oracle <-- "tx firmadas / eventos" --> besu
   subgraph besu ["Hyperledger Besu (QBFT, 4 nodos)"]
     gov["AccessManager<br/>roles de gobernanza"]

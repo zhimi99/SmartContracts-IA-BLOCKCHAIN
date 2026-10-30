@@ -90,8 +90,8 @@ El `dueAt` de pagos y mora sale del calendario que fijó `CREAR`, nunca del mens
 | --- | --- |
 | `src/domain` | Modelo, `PoliticaOraculo`, puertos y errores. Sin frameworks ni viem. |
 | `src/application` | `AtestarDocumento`, `RevocarAtestacion` y `OperarArriendo`: idempotencia, transacción prefirmada y recuperación tras caídas. |
-| `src/infrastructure` | Adaptadores: EIP-712, EAS y `LeaseManager` con viem sobre una sola cuenta (`CuentaOraculo`), PostgreSQL con `pg`, BullMQ con ioredis. |
-| `src/contenedor.ts` | Raíz de composición y servidor `GET /salud`. |
+| `src/infrastructure` | Adaptadores: EIP-712, EAS y `LeaseManager` con viem sobre una sola cuenta (`CuentaOraculo`), firma local o en Vault (`firma/cuenta-vault.ts`), PostgreSQL con `pg`, BullMQ con ioredis. |
+| `src/contenedor.ts` | Raíz de composición (asíncrona: con Vault lee la dirección del oráculo) y servidor `GET /salud`, que incluye Vault si firma con él. |
 | `migraciones/` | SQL versionado del esquema `oraculo`; se aplica al iniciar. |
 
 ## Configuración
@@ -100,7 +100,13 @@ El `dueAt` de pagos y mora sale del calendario que fijó `CREAR`, nunca del mens
 | --- | --- |
 | `ORACULO_RPC_URL`, `ORACULO_CHAIN_ID` | Nodo Besu (o anvil) y su chain id; el chain id también es el del dominio EIP-712 del IDP. |
 | `ORACULO_EAS`, `ORACULO_ESQUEMA_DOCUMENTO`, `ORACULO_LEASE_MANAGER` | `eas`, `documentSchema` y `leaseManager` de `packages/contracts/deployments/<chainId>.json`. |
-| `ORACULO_CLAVE_PRIVADA` | Cuenta con rol `ORACLE` (`ORACULO_KEY` de `infra/besu/red/red.env`). Solo desarrollo; en producción, KMS o HSM. |
+| `ORACULO_FIRMANTE` | `local` (por defecto) o `vault` ([ADR 0021](../../docs/adr/0021-cuenta-del-oraculo-en-vault.md)). |
+| `ORACULO_CLAVE_PRIVADA` | Con `local`: cuenta con rol `ORACLE` (`ORACULO_KEY` de `infra/besu/red/red.env`). Solo desarrollo y pruebas. Con `vault` debe estar vacía. |
+| `ORACULO_VAULT_ADDR` | Con `vault`: URL de Vault, por ejemplo `http://127.0.0.1:8200`. |
+| `ORACULO_VAULT_ROLE_ID`, `ORACULO_VAULT_SECRET_ID_ARCHIVO` | AppRole del oráculo (`infra/vault/.secretos`). El `secret_id` también se acepta en `ORACULO_VAULT_SECRET_ID`, pero el archivo no queda en el entorno del proceso. |
+| `ORACULO_VAULT_TOKEN` | Alternativa a AppRole, solo para desarrollo: el token no se renueva. |
+| `ORACULO_VAULT_MONTAJE`, `ORACULO_VAULT_CLAVE` | Por defecto `oraculo-eth` y `oraculo`. |
+| `ORACULO_DIRECCION` | Opcional, y recomendada con Vault: si la cuenta del firmante no es esta, el oráculo no arranca. |
 | `ORACULO_FIRMANTES_IDP` | Direcciones del IDP separadas por comas (la de `IDP_FIRMANTE_CLAVE_PRIVADA`). |
 | `ORACULO_ADMINISTRADORES` | Cuentas custodiadas de los administradores, separadas por comas. Vacía, el oráculo rechaza toda decisión, revocación y operación que exija decisión. |
 | `ORACULO_ANTIGUEDAD_MAXIMA_S` | Por defecto 86400. Vale para resultados aprobados y para decisiones del administrador. |
@@ -117,12 +123,14 @@ El `dueAt` de pagos y mora sale del calendario que fijó `CREAR`, nunca del mens
 pnpm --filter @gobernanza/oracle lint              # Biome
 pnpm --filter @gobernanza/oracle typecheck         # TypeScript 7
 pnpm --filter @gobernanza/oracle test              # unitarias, sin infraestructura
-pnpm --filter @gobernanza/oracle test:integracion  # anvil + contratos, PostgreSQL y Redis
+pnpm --filter @gobernanza/oracle test:integracion  # anvil + contratos, PostgreSQL y Redis (y Vault, si se indica)
 pnpm --filter @gobernanza/oracle test:cobertura    # todas, con umbral del 90 % de líneas
 docker build -f apps/oracle/Dockerfile -t gobernanza-oraculo .
 ```
 
 Las pruebas de integración levantan anvil, despliegan `DeployGobernanza.s.sol` y crean la base `oraculo_pruebas`. `test/integracion/arriendo.test.ts` recorre el ciclo de vida completo de un arriendo a través de las colas: atestaciones de ambas partes, creación, dos firmas, activación, pago al día, mora, pago con multa, pago de la multa y terminación. Necesitan `anvil` y `forge`, `pnpm infra:up` (o un PostgreSQL y un Redis locales). Sin acceso a la red, usa `FORGE_FLAGS="--use ~/.solc/solc-0.8.29 --offline"`.
+
+`test/integracion/vault.test.ts` corre con `ORACULO_PRUEBAS_VAULT_ADDR`, sobre un Vault preparado con [`infra/vault/vault.sh`](../../infra/vault/README.md). Comprueba las políticas de privilegio mínimo y una atestación de punta a punta firmada por Vault.
 
 `test/unit/mensajes-y-firma.test.ts` verifica las firmas de los ejemplos del contrato:
 
@@ -130,7 +138,17 @@ Las pruebas de integración levantan anvil, despliegan `DeployGobernanza.s.sol` 
 - las del administrador en la revisión humana y en la revocación;
 - las decisiones del administrador sobre las operaciones del arriendo (`test/unit/arriendo-mensajes.test.ts`).
 
+## Firma de las transacciones
+
+Con `ORACULO_FIRMANTE=vault`, la clave del oráculo vive en Vault y el oráculo solo pide firmas al plugin [`firmante-eth`](../../services/firmante-vault/README.md):
+
+- el plugin firma solo transacciones legacy sin valor, hacia EAS y el `LeaseManager`, en la cadena configurada;
+- el oráculo comprueba los campos y el firmante de cada transacción que devuelve Vault;
+- la migración importa la clave actual, así que la cuenta, el rol `ORACLE` y la capacidad de revocar en EAS no cambian.
+
+La operación y el trabajo futuro con KMS o HSM están en [`docs/seguridad/firma-del-oraculo.md`](../../docs/seguridad/firma-del-oraculo.md).
+
 ## Próximos incrementos
 
-1. Cuenta del oráculo respaldada por un KMS o HSM. Solo el atestador original puede revocar, así que la cuenta actual debe seguir disponible para revocar lo que firmó.
+1. Cuenta del oráculo en un KMS o HSM en la nube (trabajo futuro de la tesis): un adaptador más detrás de `ORACULO_FIRMANTE`.
 2. Vigilante de mora: con el calendario guardado, el oráculo puede marcar la mora sin esperar a la API.

@@ -30,16 +30,16 @@ jobs:
           go-version: stable
           cache: false
       - run: go install "$OSV_SCANNER"
-      - name: Lockfiles de TypeScript y Python
+      - name: Lockfiles de TypeScript, Python y Go
         run: |
-          osv-scanner scan source \
-            --lockfile pnpm-lock.yaml --lockfile services/idp/uv.lock --format markdown > osv-dependencias.md \
+          osv-scanner scan source --lockfile pnpm-lock.yaml --lockfile services/idp/uv.lock \
+            --lockfile services/firmante-vault/go.mod --format markdown > osv-dependencias.md \
             || estado=$?
           cat osv-dependencias.md >> "$GITHUB_STEP_SUMMARY"
           exit "${estado:-0}"
 
   imagenes:
-    name: Imágenes de la API y el oráculo (OSV-Scanner, informe)
+    name: Imágenes de la API, el oráculo y Vault (OSV-Scanner, informe)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,11 +51,12 @@ jobs:
       - run: |
           docker build -q -f apps/api/Dockerfile -t gobernanza-api:analisis .
           docker build -q -f apps/oracle/Dockerfile -t gobernanza-oraculo:analisis .
+          docker build -q -f infra/vault/Dockerfile -t gobernanza-vault:analisis .
       # Informativo: la imagen base de Debian arrastra CVE sin corrección publicada, que no dependen del módulo.
       # Las dependencias de Node de las imágenes ya se exigen sin vulnerabilidades en el job anterior.
       - name: Paquetes del sistema y de Node en las imágenes (informe)
         run: |
-          for imagen in api oraculo; do
+          for imagen in api oraculo vault; do
             docker save "gobernanza-$imagen:analisis" -o "$RUNNER_TEMP/$imagen.tar"
             echo "### Imagen $imagen" >> "$GITHUB_STEP_SUMMARY"
             osv-scanner scan image --archive "$RUNNER_TEMP/$imagen.tar" --format markdown > "osv-$imagen.md" || true

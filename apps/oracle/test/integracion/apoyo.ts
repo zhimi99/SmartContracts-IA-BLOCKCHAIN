@@ -103,7 +103,7 @@ export function configuracion(cambios: Partial<Configuracion> = {}): Configuraci
     eas: e.eas,
     esquemaDocumento: e.esquemaDocumento,
     leaseManager: e.leaseManager,
-    clavePrivada: claveAnvil(1),
+    firma: { tipo: "local", clavePrivada: claveAnvil(1) },
     firmantesIdp: [IDP.address],
     administradores: [ADMINISTRADOR.address],
     antiguedadMaximaSegundos: 3_600,
