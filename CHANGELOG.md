@@ -42,6 +42,7 @@ Primer incremento de seguridad tras el OE4: la clave del oráculo sale del entor
 ### Seguridad
 
 - La clave privada del oráculo deja de estar en el entorno del proceso cuando se usa Vault. Un token filtrado caduca en una hora como máximo y no permite transferir fondos ni llamar otros contratos.
+- `minimatch` 11.0.1 para `@redocly/openapi-core`, la dependencia de desarrollo del generador del SDK, con un *override* de pnpm: corrige GHSA-g3hv-75wg-m249, publicada el 2026-10-30.
 - Firmar con Vault cuesta 5,5 ms en p50 y 6,6 ms en p95, frente a 0,44 ms y 0,68 ms con la clave local (500 firmas, mismo host, sin TLS).
 
 ## [0.8.0] - 2026-10-30
