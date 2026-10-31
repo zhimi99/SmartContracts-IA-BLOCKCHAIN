@@ -17,7 +17,13 @@ from idp.domain.modelos import (
     TipoDocumento,
 )
 from idp.domain.politica import PoliticaValidacion
-from idp.domain.puertos import ExtractorPort, FirmantePort, OcrPort, PreprocesadorPort
+from idp.domain.puertos import (
+    AnalizadorForensePort,
+    ExtractorPort,
+    FirmantePort,
+    OcrPort,
+    PreprocesadorPort,
+)
 from idp.domain.reglas.motor import evaluar
 
 
@@ -44,6 +50,7 @@ class ValidarDocumento:
         politica: PoliticaValidacion | None = None,
         ocr: OcrPort | None = None,
         reloj: Callable[[], datetime] = lambda: datetime.now(UTC),
+        forense: AnalizadorForensePort | None = None,
     ) -> None:
         self._preprocesador = preprocesador
         self._extractor = extractor
@@ -51,6 +58,9 @@ class ValidarDocumento:
         self._politica = politica or PoliticaValidacion()
         self._ocr = ocr
         self._reloj = reloj
+        self._forense = forense
+        if (forense is not None) != self._politica.incluye_forense:
+            raise ValueError("El análisis forense requiere la política v2, y la política v2 lo requiere")
 
     @property
     def model_version(self) -> str:
@@ -65,10 +75,11 @@ class ValidarDocumento:
         ahora = self._reloj()
         paginas = self._preprocesador.preparar(solicitud.contenido, solicitud.media_type)
         texto_ocr = _leer(self._ocr, paginas) if self._ocr else None
+        forense = self._forense.analizar(solicitud.contenido, solicitud.media_type) if self._forense else None
 
         documento = self._extractor.extraer(solicitud.tipo, paginas, texto_ocr.texto if texto_ocr else None)
         contexto = ContextoValidacion(
-            fecha_referencia=ahora.date(), declarado=solicitud.declarado, texto_ocr=texto_ocr
+            fecha_referencia=ahora.date(), declarado=solicitud.declarado, texto_ocr=texto_ocr, forense=forense
         )
         hallazgos = evaluar(documento, contexto, self._politica)
         decision, score = self._politica.decidir(documento, hallazgos)

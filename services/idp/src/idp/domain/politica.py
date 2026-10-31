@@ -2,6 +2,10 @@
 
 Cada resultado registra la versión de política en `modelVersion`, de modo que una decisión on-chain
 siempre se puede reproducir con los mismos umbrales.
+
+- v1: reglas de completitud, formato, vigencia, coherencia y anclaje OCR.
+- v2: v1 más el análisis forense del archivo (ADR 0022). Cada indicio con puntuación ≥ `umbral_forense`
+  es una advertencia, así que el documento va a revisión humana y nunca se rechaza solo por el forense.
 """
 
 from __future__ import annotations
@@ -29,6 +33,12 @@ class PoliticaValidacion:
     meses_vigencia_rol: int = 3
     penalizacion_advertencia: float = 0.90
     tope_score_con_error: float = 0.30
+    umbral_forense: float = 0.50
+    """Puntuación calibrada (0,5 = umbral de la técnica) desde la que un indicio forense se reporta."""
+
+    @property
+    def incluye_forense(self) -> bool:
+        return self.version >= 2
 
     def decidir(self, documento: DocumentoExtraido, hallazgos: list[Hallazgo]) -> tuple[Decision, float]:
         """Score = confianza media × penalización por advertencia; cualquier ERROR rechaza."""
@@ -42,3 +52,6 @@ class PoliticaValidacion:
         if advertencias or score < self.umbral_aprobacion:
             return Decision.REVISION_HUMANA, score
         return Decision.APROBADO, score
+
+
+POLITICA_V2 = PoliticaValidacion(version=2)

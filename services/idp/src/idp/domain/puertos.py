@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
+from idp.domain.forense import AnalisisForense
 from idp.domain.modelos import (
     DocumentoExtraido,
     ImagenDocumento,
@@ -39,6 +40,15 @@ class ExtractorPort(Protocol):
         paginas: Sequence[ImagenDocumento],
         texto_ocr: str | None,
     ) -> DocumentoExtraido: ...
+
+
+class AnalizadorForensePort(Protocol):
+    """Busca huellas de edición en el archivo original, antes de normalizarlo."""
+
+    @property
+    def version(self) -> str: ...
+
+    def analizar(self, contenido: bytes, media_type: str) -> AnalisisForense: ...
 
 
 class FirmantePort(Protocol):

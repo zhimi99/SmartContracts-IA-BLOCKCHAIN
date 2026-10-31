@@ -25,3 +25,4 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0019](0019-contratos-y-pagos-en-la-api.md) | Contratos y pagos en la API, con solicitudes que aprueba el administrador, vigilancia de mora y SDK generado del contrato | Aceptada |
 | [0020](0020-api-gateway-y-pruebas.md) | API Gateway con Traefik y pruebas de carga, estrés y seguridad | Aceptada |
 | [0021](0021-cuenta-del-oraculo-en-vault.md) | Cuenta del oráculo en HashiCorp Vault con un plugin de firma secp256k1 | Aceptada |
+| [0022](0022-corpus-sintetico-forense-y-mlflow.md) | Corpus sintético, análisis forense calibrado y evaluación en MLflow | Aceptada |

@@ -33,7 +33,8 @@ jobs:
       - name: Lockfiles de TypeScript, Python y Go
         run: |
           osv-scanner scan source --lockfile pnpm-lock.yaml --lockfile services/idp/uv.lock \
-            --lockfile services/firmante-vault/go.mod --format markdown > osv-dependencias.md \
+            --lockfile services/idp-ml/uv.lock --lockfile services/firmante-vault/go.mod \
+            --format markdown > osv-dependencias.md \
             || estado=$?
           cat osv-dependencias.md >> "$GITHUB_STEP_SUMMARY"
           exit "${estado:-0}"

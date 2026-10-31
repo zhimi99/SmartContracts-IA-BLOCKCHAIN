@@ -59,3 +59,12 @@ def test_configuracion_exige_clave_y_token(monkeypatch: pytest.MonkeyPatch) -> N
 @pytest.mark.usefixtures("entorno")
 def test_app_desde_entorno() -> None:
     assert TestClient(crear_app_desde_entorno()).get("/salud").status_code == 200
+
+
+@pytest.mark.usefixtures("entorno")
+def test_forense_activa_la_politica_v2(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert construir_caso_uso(Configuracion()).model_version.endswith("/p1")
+    monkeypatch.setenv("IDP_FORENSE", "true")
+    caso = construir_caso_uso(Configuracion())
+    assert caso.model_version == "qwen2.5vl:7b>claude-opus-5-5/p2"
+    assert len(caso.model_version.encode()) <= 32

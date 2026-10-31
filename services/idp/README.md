@@ -1,6 +1,6 @@
 # services/idp: Motor de procesamiento inteligente de documentos
 
-Servicio interno (FastAPI, Python 3.12, `uv`) que valida los documentos de un expediente de arriendo y devuelve un resultado firmado con EIP-712 para el oráculo. Decisiones: [ADR 0010](../../docs/adr/0010-stack-ia.md) (stack de IA) y [ADR 0012](../../docs/adr/0012-extractor-dual.md) (extractor dual).
+Servicio interno (FastAPI, Python 3.12, `uv`) que valida los documentos de un expediente de arriendo y devuelve un resultado firmado con EIP-712 para el oráculo. Decisiones: [ADR 0010](../../docs/adr/0010-stack-ia.md) (stack de IA), [ADR 0012](../../docs/adr/0012-extractor-dual.md) (extractor dual) y [ADR 0022](../../docs/adr/0022-corpus-sintetico-forense-y-mlflow.md) (análisis forense y evaluación). Resultados medidos: [`docs/ia/README.md`](../../docs/ia/README.md).
 
 ## Pipeline
 
@@ -10,17 +10,24 @@ flowchart LR
   b --> c[OCR opcional<br/>PaddleOCR PP-OCRv5 / Tesseract]
   b --> d[Extractor<br/>Claude o VLM local<br/>salida estructurada]
   c -- texto de referencia --> d
+  a --> h[Forense opcional<br/>ELA y metadatos]
   d --> e[Reglas deterministas<br/>cédula, RUC, vigencia,<br/>coherencia, anclaje OCR]
   c -- anclaje --> e
-  e --> f[Política v1<br/>score y decisión]
+  h -- indicios --> e
+  e --> f[Política v1 o v2<br/>score y decisión]
   f --> g[Firma EIP-712]
 ```
 
-1. **Preprocesamiento** (`infrastructure/preprocesamiento_opencv.py`): rasteriza hasta 5 páginas de PDF con pypdfium2, endereza la perspectiva de fotos, corrige la inclinación, elimina ruido y mejora el contraste (CLAHE). Conserva escala de grises porque los VLM y PaddleOCR rinden mejor así; la binarización adaptativa queda para Tesseract.
+1. **Preprocesamiento** (`infrastructure/preprocesamiento_opencv.py`): rasteriza hasta 5 páginas de PDF con pypdfium2, endereza la perspectiva de fotos, corrige la inclinación, elimina ruido y mejora el contraste (CLAHE). Conserva escala de grises porque los VLM y PaddleOCR rinden mejor así. La binarización adaptativa existe (`binarizar=True`) pero queda apagada: con Tesseract sube el CER del 8,3 % al 15,5 % en el corpus sintético ([resultados](../../docs/ia/README.md#ocr-línea-base-tesseract)).
 2. **OCR** (opcional, `IDP_OCR`): su texto se pasa al extractor como referencia y luego sirve para el *anclaje*: si un valor del modelo no aparece en el texto leído, se marca como posible alucinación.
 3. **Extracción** detrás de `ExtractorPort`, con un esquema Pydantic por tipo de documento generado desde `domain/campos.py`.
-4. **Reglas** (`domain/reglas/motor.py`): completitud, formato (módulo 10 de cédula, módulo 11 de RUC, fechas, montos), vigencia (cédula caducada, mayoría de edad, antigüedad de planillas, certificados y roles), coherencia con los datos declarados de la parte y anclaje OCR.
-5. **Política** (`domain/politica.py`): `score = confianza media × 0,9^advertencias`. Cualquier `ERROR` rechaza (score ≤ 0,30). Sin errores, aprueba solo si no hay advertencias y el score es ≥ 0,85; si no, va a revisión humana. Un formato inválido leído con confianza < 0,80 se trata como posible mala lectura (advertencia), no como fraude.
+4. **Forense** (opcional, `IDP_FORENSE=true`, `infrastructure/forense/`): analiza el archivo original, antes del preprocesamiento:
+   - *Error Level Analysis* sobre los píxeles de tinta: un texto pegado en un JPEG no comparte el historial de compresión del resto. En los PDF se analizan los JPEG incrustados tal como están, sin rasterizar;
+   - metadatos: EXIF `Software` o `Producer` de un editor conocido (0,9), y revisiones incrementales del PDF sin firma digital (0,6).
+
+   El estadístico de ELA se calibra con el corpus sintético para un 3 % de falsos positivos (`CalibracionForense`). Cada indicio ≥ 0,5 es una **advertencia** sobre el campo `documento`: manda a revisión humana, nunca rechaza por sí solo.
+5. **Reglas** (`domain/reglas/motor.py`): completitud, formato (módulo 10 de cédula, módulo 11 de RUC, fechas, montos), vigencia (cédula caducada, mayoría de edad, antigüedad de planillas, certificados y roles), coherencia con los datos declarados de la parte, anclaje OCR y, con la política v2, los indicios forenses.
+6. **Política** (`domain/politica.py`): `score = confianza media × 0,9^advertencias`. Cualquier `ERROR` rechaza (score ≤ 0,30). Sin errores, aprueba solo si no hay advertencias y el score es ≥ 0,85; si no, va a revisión humana. Un formato inválido leído con confianza < 0,80 se trata como posible mala lectura (advertencia), no como fraude. La **v2** es la v1 más las advertencias forenses; el número de política va en `modelVersion` (`…/p1` o `…/p2`), así que cada atestación dice con qué reglas se decidió.
 
 ## Estrategias de extracción (`IDP_EXTRACTOR`)
 
@@ -63,7 +70,7 @@ Estos códigos solo se amplían al final: reordenarlos invalidaría atestaciones
 cd services/idp
 uv sync                       # núcleo + herramientas de desarrollo
 uv sync --extra paddle        # PaddleOCR 3 (pesado; opcional)
-uv run pytest --cov=idp       # 124 pruebas, cobertura ≥ 90 %
+uv run pytest --cov=idp       # 145 pruebas, cobertura ≥ 90 %
 uv run ruff check src tests && uv run mypy src
 
 # Servidor local (variables IDP_* en el .env de la raíz, ver .env.example)
@@ -78,15 +85,16 @@ Modelo local: `ollama pull qwen2.5vl:7b` y `IDP_LOCAL_URL=http://localhost:11434
 src/idp/
   domain/          modelos, puertos, campos por tipo, reglas y política (sin frameworks)
   application/     caso de uso ValidarDocumento y estrategias de extracción (respaldo, consenso)
-  infrastructure/  OpenCV, PaddleOCR, Tesseract, Claude, Ollama, firma EIP-712
+  infrastructure/  OpenCV, PaddleOCR, Tesseract, Claude, Ollama, forense (ELA y metadatos), firma EIP-712
   api/             FastAPI y DTO
   contenedor.py    raíz de composición
 ```
 
 ## Siguientes pasos de OE2
 
-- Conjunto de datos sintético de documentos ecuatorianos y anotación en Label Studio.
+Hecho en la 0.10.0: corpus sintético con anotaciones para Label Studio, análisis forense y evaluación en MLflow ([`services/idp-ml`](../idp-ml/README.md)). Pendiente:
+
 - Clasificador de tipo de documento y NER verificador afinados con PyTorch + Transformers v5, exportados a ONNX.
 - Docling para PDF nativos (texto sin OCR).
-- Análisis forense de imagen (ELA, copy-move) y metadatos del PDF.
-- Evaluación comparativa en MLflow: Tesseract frente a PaddleOCR, y Claude frente al modelo local frente a consenso (precisión por campo, latencia, costo).
+- Forense de segunda generación para las ediciones que sobreviven a imprimir y escanear: doble cuantización DCT y detectores profundos (CAT-Net, TruFor).
+- Evaluación con documentos reales del piloto (solo con el modelo local) y comparación de Claude, el modelo local y el consenso.
