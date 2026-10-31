@@ -1,6 +1,6 @@
 # Resultados del motor IDP (OE2)
 
-Cifras medidas con `services/idp-ml` sobre el corpus sintético v1 ([ADR 0022](../adr/0022-corpus-sintetico-forense-y-mlflow.md)). Cada tabla dice la orden que la reproduce, y cada corrida queda en MLflow con sus parámetros y artefactos.
+Cifras medidas con `services/idp-ml` sobre el corpus sintético v1 ([ADR 0022](../adr/0022-corpus-sintetico-forense-y-mlflow.md) y [ADR 0023](../adr/0023-clasificador-y-ner-verificador.md)). Las secciones de forense, punta a punta y OCR usan el generador 1.0.0 (versión 0.10.0); la de modelos de texto, el 1.1.0, que añade los tramos de cada valor y cambia la maquetación de algunos párrafos. Cada tabla dice la orden que la reproduce, y cada corrida queda en MLflow con sus parámetros y artefactos.
 
 ## Corpus
 
@@ -101,9 +101,45 @@ Con el umbral de cada técnica al 3 % de falsos positivos en entrenamiento y val
 
 Añadirlas triplicaba los válidos enviados a revisión (del 3,1 % al 9,2 %) a cambio de casi ningún fraude más, así que quedaron fuera del analizador `f1`. Son cifras del desarrollo del analizador, con la misma semilla y antes de un ajuste menor en la maquetación de los párrafos (la calibración de ELA no cambió).
 
+## Modelos de texto: clasificador y NER verificador (0.11.0)
+
+`idp-ml entrenar-texto --corpus corpus-v1 --salida modelos-v1` (generador 1.1.0, modelo desde cero: WordPiece con un token por dígito y BERT de 2 capas; 1100 ejemplos de entrenamiento con las copias con ruido; ~5 min por modelo en 4 CPU). Experimento `idp-texto`.
+
+| Conjunto de prueba | Clasificador (exactitud) | NER (F1 por tramo exacto) |
+| --- | --- | --- |
+| Texto impreso | 100 % | 0,87 (P 0,83, R 0,92) |
+| Impreso con ruido de OCR (5 %) | 100 % | 0,61 |
+| Texto de Tesseract | 97,8 % (2 cédulas → planilla) | — |
+
+Sobre el texto de Tesseract no hay tramos, así que el NER se mide como lo usa la regla de la política v3, campo por campo sobre los 486 valores etiquetados de los documentos legibles:
+
+| Paso | Encontrado | Coincide | Falsa alarma |
+| --- | --- | --- | --- |
+| Primer entrenamiento, tokens de subpalabra sin unir | 95,7 % | 63,2 % | 32,5 % |
+| Unir los trozos pegados y probar las lecturas unidas | 95,7 % | 77,0 % | 18,7 % |
+| Un token por dígito en el tokenizador | 94,9 % | 80,9 % | 14,0 % |
+| Advertir solo si alguna lectura es un valor completo | 94,9 % | 83,7 % | **3,3 %** |
+
+*Falsa alarma*: el NER contradice un valor que es el correcto. Los errores del NER eran sobre todo trozos (`2026-09-` y `01`, `8061750` en lugar de `1648061750`, un nombre partido en dos), no lecturas de otro valor.
+
+### Alucinaciones simuladas
+
+`idp-ml evaluar --corpus corpus-v1 --ocr tesseract --alucinacion 0.3 [--modelos modelos-v1]`: el extractor de referencia cambia un campo en el 30 % de los documentos, intercambiando dos valores del mismo tipo (25 %) o inventando uno con formato válido (fecha desplazada, monto multiplicado, otro nombre, otra cédula). Se cuentan los 19 documentos válidos alterados; las tasas de decisión excluyen los alterados.
+
+| Política | Señaladas en el campo alterado | Intercambios | Fechas | Válidos aprobados | Fraudes detectados |
+| --- | --- | --- | --- | --- | --- |
+| v2: anclaje OCR + forense | 73,7 % | 1/3 | 2/4 | 84,8 % | 76,9 % |
+| v3, NER ≥ 0,60 | **94,7 %** | **3/3** | 3/4 | 78,3 % | 76,9 % |
+| v3, NER ≥ 0,80 | 94,7 % | 3/3 | 3/4 | 71,7 % | 76,9 % |
+
+- La v3 cubre lo que el anclaje no ve: un valor que sí está impreso, pero en otro campo.
+- Cuesta 3 válidos más de 46 a revisión. El OCR ya cuesta más: sin OCR la v2 aprueba el 96,9 % de los válidos ([punta a punta](#caso-de-uso-de-punta-a-punta)), porque el anclaje no encuentra algunos nombres mal leídos.
+- Subir el umbral del NER empeora: deja fuera trozos poco seguros que completaban la lectura correcta.
+- Pocos casos (19 alterados): un documento mueve la tasa 5 puntos. El afinado de RoBERTa-BNE en el CI y los documentos reales deben confirmar los umbrales.
+
 ## Límites y trabajo futuro
 
 - **Tamaño y origen.** Son 95 documentos de prueba sintéticos: un fraude más o menos mueve la tasa 4 puntos. Las cifras deben confirmarse con los documentos reales del piloto, que solo se evalúan con el modelo local (ADR 0005).
 - **Ediciones lavadas.** Editar el original y luego imprimirlo y escanearlo borra la huella de píxel. Para esos casos: doble cuantización DCT, detectores profundos (CAT-Net, TruFor) y un juez VLM de inconsistencias visuales.
 - **Extractores reales.** Falta medir Claude, el modelo local y el consenso con el mismo corpus: exactitud por campo, latencia y costo.
-- **Clasificador y NER** (ADR 0010): siguiente incremento.
+- **Modelos de texto.** Afinar RoBERTa-BNE con el workflow del CI, entrenar con más texto (o con texto real anotado en Label Studio) y repetir la evaluación de alucinaciones con los extractores reales.

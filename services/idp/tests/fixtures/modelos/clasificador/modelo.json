@@ -1,0 +1,10 @@
+{
+  "tarea": "clasificacion",
+  "version": "clasificacion-prueba",
+  "etiquetas": [
+    "CEDULA",
+    "CONTRATO_ARRIENDO"
+  ],
+  "max_tokens": 8,
+  "solapamiento": 2
+}

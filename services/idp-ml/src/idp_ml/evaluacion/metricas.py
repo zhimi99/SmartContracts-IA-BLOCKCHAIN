@@ -25,6 +25,8 @@ class Resultado:
     campos_extraidos: dict[str, str | None]
     hallazgos: tuple[str, ...]
     segundos: float
+    alterado: str = ""
+    """`campo:clase` del valor que alucinó el extractor de referencia, o vacío."""
 
 
 def matriz_decision(resultados: Iterable[Resultado]) -> dict[str, dict[str, int]]:
@@ -33,10 +35,11 @@ def matriz_decision(resultados: Iterable[Resultado]) -> dict[str, dict[str, int]
 
 
 def resumen_decision(resultados: Sequence[Resultado]) -> dict[str, float]:
-    """Tasas por etiqueta. «Detección» es que un fraude no se apruebe sin revisión humana."""
+    """Tasas por etiqueta. «Detección» es que un fraude no se apruebe sin revisión humana. Los documentos con
+    una alucinación simulada quedan fuera: se miden aparte, en `deteccion_alucinaciones`."""
 
     def tasa(etiqueta: str, decisiones: set[str]) -> float:
-        grupo = [r for r in resultados if r.etiqueta == etiqueta]
+        grupo = [r for r in resultados if r.etiqueta == etiqueta and not r.alterado]
         return sum(r.decision in decisiones for r in grupo) / len(grupo) if grupo else float("nan")
 
     return {
@@ -61,6 +64,31 @@ def deteccion_por_tecnica(resultados: Iterable[Resultado]) -> dict[str, dict[str
             "rechazado": sum(r.decision == "RECHAZADO" for r in grupo) / len(grupo),
         }
         for tecnica, grupo in sorted(grupos.items())
+    }
+
+
+def deteccion_alucinaciones(resultados: Iterable[Resultado]) -> dict[str, dict[str, float]]:
+    """Por clase de alteración: proporción con un hallazgo sobre el campo alterado y proporción no aprobada.
+
+    Solo cuentan los documentos válidos: en un fraude, otro hallazgo podría tapar el efecto."""
+    grupos: dict[str, list[Resultado]] = defaultdict(list)
+    for r in resultados:
+        if r.alterado and r.etiqueta == "VALIDO":
+            clase = r.alterado.split(":")[1]
+            grupos[clase].append(r)
+            grupos["todas"].append(r)
+
+    def senalado(r: Resultado) -> bool:
+        campo = r.alterado.split(":")[0]
+        return any(h.split(":")[1] == campo for h in r.hallazgos)
+
+    return {
+        clase: {
+            "n": len(g),
+            "senalada": sum(senalado(r) for r in g) / len(g),
+            "no_aprobada": sum(r.decision != "APROBADO" for r in g) / len(g),
+        }
+        for clase, g in sorted(grupos.items())
     }
 
 

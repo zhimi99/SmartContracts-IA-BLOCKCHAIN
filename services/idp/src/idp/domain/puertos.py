@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
+from idp.domain.comprension import ClasificacionTipo, EntidadReconocida
 from idp.domain.forense import AnalisisForense
 from idp.domain.modelos import (
     DocumentoExtraido,
@@ -49,6 +50,24 @@ class AnalizadorForensePort(Protocol):
     def version(self) -> str: ...
 
     def analizar(self, contenido: bytes, media_type: str) -> AnalisisForense: ...
+
+
+class ClasificadorTipoPort(Protocol):
+    """Predice el tipo de documento a partir del texto OCR."""
+
+    @property
+    def version(self) -> str: ...
+
+    def clasificar(self, texto: str) -> ClasificacionTipo: ...
+
+
+class ReconocedorEntidadesPort(Protocol):
+    """NER verificador: encuentra en el texto OCR los valores impresos de cada campo."""
+
+    @property
+    def version(self) -> str: ...
+
+    def reconocer(self, texto: str) -> tuple[EntidadReconocida, ...]: ...
 
 
 class FirmantePort(Protocol):

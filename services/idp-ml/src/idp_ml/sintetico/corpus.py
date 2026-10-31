@@ -43,10 +43,10 @@ from idp_ml.sintetico.alteraciones import (
 )
 from idp_ml.sintetico.degradaciones import Captura, ImagenBgr, Modo
 from idp_ml.sintetico.identidades import generar_persona
-from idp_ml.sintetico.lienzo import FAMILIAS, Palabra, repartir, ruta_fuente, texto_plano
+from idp_ml.sintetico.lienzo import FAMILIAS, Palabra, repartir, ruta_fuente, texto_y_entidades
 from idp_ml.sintetico.plantillas import DocumentoRenderizado, generar_datos, renderizar
 
-VERSION_GENERADOR = "1.0.0"
+VERSION_GENERADOR = "1.1.0"
 ETIQUETAS = ("VALIDO", "FRAUDE", "ILEGIBLE")
 PARTICIONES = ("entrenamiento", "validacion", "prueba")
 
@@ -256,6 +256,7 @@ def _anotacion(
         for p, editado in finales
     ]
     ancho, alto = captura.tamano
+    texto, entidades = texto_y_entidades([p for p, _ in finales])
     return {
         "archivo": nombre,
         "tipo": doc.datos.tipo.value,
@@ -268,7 +269,8 @@ def _anotacion(
         else None,
         "metadatos": metadatos,
         "camposImpresos": {k: v for k, v in impresos.items() if k in campos},
-        "texto": texto_plano([p for p, _ in finales]),
+        "texto": texto,
+        "entidades": [list(t) for t in entidades],
         "palabras": palabras,
     }
 

@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
-    "gobernanza-idp[tesseract]",
+    "gobernanza-idp[modelos,tesseract]",
     "mlflow-skinny>=3.17.2",
     "numpy>=2.5.4",
     "opencv-python-headless>=5.0.0.93",
@@ -17,6 +17,14 @@ dependencies = [
 
 [project.scripts]
 idp-ml = "idp_ml.cli:main"
+
+[project.optional-dependencies]
+entrenamiento = [
+    "onnx>=1.23.2",
+    "onnxscript>=0.7.2",
+    "torch>=2.15.0",
+    "transformers>=5.22.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]

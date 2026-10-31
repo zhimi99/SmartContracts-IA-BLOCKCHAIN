@@ -5,8 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from idp.domain.forense import AnalisisForense
+
+if TYPE_CHECKING:  # comprension importa TipoDocumento de este módulo
+    from idp.domain.comprension import ComprensionTexto
 
 
 class TipoDocumento(StrEnum):
@@ -103,6 +107,7 @@ class ContextoValidacion:
     declarado: DatosDeclarados = field(default_factory=DatosDeclarados)
     texto_ocr: TextoOcr | None = None
     forense: AnalisisForense | None = None
+    comprension: ComprensionTexto | None = None
 
 
 @dataclass(frozen=True)

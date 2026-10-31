@@ -6,6 +6,9 @@ siempre se puede reproducir con los mismos umbrales.
 - v1: reglas de completitud, formato, vigencia, coherencia y anclaje OCR.
 - v2: v1 más el análisis forense del archivo (ADR 0022). Cada indicio con puntuación ≥ `umbral_forense`
   es una advertencia, así que el documento va a revisión humana y nunca se rechaza solo por el forense.
+- v3: v2 más los modelos de texto sobre el OCR (ADR 0023): el clasificador avisa si el texto parece de
+  otro tipo de documento, y el NER verificador avisa si lee otro valor para un campo. También son
+  advertencias.
 """
 
 from __future__ import annotations
@@ -35,10 +38,18 @@ class PoliticaValidacion:
     tope_score_con_error: float = 0.30
     umbral_forense: float = 0.50
     """Puntuación calibrada (0,5 = umbral de la técnica) desde la que un indicio forense se reporta."""
+    umbral_tipo: float = 0.80
+    """Confianza del clasificador desde la que un tipo distinto del declarado se reporta."""
+    umbral_entidad: float = 0.60
+    """Confianza mínima de una entidad del NER para contrastarla con el valor extraído."""
 
     @property
     def incluye_forense(self) -> bool:
         return self.version >= 2
+
+    @property
+    def incluye_modelos_texto(self) -> bool:
+        return self.version >= 3
 
     def decidir(self, documento: DocumentoExtraido, hallazgos: list[Hallazgo]) -> tuple[Decision, float]:
         """Score = confianza media × penalización por advertencia; cualquier ERROR rechaza."""
@@ -55,3 +66,4 @@ class PoliticaValidacion:
 
 
 POLITICA_V2 = PoliticaValidacion(version=2)
+POLITICA_V3 = PoliticaValidacion(version=3)

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections import defaultdict
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -51,10 +53,9 @@ def _paginas_sin_preprocesar(ejemplo: Ejemplo) -> list[ImagenDocumento]:
     return paginas
 
 
-def _leer(argumentos: tuple[Ejemplo, str]) -> LecturaOcr:
+def _texto(ejemplo: Ejemplo, variante: str) -> tuple[str, float]:
     from idp.infrastructure.ocr.tesseract import OcrTesseract
 
-    ejemplo, variante = argumentos
     # Un hilo por proceso de Tesseract: con varios procesos en paralelo, OpenMP los ahoga entre sí.
     os.environ.setdefault("OMP_THREAD_LIMIT", "1")
     ocr = OcrTesseract()
@@ -64,8 +65,36 @@ def _leer(argumentos: tuple[Ejemplo, str]) -> LecturaOcr:
         preprocesador = PreprocesadorOpenCV(binarizar=variante == "opencv-binarizado")
         paginas = preprocesador.preparar(ejemplo.ruta.read_bytes(), ejemplo.media_type)
     lecturas = [ocr.reconocer(p) for p in paginas]
-    texto = " ".join(lectura.texto for lectura in lecturas)
+    texto = "\n".join(lectura.texto for lectura in lecturas)
     confianza = float(np.mean([lectura.confianza for lectura in lecturas])) if lecturas else 0.0
+    return texto, confianza
+
+
+def _texto_de(argumentos: tuple[Ejemplo, str]) -> tuple[str, str, float]:
+    ejemplo, variante = argumentos
+    return (ejemplo.archivo, *_texto(ejemplo, variante))
+
+
+def textos(
+    ejemplos: Sequence[Ejemplo], variante: str = "opencv", cache: Path | None = None, procesos: int = 4
+) -> dict[str, tuple[str, float]]:
+    """Texto y confianza de Tesseract por archivo, como los lee el servicio; con `cache`, en JSON."""
+    guardados: dict[str, tuple[str, float]] = {}
+    if cache is not None and cache.is_file():
+        guardados = {k: (v[0], v[1]) for k, v in json.loads(cache.read_text("utf-8")).items()}
+    pendientes = [(e, variante) for e in ejemplos if e.archivo not in guardados]
+    if pendientes:
+        with ProcessPoolExecutor(procesos) as ejecutor:
+            for archivo, texto, confianza in ejecutor.map(_texto_de, pendientes, chunksize=2):
+                guardados[archivo] = (texto, confianza)
+        if cache is not None:
+            cache.write_text(json.dumps(guardados, ensure_ascii=False), "utf-8")
+    return {e.archivo: guardados[e.archivo] for e in ejemplos}
+
+
+def _leer(argumentos: tuple[Ejemplo, str]) -> LecturaOcr:
+    ejemplo, variante = argumentos
+    texto, confianza = _texto(ejemplo, variante)
     referencia = ejemplo.anotacion.get("texto", "")
     return LecturaOcr(
         ejemplo.archivo,

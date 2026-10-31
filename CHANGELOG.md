@@ -6,6 +6,27 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.11.0] - 2026-10-31
+
+Segundo incremento de IA del OE2: un clasificador de tipo de documento y un NER que verifica, sobre el texto del OCR, los valores que devuelve el extractor.
+
+### Añadido
+
+- **Política de validación v3** (`IDP_MODELOS_TEXTO`, ADR 0023): la v2 más dos advertencias que llevan a revisión humana:
+  - el clasificador lee otro tipo de documento con confianza ≥ 0,80;
+  - el NER encuentra un campo con confianza ≥ 0,60, ninguna de sus lecturas coincide con el valor extraído (fechas, períodos y montos normalizados, nombres por palabras) y alguna es un valor completo del tipo, no un trozo. Detecta los valores intercambiados entre campos, que el anclaje OCR no ve.
+
+  `modelVersion` termina en `/p3`. La v3 exige el forense, un OCR y ambos modelos.
+- **Adaptadores ONNX** en el motor IDP (extra `modelos`: ONNX Runtime y `tokenizers`), con ventanas solapadas para textos largos. Las pruebas usan modelos diminutos y deterministas.
+- **Entrenamiento de los modelos de texto** (`idp-ml entrenar-texto`, extra `entrenamiento`: PyTorch 2.15 y Transformers 5.22): desde cero (tokenizador WordPiece con un token por dígito y un BERT de 2 capas) o afinando un modelo de Hugging Face; aumento con ruido de OCR, exportación a ONNX y evaluación en MLflow (experimento `idp-texto`).
+- **Workflow manual «Entrenamiento de modelos de texto»** que afina RoBERTa-BNE (`PlanTL-GOB-ES/roberta-base-bne`) y publica los modelos y el informe como artefacto.
+- **Experimento de alucinaciones** (`idp-ml evaluar --alucinacion p`): el extractor de referencia cambia un campo en esa proporción de documentos y la métrica `alucinaciones` mide cuántos se señalan.
+- La imagen del motor IDP acepta `--build-arg EXTRAS="modelos tesseract"`.
+
+### Cambiado
+
+- Generador del corpus 1.1.0: `anotaciones.jsonl` guarda los tramos `[inicio, fin, campo]` de cada valor en el texto impreso, y la puntuación ya no se separa de su palabra en ese texto.
+
 ## [0.10.0] - 2026-10-31
 
 Primer incremento de IA del OE2: corpus sintético de documentos ecuatorianos, análisis forense del archivo y evaluación reproducible del motor IDP en MLflow.
@@ -302,7 +323,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...v0.8.0
