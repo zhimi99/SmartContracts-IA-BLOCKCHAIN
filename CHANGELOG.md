@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.11.0] - 2026-10-31
+
 Segundo incremento de IA del OE2: un clasificador de tipo de documento y un NER que verifica, sobre el texto del OCR, los valores que devuelve el extractor.
 
 ### Añadido
@@ -321,7 +323,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...v0.8.0
