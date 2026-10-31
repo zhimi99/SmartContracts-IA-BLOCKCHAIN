@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import SecretStr
@@ -26,6 +27,10 @@ class Configuracion(BaseSettings):
 
     forense: bool = False
     """Análisis forense del archivo (ELA y metadatos); activa la política v2."""
+
+    modelos_texto: Path | None = None
+    """Carpeta con `clasificador/` y `ner/` exportados a ONNX (ADR 0023). Activa la política v3, que además
+    requiere `forense` y un OCR."""
 
     firmante_clave_privada: SecretStr
     chain_id: int = 1337

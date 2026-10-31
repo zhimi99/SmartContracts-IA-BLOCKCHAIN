@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from idp.domain.comprension import ComprensionTexto
 from idp.domain.modelos import (
     ContextoValidacion,
     DatosDeclarados,
@@ -19,12 +20,14 @@ from idp.domain.modelos import (
 from idp.domain.politica import PoliticaValidacion
 from idp.domain.puertos import (
     AnalizadorForensePort,
+    ClasificadorTipoPort,
     ExtractorPort,
     FirmantePort,
     OcrPort,
     PreprocesadorPort,
+    ReconocedorEntidadesPort,
 )
-from idp.domain.reglas.motor import evaluar
+from idp.domain.reglas.motor import OCR_CONFIABLE, evaluar
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,8 @@ class ValidarDocumento:
         ocr: OcrPort | None = None,
         reloj: Callable[[], datetime] = lambda: datetime.now(UTC),
         forense: AnalizadorForensePort | None = None,
+        clasificador: ClasificadorTipoPort | None = None,
+        reconocedor: ReconocedorEntidadesPort | None = None,
     ) -> None:
         self._preprocesador = preprocesador
         self._extractor = extractor
@@ -59,8 +64,15 @@ class ValidarDocumento:
         self._ocr = ocr
         self._reloj = reloj
         self._forense = forense
+        self._clasificador = clasificador
+        self._reconocedor = reconocedor
         if (forense is not None) != self._politica.incluye_forense:
             raise ValueError("El análisis forense requiere la política v2, y la política v2 lo requiere")
+        modelos = (clasificador, reconocedor)
+        if any(m is not None for m in modelos) != self._politica.incluye_modelos_texto or (
+            self._politica.incluye_modelos_texto and (None in modelos or ocr is None)
+        ):
+            raise ValueError("La política v3 requiere el OCR, el clasificador y el NER, y ellos la requieren")
 
     @property
     def model_version(self) -> str:
@@ -76,10 +88,15 @@ class ValidarDocumento:
         paginas = self._preprocesador.preparar(solicitud.contenido, solicitud.media_type)
         texto_ocr = _leer(self._ocr, paginas) if self._ocr else None
         forense = self._forense.analizar(solicitud.contenido, solicitud.media_type) if self._forense else None
+        comprension = self._comprender(texto_ocr)
 
         documento = self._extractor.extraer(solicitud.tipo, paginas, texto_ocr.texto if texto_ocr else None)
         contexto = ContextoValidacion(
-            fecha_referencia=ahora.date(), declarado=solicitud.declarado, texto_ocr=texto_ocr, forense=forense
+            fecha_referencia=ahora.date(),
+            declarado=solicitud.declarado,
+            texto_ocr=texto_ocr,
+            forense=forense,
+            comprension=comprension,
         )
         hallazgos = evaluar(documento, contexto, self._politica)
         decision, score = self._politica.decidir(documento, hallazgos)
@@ -95,6 +112,16 @@ class ValidarDocumento:
             emitido_en=ahora,
         )
         return self._firmante.firmar(resultado)
+
+    def _comprender(self, texto_ocr: TextoOcr | None) -> ComprensionTexto | None:
+        """Clasificador y NER sobre el texto OCR; sin texto confiable no hay nada que contrastar."""
+        if self._clasificador is None or self._reconocedor is None or texto_ocr is None:
+            return None
+        if not texto_ocr.texto.strip() or texto_ocr.confianza < OCR_CONFIABLE:
+            return None
+        return ComprensionTexto(
+            self._clasificador.clasificar(texto_ocr.texto), self._reconocedor.reconocer(texto_ocr.texto)
+        )
 
 
 def huella(contenido: bytes, sal: bytes | None) -> bytes:

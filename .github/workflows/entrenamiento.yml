@@ -1,0 +1,66 @@
+name: Entrenamiento de modelos de texto
+
+# Afina el clasificador de tipo y el NER verificador (ADR 0023) sobre el corpus sintético y publica los
+# modelos ONNX como artefacto. Se lanza a mano: tarda decenas de minutos en CPU.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Modelo de Hugging Face, o desde-cero
+        default: PlanTL-GOB-ES/roberta-base-bne
+      epocas:
+        description: Épocas (vacío = 4 al afinar, 12 desde cero)
+        default: ""
+      por_tipo:
+        description: Documentos sintéticos por tipo
+        default: "100"
+
+permissions:
+  contents: read
+
+jobs:
+  entrenar:
+    name: Clasificador y NER (${{ inputs.base }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: services/idp-ml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fuentes y Tesseract
+        run: >-
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends
+          fonts-dejavu-core fonts-liberation tesseract-ocr tesseract-ocr-spa
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/idp-ml/uv.lock
+      - run: uv sync --frozen --extra entrenamiento
+      - name: Corpus sintético
+        run: uv run idp-ml generar --salida corpus --por-tipo "${{ inputs.por_tipo }}"
+      - name: Entrenamiento, exportación ONNX y evaluación
+        env:
+          BASE: ${{ inputs.base }}
+          EPOCAS: ${{ inputs.epocas }}
+        run: |
+          mkdir -p resultados
+          uv run idp-ml entrenar-texto --corpus corpus --salida modelos --base "$BASE" \
+            ${EPOCAS:+--epocas "$EPOCAS"} --local resultados | tee resultados/informe-consola.json
+      - name: Resumen
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          d = json.load(open("resultados/corrida.json"))
+          print("| Métrica | Valor |\n| --- | --- |")
+          for k, v in sorted(d["metricas"].items()):
+              print(f"| {k} | {v:.4f} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modelos-texto-${{ github.run_number }}
+          path: |
+            services/idp-ml/modelos/clasificador
+            services/idp-ml/modelos/ner
+            services/idp-ml/resultados
+          retention-days: 90

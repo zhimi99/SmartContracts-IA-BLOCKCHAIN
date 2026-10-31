@@ -35,10 +35,25 @@ def main(argv: list[str] | None = None) -> None:
     ev.add_argument("--sin-forense", action="store_true")
     ev.add_argument("--ocr", default="ninguno", choices=["ninguno", "tesseract", "paddle"])
     ev.add_argument("--particion", default="prueba")
+    ev.add_argument("--modelos", type=Path, help="Clasificador y NER en ONNX: política v3 (requiere --ocr)")
+    ev.add_argument(
+        "--alucinacion", type=float, default=0.0, help="Proporción de documentos con un campo falso"
+    )
 
     ocr = sub.add_parser("evaluar-ocr", help="CER y WER de Tesseract con y sin preprocesamiento OpenCV")
     comunes(ocr)
     ocr.add_argument("--particion", default="prueba")
+
+    tex = sub.add_parser(
+        "entrenar-texto", help="Entrena y exporta a ONNX el clasificador de tipo y el NER, y los evalúa"
+    )
+    comunes(tex)
+    tex.add_argument("--salida", type=Path, required=True, help="Carpeta de los modelos exportados")
+    tex.add_argument("--base", default="desde-cero", help="desde-cero o un modelo de Hugging Face")
+    tex.add_argument("--epocas", type=int, default=None, help="Por defecto 12 desde cero y 4 al afinar")
+    tex.add_argument("--copias", type=int, default=3, help="Copias con ruido de OCR por documento")
+    tex.add_argument("--hilos", type=int, default=None)
+    tex.add_argument("--sin-ocr", action="store_true", help="No evalúa sobre el texto real de Tesseract")
 
     args = parser.parse_args(argv)
     match args.orden:
@@ -50,6 +65,8 @@ def main(argv: list[str] | None = None) -> None:
             _evaluar(args)
         case "evaluar-ocr":
             _evaluar_ocr(args)
+        case "entrenar-texto":
+            _entrenar_texto(args)
 
 
 def _generar(args: argparse.Namespace) -> None:
@@ -104,10 +121,15 @@ def _evaluar(args: argparse.Namespace) -> None:
     from idp_ml.evaluacion.pipeline import ConfigEvaluacion, evaluar, informe
     from idp_ml.evaluacion.seguimiento import corrida
 
-    config = ConfigEvaluacion(args.extractor, not args.sin_forense, args.ocr, args.particion)
+    config = ConfigEvaluacion(
+        args.extractor, not args.sin_forense, args.ocr, args.particion, args.modelos, args.alucinacion
+    )
     resultados = evaluar(config, leer(args.corpus))
     datos = informe(resultados)
-    nombre = f"{config.extractor}-{'forense' if config.forense else 'sin-forense'}-{config.ocr}"
+    politica = "p3" if config.modelos else "p2" if config.forense else "p1"
+    nombre = f"{config.extractor}-{politica}-{config.ocr}" + (
+        f"-alucinacion{config.alucinacion}" if config.alucinacion else ""
+    )
     with corrida("idp-evaluacion", nombre, args.local) as c:
         c.parametros({**_parametros_corpus(args.corpus), **vars(config)})
         c.json(datos, "informe.json")
@@ -116,6 +138,8 @@ def _evaluar(args: argparse.Namespace) -> None:
         c.metricas(datos["latencia"])  # type: ignore[arg-type]
         tecnicas: dict[str, dict[str, float]] = datos["porTecnica"]  # type: ignore[assignment]
         metricas = {f"tecnica.{t}.detectado": v["detectado"] for t, v in tecnicas.items()}
+        alucinaciones: dict[str, dict[str, float]] = datos["alucinaciones"]  # type: ignore[assignment]
+        metricas |= {f"alucinacion.{k}.senalada": v["senalada"] for k, v in alucinaciones.items()}
         c.metricas(metricas)
     print(json.dumps(datos, indent=2, ensure_ascii=False))
 
@@ -132,6 +156,18 @@ def _evaluar_ocr(args: argparse.Namespace) -> None:
         c.json(resumen, "resumen.json")
         c.metricas({f"{k}.{m}": v[m] for k, v in resumen.items() for m in ("cer", "wer")})
     print(json.dumps(resumen, indent=2))
+
+
+def _entrenar_texto(args: argparse.Namespace) -> None:
+    from idp_ml.evaluacion.corpus import leer
+    from idp_ml.evaluacion.seguimiento import corrida
+    from idp_ml.texto.flujo import ConfigFlujo, ejecutar
+
+    config = ConfigFlujo(args.salida, args.base, args.epocas, args.copias, args.hilos, not args.sin_ocr)
+    with corrida("idp-texto", f"{config.nombre_base}-e{config.epocas_efectivas}", args.local) as c:
+        c.parametros({**_parametros_corpus(args.corpus), **config.parametros()})
+        informe = ejecutar(config, leer(args.corpus), c)
+    print(json.dumps(informe, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

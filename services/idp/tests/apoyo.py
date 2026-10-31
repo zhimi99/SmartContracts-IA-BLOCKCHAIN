@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
 from idp.domain.campos import especificaciones
+from idp.domain.comprension import ClasificacionTipo, EntidadReconocida
 from idp.domain.forense import AnalisisForense, IndicioForense
 from idp.domain.modelos import (
     CampoExtraido,
@@ -127,3 +128,31 @@ class ForenseFake:
     def analizar(self, contenido: bytes, media_type: str) -> AnalisisForense:
         self.llamadas.append((len(contenido), media_type))
         return self._analisis
+
+
+class ClasificadorFake:
+    def __init__(self, tipo: TipoDocumento, confianza: float = 0.99) -> None:
+        self._clasificacion = ClasificacionTipo(tipo, confianza)
+        self.textos: list[str] = []
+
+    @property
+    def version(self) -> str:
+        return "clasificador-fake"
+
+    def clasificar(self, texto: str) -> ClasificacionTipo:
+        self.textos.append(texto)
+        return self._clasificacion
+
+
+class ReconocedorFake:
+    def __init__(self, *entidades: EntidadReconocida) -> None:
+        self._entidades = entidades
+        self.textos: list[str] = []
+
+    @property
+    def version(self) -> str:
+        return "ner-fake"
+
+    def reconocer(self, texto: str) -> tuple[EntidadReconocida, ...]:
+        self.textos.append(texto)
+        return self._entidades

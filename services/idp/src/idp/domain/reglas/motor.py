@@ -16,11 +16,13 @@ from idp.domain.modelos import (
 )
 from idp.domain.politica import PoliticaValidacion
 from idp.domain.reglas.identificacion import cedula_valida, ruc_valido
+from idp.domain.reglas.lectura import contradice
 from idp.domain.reglas.texto import proporcion_tokens_presentes, similitud_nombres, solo_digitos
 
 _PERIODO = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 _MONTO = re.compile(r"^\d+(\.\d{1,2})?$")
-_OCR_CONFIABLE = 0.5
+OCR_CONFIABLE = 0.5
+"""Confianza media del OCR desde la que su texto sirve para anclar y contrastar valores."""
 
 
 def evaluar(
@@ -41,6 +43,8 @@ def evaluar(
     hallazgos.extend(_coherencia(documento, contexto, politica))
     hallazgos.extend(_anclaje_ocr(documento, contexto, politica))
     hallazgos.extend(_forense(contexto, politica))
+    hallazgos.extend(_tipo_documento(documento, contexto, politica))
+    hallazgos.extend(_verificacion_ner(documento, contexto, politica))
     return hallazgos
 
 
@@ -170,7 +174,7 @@ def _anclaje_ocr(
 ) -> list[Hallazgo]:
     """Cada valor del modelo debe aparecer en el texto que leyó el OCR; si no, puede ser una alucinación."""
     ocr = contexto.texto_ocr
-    if ocr is None or not ocr.texto.strip() or ocr.confianza < _OCR_CONFIABLE:
+    if ocr is None or not ocr.texto.strip() or ocr.confianza < OCR_CONFIABLE:
         return []
     digitos_ocr = solo_digitos(ocr.texto)
     hallazgos: list[Hallazgo] = []
@@ -210,6 +214,53 @@ def _forense(contexto: ContextoValidacion, politica: PoliticaValidacion) -> list
         for indicio in contexto.forense.indicios
         if indicio.puntuacion >= politica.umbral_forense
     ]
+
+
+def _tipo_documento(
+    documento: DocumentoExtraido, contexto: ContextoValidacion, politica: PoliticaValidacion
+) -> list[Hallazgo]:
+    """El clasificador lee el texto OCR: un tipo distinto con confianza alta sugiere un archivo equivocado."""
+    if contexto.comprension is None or not politica.incluye_modelos_texto:
+        return []
+    clasificacion = contexto.comprension.clasificacion
+    if clasificacion.tipo is documento.tipo or clasificacion.confianza < politica.umbral_tipo:
+        return []
+    return [
+        Hallazgo(
+            "documento",
+            Severidad.ADVERTENCIA,
+            f"El texto parece de otro tipo de documento ({clasificacion.tipo.value})",
+            clasificacion.confianza,
+        )
+    ]
+
+
+def _verificacion_ner(
+    documento: DocumentoExtraido, contexto: ContextoValidacion, politica: PoliticaValidacion
+) -> list[Hallazgo]:
+    """Contraste independiente del extractor: si el NER encuentra el campo en el texto OCR y ninguna de sus
+    lecturas coincide con el valor extraído y alguna es un valor completo del tipo (no un trozo), el valor
+    puede ser una alucinación o una lectura de otro campo. Que el NER no encuentre el campo no dice nada (el
+    anclaje OCR ya cubre ese caso)."""
+    if contexto.comprension is None or not politica.incluye_modelos_texto:
+        return []
+    hallazgos: list[Hallazgo] = []
+    for spec in especificaciones(documento.tipo):
+        valor = documento.valor(spec.nombre)
+        entidades = contexto.comprension.de_campo(spec.nombre, politica.umbral_entidad)
+        if valor is None or not entidades:
+            continue
+        lecturas = [e.texto for e in entidades]
+        if contradice(spec.tipo, valor, lecturas, politica.anclaje_ocr_minimo):
+            hallazgos.append(
+                Hallazgo(
+                    spec.nombre,
+                    Severidad.ADVERTENCIA,
+                    "El NER lee otro valor para este campo en el texto OCR",
+                    max(e.confianza for e in entidades),
+                )
+            )
+    return hallazgos
 
 
 def _parse_fecha(valor: str) -> date | None:

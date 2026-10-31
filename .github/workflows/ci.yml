@@ -59,7 +59,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: services/idp/uv.lock
-      - run: uv sync --frozen
+      - run: uv sync --frozen --extra modelos
       - run: uv run ruff format --check src tests
       - run: uv run ruff check src tests
       - run: uv run mypy src
@@ -80,7 +80,8 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: services/idp-ml/uv.lock
-      - run: uv sync --frozen
+      # PyTorch desde PyPI (wheel con CUDA, ~3 GB): el índice CPU de PyTorch no está en el lockfile.
+      - run: uv sync --frozen --extra entrenamiento
       - run: uv run ruff format --check src tests
       - run: uv run ruff check src tests
       - run: uv run mypy src tests

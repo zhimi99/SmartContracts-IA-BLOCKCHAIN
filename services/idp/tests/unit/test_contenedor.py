@@ -1,12 +1,14 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from idp import contenedor
 from idp.api.main import crear_app_desde_entorno
 from idp.application.extractores_compuestos import ExtractorConRespaldo, ExtractorConsenso
 from idp.config import Configuracion
 from idp.contenedor import construir_caso_uso, construir_extractor, construir_ocr
 from idp.infrastructure.extractores.claude import ExtractorClaude
 from idp.infrastructure.extractores.local import ExtractorLocal
+from tests.apoyo import OcrFake
 
 
 @pytest.fixture
@@ -68,3 +70,19 @@ def test_forense_activa_la_politica_v2(monkeypatch: pytest.MonkeyPatch) -> None:
     caso = construir_caso_uso(Configuracion())
     assert caso.model_version == "qwen2.5vl:7b>claude-opus-5-5/p2"
     assert len(caso.model_version.encode()) <= 32
+
+
+@pytest.mark.usefixtures("entorno")
+def test_modelos_de_texto_activan_la_politica_v3(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pathlib import Path
+
+    modelos = Path(__file__).parent.parent / "fixtures" / "modelos"
+    monkeypatch.setenv("IDP_MODELOS_TEXTO", str(modelos))
+    with pytest.raises(ValueError, match="IDP_FORENSE"):
+        construir_caso_uso(Configuracion())
+    monkeypatch.setenv("IDP_FORENSE", "true")
+    with pytest.raises(ValueError, match="IDP_OCR"):
+        construir_caso_uso(Configuracion())
+    monkeypatch.setattr(contenedor, "construir_ocr", lambda cfg: OcrFake("texto"))
+    caso = construir_caso_uso(Configuracion())
+    assert caso.model_version == "qwen2.5vl:7b>claude-opus-5-5/p3"

@@ -1,0 +1,13 @@
+{
+  "tarea": "ner",
+  "version": "ner-prueba",
+  "etiquetas": [
+    "O",
+    "B-nombreCompleto",
+    "I-nombreCompleto",
+    "B-cedula",
+    "I-cedula"
+  ],
+  "max_tokens": 8,
+  "solapamiento": 2
+}

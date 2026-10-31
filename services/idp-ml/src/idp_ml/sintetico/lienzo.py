@@ -188,11 +188,17 @@ class Lienzo:
 
 
 def texto_plano(palabras: list[Palabra]) -> str:
-    """Texto impreso en orden de lectura (por líneas), referencia para medir el CER del OCR.
+    """Texto impreso en orden de lectura (por líneas), referencia para medir el CER del OCR."""
+    return texto_y_entidades(palabras)[0]
+
+
+def texto_y_entidades(palabras: list[Palabra]) -> tuple[str, list[tuple[int, int, str]]]:
+    """Texto en orden de lectura y los tramos `(inicio, fin, campo)` de cada valor impreso (para el NER).
 
     Una palabra va en la línea abierta si su centro cae cerca del centro de la línea, con una tolerancia
     según la altura de la línea (una coma o un punto son mucho más bajos que el texto). La puntuación se
-    pega a la palabra anterior, como está impresa.
+    pega a la palabra anterior, como está impresa. Un tramo es una racha de palabras del mismo campo en
+    una línea; los campos auxiliares (`_…`) no forman tramos.
     """
     lineas: list[list[Palabra]] = []
     for palabra in sorted(palabras, key=lambda p: ((p.caja.y0 + p.caja.y1) / 2, p.caja.x0)):
@@ -203,15 +209,26 @@ def texto_plano(palabras: list[Palabra]) -> str:
                 lineas[-1].append(palabra)
                 continue
         lineas.append([palabra])
-    return "\n".join(_unir(sorted(fila, key=lambda p: p.caja.x0)) for fila in lineas)
-
-
-def _unir(fila: list[Palabra]) -> str:
     texto = ""
-    for palabra in fila:
-        pegada = palabra.texto[0] in PUNTUACION and texto
-        texto += palabra.texto if pegada or not texto else " " + palabra.texto
-    return texto
+    tramos: list[tuple[int, int, str]] = []
+    for numero, fila in enumerate(lineas):
+        if numero:
+            texto += "\n"
+        inicio_linea = len(texto)
+        anterior: str | None = None
+        for palabra in sorted(fila, key=lambda p: p.caja.x0):
+            pegada = palabra.texto[0] in PUNTUACION and len(texto) > inicio_linea
+            if len(texto) > inicio_linea and not pegada:
+                texto += " "
+            inicio = len(texto)
+            texto += palabra.texto
+            campo = palabra.campo if palabra.campo and not palabra.campo.startswith("_") else None
+            if campo and campo == anterior and not pegada:
+                tramos[-1] = (tramos[-1][0], len(texto), campo)
+            elif campo and not pegada:
+                tramos.append((inicio, len(texto), campo))
+            anterior = campo if not pegada else anterior
+    return texto, tramos
 
 
 def repartir(texto: str, caja: Caja) -> list[tuple[str, Caja]]:

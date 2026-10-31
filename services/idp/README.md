@@ -1,6 +1,6 @@
 # services/idp: Motor de procesamiento inteligente de documentos
 
-Servicio interno (FastAPI, Python 3.12, `uv`) que valida los documentos de un expediente de arriendo y devuelve un resultado firmado con EIP-712 para el oráculo. Decisiones: [ADR 0010](../../docs/adr/0010-stack-ia.md) (stack de IA), [ADR 0012](../../docs/adr/0012-extractor-dual.md) (extractor dual) y [ADR 0022](../../docs/adr/0022-corpus-sintetico-forense-y-mlflow.md) (análisis forense y evaluación). Resultados medidos: [`docs/ia/README.md`](../../docs/ia/README.md).
+Servicio interno (FastAPI, Python 3.12, `uv`) que valida los documentos de un expediente de arriendo y devuelve un resultado firmado con EIP-712 para el oráculo. Decisiones: [ADR 0010](../../docs/adr/0010-stack-ia.md) (stack de IA), [ADR 0012](../../docs/adr/0012-extractor-dual.md) (extractor dual) , [ADR 0022](../../docs/adr/0022-corpus-sintetico-forense-y-mlflow.md) (análisis forense y evaluación) y [ADR 0023](../../docs/adr/0023-clasificador-y-ner-verificador.md) (clasificador y NER verificador). Resultados medidos: [`docs/ia/README.md`](../../docs/ia/README.md).
 
 ## Pipeline
 
@@ -14,7 +14,9 @@ flowchart LR
   d --> e[Reglas deterministas<br/>cédula, RUC, vigencia,<br/>coherencia, anclaje OCR]
   c -- anclaje --> e
   h -- indicios --> e
-  e --> f[Política v1 o v2<br/>score y decisión]
+  c -- texto --> m[Clasificador y NER opcionales<br/>ONNX Runtime]
+  m -- tipo y entidades --> e
+  e --> f[Política v1, v2 o v3<br/>score y decisión]
   f --> g[Firma EIP-712]
 ```
 
@@ -26,8 +28,13 @@ flowchart LR
    - metadatos: EXIF `Software` o `Producer` de un editor conocido (0,9), y revisiones incrementales del PDF sin firma digital (0,6).
 
    El estadístico de ELA se calibra con el corpus sintético para un 3 % de falsos positivos (`CalibracionForense`). Cada indicio ≥ 0,5 es una **advertencia** sobre el campo `documento`: manda a revisión humana, nunca rechaza por sí solo.
-5. **Reglas** (`domain/reglas/motor.py`): completitud, formato (módulo 10 de cédula, módulo 11 de RUC, fechas, montos), vigencia (cédula caducada, mayoría de edad, antigüedad de planillas, certificados y roles), coherencia con los datos declarados de la parte, anclaje OCR y, con la política v2, los indicios forenses.
-6. **Política** (`domain/politica.py`): `score = confianza media × 0,9^advertencias`. Cualquier `ERROR` rechaza (score ≤ 0,30). Sin errores, aprueba solo si no hay advertencias y el score es ≥ 0,85; si no, va a revisión humana. Un formato inválido leído con confianza < 0,80 se trata como posible mala lectura (advertencia), no como fraude. La **v2** es la v1 más las advertencias forenses; el número de política va en `modelVersion` (`…/p1` o `…/p2`), así que cada atestación dice con qué reglas se decidió.
+5. **Modelos de texto** (opcionales, `IDP_MODELOS_TEXTO`, `infrastructure/modelos_texto.py`): leen el texto del OCR cuando su confianza es ≥ 0,5, de forma independiente del extractor:
+   - un **clasificador de tipo** de documento: si dice otro tipo con confianza ≥ 0,80, advierte sobre `documento` (archivo equivocado o mal cargado);
+   - un **NER verificador**: si encuentra un campo con confianza ≥ 0,60, ninguna de sus lecturas (ni todas unidas) coincide con el valor extraído y alguna es un valor completo del tipo (una fecha, una cédula de 10 dígitos, un nombre de dos palabras), advierte sobre ese campo. Fechas, períodos y montos se comparan normalizados, y nombres por palabras. Un trozo, como `2026-09-`, no basta para advertir. Detecta los valores intercambiados entre campos, que el anclaje OCR no ve porque ambos valores sí están impresos.
+
+   Cada modelo es una carpeta con `modelo.onnx`, `tokenizer.json` y `modelo.json`, entrenada con `idp-ml entrenar-texto`. Los textos largos se parten en ventanas solapadas.
+6. **Reglas** (`domain/reglas/motor.py`): completitud, formato (módulo 10 de cédula, módulo 11 de RUC, fechas, montos), vigencia (cédula caducada, mayoría de edad, antigüedad de planillas, certificados y roles), coherencia con los datos declarados de la parte, anclaje OCR, con la política v2 los indicios forenses y con la v3 el tipo y la verificación NER.
+7. **Política** (`domain/politica.py`): `score = confianza media × 0,9^advertencias`. Cualquier `ERROR` rechaza (score ≤ 0,30). Sin errores, aprueba solo si no hay advertencias y el score es ≥ 0,85; si no, va a revisión humana. Un formato inválido leído con confianza < 0,80 se trata como posible mala lectura (advertencia), no como fraude. La **v2** es la v1 más las advertencias forenses y la **v3** es la v2 más las de los modelos de texto (exige forense, OCR y ambos modelos). El número de política va en `modelVersion` (`…/p1`, `…/p2` o `…/p3`), así que cada atestación dice con qué reglas se decidió.
 
 ## Estrategias de extracción (`IDP_EXTRACTOR`)
 
@@ -70,7 +77,8 @@ Estos códigos solo se amplían al final: reordenarlos invalidaría atestaciones
 cd services/idp
 uv sync                       # núcleo + herramientas de desarrollo
 uv sync --extra paddle        # PaddleOCR 3 (pesado; opcional)
-uv run pytest --cov=idp       # 145 pruebas, cobertura ≥ 90 %
+uv sync --extra modelos       # ONNX Runtime y tokenizers para IDP_MODELOS_TEXTO
+uv run pytest --cov=idp       # 200 pruebas, cobertura ≥ 90 %
 uv run ruff check src tests && uv run mypy src
 
 # Servidor local (variables IDP_* en el .env de la raíz, ver .env.example)
@@ -79,22 +87,26 @@ uv run uvicorn idp.api.main:crear_app_desde_entorno --factory --reload
 
 Modelo local: `ollama pull qwen2.5vl:7b` y `IDP_LOCAL_URL=http://localhost:11434`.
 
+Imagen de contenedor con extras: `docker build --build-arg EXTRAS="modelos tesseract" .` (el extra `tesseract` instala también `tesseract-ocr-spa`). Los modelos de texto no van en la imagen: se montan como volumen y se apuntan con `IDP_MODELOS_TEXTO=/modelos`, que debe contener `clasificador/` y `ner/`.
+
+Las pruebas de los adaptadores ONNX usan modelos diminutos y deterministas en `tests/fixtures/modelos/`, que se regeneran desde `services/idp-ml` con `uv run python ../idp/tests/fixtures/modelos/generar.py`.
+
 ## Estructura
 
 ```
 src/idp/
   domain/          modelos, puertos, campos por tipo, reglas y política (sin frameworks)
   application/     caso de uso ValidarDocumento y estrategias de extracción (respaldo, consenso)
-  infrastructure/  OpenCV, PaddleOCR, Tesseract, Claude, Ollama, forense (ELA y metadatos), firma EIP-712
+  infrastructure/  OpenCV, PaddleOCR, Tesseract, Claude, Ollama, forense (ELA y metadatos), modelos ONNX, firma EIP-712
   api/             FastAPI y DTO
   contenedor.py    raíz de composición
 ```
 
 ## Siguientes pasos de OE2
 
-Hecho en la 0.10.0: corpus sintético con anotaciones para Label Studio, análisis forense y evaluación en MLflow ([`services/idp-ml`](../idp-ml/README.md)). Pendiente:
+Hecho en la 0.10.0: corpus sintético con anotaciones para Label Studio, análisis forense y evaluación en MLflow ([`services/idp-ml`](../idp-ml/README.md)). En la 0.11.0: clasificador de tipo y NER verificador con PyTorch + Transformers v5, exportados a ONNX (política v3). Pendiente:
 
-- Clasificador de tipo de documento y NER verificador afinados con PyTorch + Transformers v5, exportados a ONNX.
+- Afinar RoBERTa-BNE con el workflow «Entrenamiento de modelos de texto» y fijar los umbrales de la v3 con esos modelos.
 - Docling para PDF nativos (texto sin OCR).
 - Forense de segunda generación para las ediciones que sobreviven a imprimir y escanear: doble cuantización DCT y detectores profundos (CAT-Net, TruFor).
 - Evaluación con documentos reales del piloto (solo con el modelo local) y comparación de Claude, el modelo local y el consenso.

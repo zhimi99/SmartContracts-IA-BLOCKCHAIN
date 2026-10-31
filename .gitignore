@@ -22,8 +22,11 @@ packages/contracts/broadcast/
 mlruns/
 mlflow.db
 *.onnx
+!services/idp/tests/fixtures/modelos/*/modelo.onnx
 datasets/raw/
 services/idp-ml/corpus*/
+services/idp-ml/modelos*/
+services/idp-ml/resultados/
 
 # Entorno y secretos
 .env

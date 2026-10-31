@@ -66,7 +66,9 @@ class CorridaLocal:
         self._guardar()
 
     def json(self, contenido: Any, nombre: str) -> None:
-        (self.carpeta / nombre).write_text(json.dumps(contenido, ensure_ascii=False, indent=2), "utf-8")
+        (self.carpeta / nombre).write_text(
+            json.dumps(contenido, ensure_ascii=False, indent=2, default=str), "utf-8"
+        )
 
     def texto(self, contenido: str, nombre: str) -> None:
         (self.carpeta / nombre).write_text(contenido, "utf-8")
