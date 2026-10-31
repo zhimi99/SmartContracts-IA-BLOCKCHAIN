@@ -1043,7 +1043,8 @@ components:
       properties:
         campo:
           type: string
-          examples: [cedula, nombreCompleto, canonMensual]
+          description: Campo del documento al que se refiere el hallazgo, o `documento` si se refiere al archivo completo (por ejemplo, un indicio forense de manipulación).
+          examples: [cedula, nombreCompleto, canonMensual, documento]
         severidad:
           type: string
           enum: [INFO, ADVERTENCIA, ERROR]

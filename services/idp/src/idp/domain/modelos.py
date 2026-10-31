@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
 
+from idp.domain.forense import AnalisisForense
+
 
 class TipoDocumento(StrEnum):
     """Tipos de documento admitidos; el código on-chain es el `uint8 tipo` del esquema EAS."""
@@ -100,6 +102,7 @@ class ContextoValidacion:
     fecha_referencia: date
     declarado: DatosDeclarados = field(default_factory=DatosDeclarados)
     texto_ocr: TextoOcr | None = None
+    forense: AnalisisForense | None = None
 
 
 @dataclass(frozen=True)

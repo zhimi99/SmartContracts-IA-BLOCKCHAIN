@@ -24,6 +24,9 @@ class Configuracion(BaseSettings):
 
     ocr: Literal["ninguno", "paddle", "tesseract"] = "ninguno"
 
+    forense: bool = False
+    """Análisis forense del archivo (ELA y metadatos); activa la política v2."""
+
     firmante_clave_privada: SecretStr
     chain_id: int = 1337
 

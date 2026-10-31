@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
 from idp.domain.campos import especificaciones
+from idp.domain.forense import AnalisisForense, IndicioForense
 from idp.domain.modelos import (
     CampoExtraido,
     DocumentoExtraido,
@@ -112,3 +113,17 @@ class OcrFake:
 
     def reconocer(self, imagen: ImagenDocumento) -> TextoOcr:
         return self._lectura
+
+
+class ForenseFake:
+    def __init__(self, *indicios: IndicioForense) -> None:
+        self._analisis = AnalisisForense(indicios)
+        self.llamadas: list[tuple[int, str]] = []
+
+    @property
+    def version(self) -> str:
+        return "forense-fake"
+
+    def analizar(self, contenido: bytes, media_type: str) -> AnalisisForense:
+        self.llamadas.append((len(contenido), media_type))
+        return self._analisis

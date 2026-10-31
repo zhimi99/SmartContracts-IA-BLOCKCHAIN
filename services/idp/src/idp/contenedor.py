@@ -8,10 +8,12 @@ import httpx
 from idp.application.extractores_compuestos import ExtractorConRespaldo, ExtractorConsenso
 from idp.application.validar_documento import ValidarDocumento
 from idp.config import Configuracion
+from idp.domain.politica import POLITICA_V2, PoliticaValidacion
 from idp.domain.puertos import ExtractorPort, OcrPort
 from idp.infrastructure.extractores.claude import ExtractorClaude
 from idp.infrastructure.extractores.local import ExtractorLocal
 from idp.infrastructure.firmante_eip712 import FirmanteEip712, a_bytes32
+from idp.infrastructure.forense.analizador import AnalizadorForense
 from idp.infrastructure.preprocesamiento_opencv import PreprocesadorOpenCV
 
 
@@ -49,11 +51,14 @@ def construir_ocr(cfg: Configuracion) -> OcrPort | None:
 
 
 def construir_caso_uso(cfg: Configuracion) -> ValidarDocumento:
+    forense = AnalizadorForense() if cfg.forense else None
     caso = ValidarDocumento(
         preprocesador=PreprocesadorOpenCV(),
         extractor=construir_extractor(cfg),
         firmante=FirmanteEip712(cfg.firmante_clave_privada.get_secret_value(), cfg.chain_id),
         ocr=construir_ocr(cfg),
+        politica=POLITICA_V2 if forense else PoliticaValidacion(),
+        forense=forense,
     )
     a_bytes32(caso.model_version)  # falla al arrancar, no en la primera validación
     return caso

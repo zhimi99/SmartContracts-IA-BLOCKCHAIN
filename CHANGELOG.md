@@ -6,6 +6,30 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.10.0] - 2026-10-31
+
+Primer incremento de IA del OE2: corpus sintético de documentos ecuatorianos, análisis forense del archivo y evaluación reproducible del motor IDP en MLflow.
+
+### Añadido
+
+- **Corpus sintético (`services/idp-ml`, `idp-ml generar`, ADR 0022)**:
+  - cinco plantillas (cédula, contrato de arriendo, rol de pagos, certificado de propiedad y planilla de servicios) con datos ficticios válidos y la leyenda «documento sintético sin validez legal»;
+  - capturas simuladas (archivo digital, escaneo y foto de celular) con una homografía que proyecta también las anotaciones;
+  - fraudes visuales (texto editado, copia-movimiento y foto reemplazada, sobre la captura o antes de imprimir y escanear), semánticos y de suplantación, y documentos ilegibles;
+  - salida con el formato acordado del dataset, más anotaciones por palabra, tareas de Label Studio con preanotaciones y un manifiesto reproducible. El corpus no va a git.
+- **Análisis forense en el motor IDP** (`IDP_FORENSE=true`):
+  - *Error Level Analysis* sobre la tinta del archivo original, incluidos los JPEG incrustados en los PDF;
+  - metadatos: editor conocido en EXIF o `Producer`, y revisiones incrementales del PDF sin firma;
+  - calibrado con el corpus para un 3 % de falsos positivos.
+- **Política de validación v2**: la v1 más una advertencia por cada indicio forense, que manda el documento a revisión humana. `modelVersion` termina en `/p2`.
+- **Evaluación en MLflow** (`idp-ml calibrar-forense | evaluar | evaluar-ocr`): el caso de uso real sobre la partición de prueba, con matriz de decisión, detección por técnica, exactitud por campo, latencia y CER/WER del OCR. Resultados en [`docs/ia/README.md`](docs/ia/README.md).
+- **CI**: job «Corpus y evaluación IDP (Python)» con ruff, mypy estricto y pruebas con cobertura mínima del 80 %. OSV-Scanner revisa también `services/idp-ml/uv.lock`.
+
+### Cambiado
+
+- El contrato OpenAPI documenta `documento` como campo de un hallazgo que se refiere al archivo completo.
+- El adaptador de Tesseract corta cada página a los 30 s y la trata como sin texto: con una captura muy ruidosa podía tardar varios minutos por página.
+
 ## [0.9.0] - 2026-10-30
 
 Primer incremento de seguridad tras el OE4: la clave del oráculo sale del entorno y queda custodiada en HashiCorp Vault. KMS y HSM en la nube quedan documentados como trabajo futuro.
@@ -278,7 +302,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.6.0...v0.7.0

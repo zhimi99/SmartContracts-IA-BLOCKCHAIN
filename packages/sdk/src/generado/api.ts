@@ -504,9 +504,11 @@ export interface components {
         };
         Hallazgo: {
             /**
+             * @description Campo del documento al que se refiere el hallazgo, o `documento` si se refiere al archivo completo (por ejemplo, un indicio forense de manipulación).
              * @example cedula
              * @example nombreCompleto
              * @example canonMensual
+             * @example documento
              */
             campo: string;
             /** @enum {string} */

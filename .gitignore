@@ -18,10 +18,12 @@ packages/contracts/out/
 packages/contracts/cache/
 packages/contracts/broadcast/
 
-# ML
+# ML: corridas de MLflow, modelos y corpus (el dataset nunca va a git; ver dataset/LEEME.md)
 mlruns/
+mlflow.db
 *.onnx
 datasets/raw/
+services/idp-ml/corpus*/
 
 # Entorno y secretos
 .env

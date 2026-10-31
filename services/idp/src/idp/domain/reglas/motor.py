@@ -40,6 +40,7 @@ def evaluar(
     hallazgos.extend(_vigencia(documento, contexto.fecha_referencia, politica))
     hallazgos.extend(_coherencia(documento, contexto, politica))
     hallazgos.extend(_anclaje_ocr(documento, contexto, politica))
+    hallazgos.extend(_forense(contexto, politica))
     return hallazgos
 
 
@@ -193,6 +194,22 @@ def _anclaje_ocr(
                 )
             )
     return hallazgos
+
+
+def _forense(contexto: ContextoValidacion, politica: PoliticaValidacion) -> list[Hallazgo]:
+    """Indicios de edición del archivo: van a revisión humana, porque el forense tiene falsos positivos."""
+    if contexto.forense is None or not politica.incluye_forense:
+        return []
+    return [
+        Hallazgo(
+            "documento",
+            Severidad.ADVERTENCIA,
+            f"Posible manipulación del archivo ({indicio.tecnica}): {indicio.detalle}",
+            indicio.puntuacion,
+        )
+        for indicio in contexto.forense.indicios
+        if indicio.puntuacion >= politica.umbral_forense
+    ]
 
 
 def _parse_fecha(valor: str) -> date | None:
