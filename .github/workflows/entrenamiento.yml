@@ -42,6 +42,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: services/idp-ml/uv.lock
       - run: uv sync --frozen --extra entrenamiento
+      - name: Archivos del modelo base
+        if: inputs.base != 'desde-cero'
+        env:
+          BASE: ${{ inputs.base }}
+        run: uv run python -c "import os, huggingface_hub as h; print(h.list_repo_files(os.environ['BASE']))"
       - name: Corpus sintético
         run: uv run idp-ml generar --salida corpus --por-tipo "${{ inputs.por_tipo }}"
       - name: Entrenamiento, exportación ONNX y evaluación
