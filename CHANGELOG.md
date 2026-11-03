@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Workflow manual «Evaluación de modelos de texto»**: con los modelos afinados de una corrida de entrenamiento, compara sobre el mismo corpus la política v2 con la v3 desde cero y la v3 afinada, con alucinaciones simuladas, y deja la tabla en el resumen de la corrida.
+
 ### Cambiado
 
 - El workflow «Entrenamiento de modelos de texto» afina por defecto BETO (`dccuchile/bert-base-spanish-wwm-uncased`). RoBERTa-BNE ya no se puede descargar: `PlanTL-GOB-ES/roberta-base-bne` quedó solo con su README y la copia de BSC-LT está deshabilitada. El workflow muestra los archivos del modelo base antes de entrenar.
