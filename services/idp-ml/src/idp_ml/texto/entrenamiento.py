@@ -4,8 +4,8 @@ Dos puntos de partida:
 
 - `desde-cero`: un tokenizador WordPiece entrenado con el corpus y un BERT pequeño (2 capas, 128
   dimensiones). Se entrena en minutos en CPU y sirve para las pruebas y el desarrollo sin red.
-- un modelo de Hugging Face (por ejemplo `PlanTL-GOB-ES/roberta-base-bne`, RoBERTa del español de la
-  Biblioteca Nacional): se afina en el workflow «Entrenamiento de modelos de texto» del CI.
+- un modelo de Hugging Face (por defecto en el CI, `dccuchile/bert-base-spanish-wwm-uncased`, BETO de la Universidad de Chile):
+  se afina en el workflow «Entrenamiento de modelos de texto».
 
 El resultado es la carpeta que carga `idp.infrastructure.modelos_texto` en el servicio: `modelo.onnx`,
 `tokenizer.json` y `modelo.json`. Requiere el extra `entrenamiento`.
@@ -80,8 +80,8 @@ def tokenizador_preentrenado(base: str) -> Tokenizer:
     """El tokenizador rápido de un modelo de Hugging Face (o de una carpeta local con sus archivos).
 
     Usa `tokenizer.json` si el modelo lo publica. Si no, lo arma desde `vocab.json` y `merges.txt` como el BPE
-    a nivel de bytes de RoBERTa: con `PlanTL-GOB-ES/roberta-base-bne`, `AutoTokenizer` de Transformers v5 no
-    logra crearlo sin `sentencepiece`.
+    a nivel de bytes de RoBERTa. No pasa por `AutoTokenizer`, que en Transformers v5 puede pedir `sentencepiece`
+    para convertir un tokenizador lento.
     """
     completo = _archivo_del_modelo(base, "tokenizer.json")
     if completo is not None:

@@ -6,9 +6,13 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+### Cambiado
+
+- El workflow «Entrenamiento de modelos de texto» afina por defecto BETO (`dccuchile/bert-base-spanish-wwm-uncased`). RoBERTa-BNE ya no se puede descargar: `PlanTL-GOB-ES/roberta-base-bne` quedó solo con su README y la copia de BSC-LT está deshabilitada. El workflow muestra los archivos del modelo base antes de entrenar.
+
 ### Corregido
 
-- **Afinado de RoBERTa-BNE** en el workflow «Entrenamiento de modelos de texto»: `AutoTokenizer` de Transformers v5 no lograba crear el tokenizador de `PlanTL-GOB-ES/roberta-base-bne` sin `sentencepiece`. `idp-ml entrenar-texto` usa ahora el `tokenizer.json` del modelo o, si no lo publica, arma el BPE a nivel de bytes de RoBERTa con `vocab.json` y `merges.txt`.
+- **Tokenizador de un modelo preentrenado**: `idp-ml entrenar-texto` ya no depende de `AutoTokenizer`, que en Transformers v5 puede pedir `sentencepiece`. Usa el `tokenizer.json` del modelo o, si no lo publica, arma el BPE a nivel de bytes de RoBERTa con `vocab.json` y `merges.txt`, y da un error claro si no hay ninguno.
 - El workflow fallaba en verde: el `| tee` ocultaba el error del entrenamiento. Ahora corre con `pipefail`, acepta las copias con ruido como entrada (1 por defecto al afinar, con 3 épocas) y tiene un límite de 350 minutos.
 
 ## [0.11.0] - 2026-10-31

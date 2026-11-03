@@ -7,7 +7,7 @@ on:
     inputs:
       base:
         description: Modelo de Hugging Face, o desde-cero
-        default: PlanTL-GOB-ES/roberta-base-bne
+        default: dccuchile/bert-base-spanish-wwm-uncased
       epocas:
         description: Épocas (vacío = 4 al afinar, 12 desde cero)
         default: "3"
@@ -25,7 +25,7 @@ jobs:
   entrenar:
     name: Clasificador y NER (${{ inputs.base }})
     runs-on: ubuntu-latest
-    # RoBERTa-base en CPU: unas 2 h por los dos modelos con 3 épocas y 1 copia; el límite de un job es 6 h.
+    # Un BERT base en CPU: unas 2 h por los dos modelos con 3 épocas y 1 copia; el límite de un job es 6 h.
     timeout-minutes: 350
     defaults:
       run:
