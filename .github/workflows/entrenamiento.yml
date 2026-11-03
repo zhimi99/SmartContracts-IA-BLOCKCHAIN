@@ -1,7 +1,7 @@
 name: Entrenamiento de modelos de texto
 
 # Afina el clasificador de tipo y el NER verificador (ADR 0023) sobre el corpus sintético y publica los
-# modelos ONNX como artefacto. Se lanza a mano: tarda decenas de minutos en CPU.
+# modelos ONNX como artefacto. Se lanza a mano: tarda unas horas en CPU.
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,10 @@ on:
         default: PlanTL-GOB-ES/roberta-base-bne
       epocas:
         description: Épocas (vacío = 4 al afinar, 12 desde cero)
-        default: ""
+        default: "3"
+      copias:
+        description: Copias con ruido de OCR por texto de entrenamiento
+        default: "1"
       por_tipo:
         description: Documentos sintéticos por tipo
         default: "100"
@@ -22,10 +25,12 @@ jobs:
   entrenar:
     name: Clasificador y NER (${{ inputs.base }})
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    # RoBERTa-base en CPU: unas 2 h por los dos modelos con 3 épocas y 1 copia; el límite de un job es 6 h.
+    timeout-minutes: 350
     defaults:
       run:
         working-directory: services/idp-ml
+        shell: bash  # bash -eo pipefail: un fallo del entrenamiento no lo tapa el `| tee`
     steps:
       - uses: actions/checkout@v4
       - name: Fuentes y Tesseract
@@ -43,10 +48,11 @@ jobs:
         env:
           BASE: ${{ inputs.base }}
           EPOCAS: ${{ inputs.epocas }}
+          COPIAS: ${{ inputs.copias }}
         run: |
           mkdir -p resultados
           uv run idp-ml entrenar-texto --corpus corpus --salida modelos --base "$BASE" \
-            ${EPOCAS:+--epocas "$EPOCAS"} --local resultados | tee resultados/informe-consola.json
+            ${EPOCAS:+--epocas "$EPOCAS"} --copias "${COPIAS:-1}" --local resultados | tee resultados/informe-consola.json
       - name: Resumen
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"

@@ -23,7 +23,7 @@ from typing import Any, Literal
 
 import numpy as np
 import torch
-from tokenizers import Tokenizer, models, normalizers, pre_tokenizers, processors, trainers
+from tokenizers import Tokenizer, decoders, models, normalizers, pre_tokenizers, processors, trainers
 from torch import nn
 
 from idp_ml.texto.datos import ETIQUETAS_NER, TIPOS, TextoEtiquetado
@@ -60,11 +60,7 @@ class Ventana:
 
 def tokenizador(config: ConfigEntrenamiento, textos: Sequence[str]) -> Tokenizer:
     if config.base != DESDE_CERO:
-        from transformers import AutoTokenizer
-
-        rapido = AutoTokenizer.from_pretrained(config.base)
-        backend: Tokenizer = rapido.backend_tokenizer
-        return backend
+        return tokenizador_preentrenado(config.base)
     tok = Tokenizer(models.WordPiece(unk_token="[UNK]"))
     tok.normalizer = normalizers.BertNormalizer(lowercase=True, strip_accents=True)
     # Cada dígito es un token: las cédulas, fechas y montos se leen igual sea cual sea su valor.
@@ -78,6 +74,45 @@ def tokenizador(config: ConfigEntrenamiento, textos: Sequence[str]) -> Tokenizer
         single="[CLS] $A [SEP]", special_tokens=[("[CLS]", cls), ("[SEP]", sep)]
     )
     return tok
+
+
+def tokenizador_preentrenado(base: str) -> Tokenizer:
+    """El tokenizador rápido de un modelo de Hugging Face (o de una carpeta local con sus archivos).
+
+    Usa `tokenizer.json` si el modelo lo publica. Si no, lo arma desde `vocab.json` y `merges.txt` como el BPE
+    a nivel de bytes de RoBERTa: con `PlanTL-GOB-ES/roberta-base-bne`, `AutoTokenizer` de Transformers v5 no
+    logra crearlo sin `sentencepiece`.
+    """
+    completo = _archivo_del_modelo(base, "tokenizer.json")
+    if completo is not None:
+        return Tokenizer.from_file(str(completo))
+    vocabulario, fusiones = _archivo_del_modelo(base, "vocab.json"), _archivo_del_modelo(base, "merges.txt")
+    if vocabulario is None or fusiones is None:
+        raise ValueError(f"{base} no publica tokenizer.json ni vocab.json y merges.txt")
+    tok = Tokenizer(models.BPE.from_file(str(vocabulario), str(fusiones)))
+    tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tok.decoder = decoders.ByteLevel()
+    especiales = ["<s>", "<pad>", "</s>", "<unk>", "<mask>"]
+    tok.add_special_tokens([e for e in especiales if tok.token_to_id(e) is not None])
+    cls, sep = tok.token_to_id("<s>"), tok.token_to_id("</s>")
+    if cls is None or sep is None:
+        raise ValueError(f"{base}: el vocabulario no tiene <s> y </s>")
+    tok.post_processor = processors.RobertaProcessing(("</s>", sep), ("<s>", cls), trim_offsets=True)
+    return tok
+
+
+def _archivo_del_modelo(base: str, nombre: str) -> Path | None:
+    carpeta = Path(base)
+    if carpeta.is_dir():
+        ruta = carpeta / nombre
+        return ruta if ruta.is_file() else None
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import EntryNotFoundError
+
+    try:
+        return Path(hf_hub_download(base, nombre))
+    except EntryNotFoundError:
+        return None
 
 
 def ventanas(
