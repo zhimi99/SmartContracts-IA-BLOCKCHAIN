@@ -1,0 +1,10 @@
+# Finales de línea LF en todo el repositorio, también al clonar en Windows: los scripts de bash, los Dockerfile
+# y las configuraciones se ejecutan en Linux (WSL2 o contenedores) y fallan con CRLF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.onnx binary
+*.zip binary

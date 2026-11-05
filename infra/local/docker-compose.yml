@@ -1,0 +1,144 @@
+# Pila local de punta a punta para probar el módulo en un equipo de desarrollo: API, motor IDP, oráculo,
+# PostgreSQL y Redis. El oráculo se une a la red de infra/besu (4 validadores QBFT) y firma con la cuenta
+# ORACULO de infra/besu/red/red.env. Con Supabase local, docker-compose.supabase.yml une la API a su red.
+# Se opera con infra/local/local.sh (ver infra/local/README.md).
+#
+#   infra/local/local.sh preparar        # .env.local con secretos, claves y direcciones de los contratos
+#   infra/local/local.sh iniciar         # docker compose up -d --build --wait
+#
+# Solo publica puertos en 127.0.0.1. No es una pila de producción: la del gateway está en infra/gateway.
+name: gobernanza-local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gobernanza
+      POSTGRES_PASSWORD: gobernanza
+      POSTGRES_DB: gobernanza
+    # 5433 en el host: evita chocar con un PostgreSQL instalado en Windows o con infra/docker-compose.yml.
+    ports:
+      - "127.0.0.1:${LOCAL_PUERTO_POSTGRES:-5433}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gobernanza"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migraciones:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: gobernanza-api:local
+    command: ["npm", "run", "migrar"]
+    env_file: .env.local
+    environment:
+      DATABASE_URL: postgresql://gobernanza:gobernanza@postgres:5432/gobernanza?schema=gobernanza
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Almacén en disco (API_ALMACEN=disco, sin Supabase): el volumen se crea como root y la API corre como `node`.
+  almacen:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: gobernanza-api:local
+    user: "0:0"
+    command: ["chown", "-R", "node:node", "/datos/almacen"]
+    volumes:
+      - almacen:/datos/almacen
+    depends_on:
+      migraciones:
+        condition: service_completed_successfully
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: gobernanza-api:local
+    env_file: .env.local
+    environment:
+      DATABASE_URL: postgresql://gobernanza:gobernanza@postgres:5432/gobernanza?schema=gobernanza
+      REDIS_URL: redis://redis:6379
+      IDP_URL: http://idp:8000
+    ports:
+      - "127.0.0.1:${LOCAL_PUERTO_API:-3000}:3000"
+    volumes:
+      - almacen:/datos/almacen
+    depends_on:
+      almacen:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      idp:
+        condition: service_started
+    restart: unless-stopped
+
+  idp:
+    build:
+      context: ../../services/idp
+      args:
+        # Tesseract y ONNX Runtime: políticas v2 y v3. PaddleOCR no se incluye por su tamaño.
+        EXTRAS: ${LOCAL_IDP_EXTRAS:-modelos tesseract}
+    image: gobernanza-idp:local
+    env_file: .env.local
+    ports:
+      - "127.0.0.1:${LOCAL_PUERTO_IDP:-8000}:8000"
+    volumes:
+      # Modelos ONNX de la política v3 (clasificador/ y ner/), con IDP_MODELOS_TEXTO=/modelos.
+      - ./modelos:/modelos:ro
+    # Ollama instalado en el host (por ejemplo en Windows, con la GPU): http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  oraculo:
+    build:
+      context: ../..
+      dockerfile: apps/oracle/Dockerfile
+    image: gobernanza-oraculo:local
+    env_file: .env.local
+    environment:
+      DATABASE_URL: postgresql://gobernanza:gobernanza@postgres:5432/gobernanza
+      REDIS_URL: redis://redis:6379
+      ORACULO_RPC_URL: http://besu-1:8545
+    ports:
+      - "127.0.0.1:${LOCAL_PUERTO_ORACULO:-8081}:8081"
+    networks: [default, besu]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # VLM local en Docker, solo con `local.sh iniciar --ollama` (IDP_LOCAL_URL=http://ollama:11434). En CPU tarda
+  # varios minutos por documento; con una GPU NVIDIA conviene instalar Ollama directamente en Windows.
+  ollama:
+    image: ollama/ollama:0.40.13
+    profiles: [ollama]
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+
+networks:
+  # Red de infra/besu (proyecto gobernanza-besu): debe estar levantada con `pnpm red:iniciar`.
+  besu:
+    external: true
+    name: gobernanza-besu_besu
+
+volumes:
+  postgres:
+  almacen:
+  ollama:

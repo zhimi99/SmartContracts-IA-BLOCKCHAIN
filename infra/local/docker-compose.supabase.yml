@@ -1,0 +1,11 @@
+# Se suma a docker-compose.yml cuando la pila usa Supabase local (LOCAL_SUPABASE=1 en .env.local; local.sh lo
+# decide). La API llega a Supabase Storage por la red de Docker que crea la CLI de Supabase
+# (`supabase start` en infra/local/supabase), con SUPABASE_URL=http://supabase_kong_gobernanza-local:8000.
+services:
+  api:
+    networks: [default, supabase]
+
+networks:
+  supabase:
+    external: true
+    name: supabase_network_gobernanza-local
