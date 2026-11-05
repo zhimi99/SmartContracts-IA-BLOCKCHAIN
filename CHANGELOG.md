@@ -8,6 +8,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ### Añadido
 
+- **ADR 0024**: BETO como modelo base de los modelos de texto afinados. Con BETO, la v3 señala el 100 % de las alucinaciones simuladas (v2: 73,7 %; v3 desde cero: 94,7 %) y aprueba el 95,7 % de los válidos, igual que la v2 (v3 desde cero: 80,4 %). El NER sube de 0,61 a 0,97 de F1 con ruido y la falsa alarma por campo baja del 3,3 % al 0,4 %.
 - **Workflow manual «Evaluación de modelos de texto»**: con los modelos afinados de una corrida de entrenamiento, compara sobre el mismo corpus la política v2 con la v3 desde cero y la v3 afinada, con alucinaciones simuladas, y deja la tabla en el resumen de la corrida.
 
 ### Cambiado
