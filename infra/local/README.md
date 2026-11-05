@@ -146,19 +146,22 @@ infra/local/local.sh estado            # contenedores y salud
 
 ### Flujo de punta a punta
 
-Usa el corpus sintético (`corpus-v1.1.zip` en la carpeta del proyecto: datos 100 % ficticios).
+Usa el corpus sintético (`corpus-v1.1.zip` en la carpeta del proyecto: datos 100 % ficticios). También se puede regenerar byte a byte con `idp-ml`, en unos 3 minutos.
 
 ```bash
 unzip corpus-v1.1.zip -d ~/corpus-v1.1
+# o bien: (cd services/idp-ml && uv run idp-ml generar --salida ~/corpus-v1.1 --por-tipo 100)
 infra/local/local.sh demo --corpus ~/corpus-v1.1
 ```
+
+Con el extractor local (Ollama), `iniciar` y `demo` cargan antes el modelo en la GPU. Así la primera petición no agota `IDP_LOCAL_TIMEOUT_S` mientras varios documentos esperan en cola.
 
 La demo recorre el flujo completo:
 
 1. Comprueba la salud de cada servicio.
 2. El arrendador crea un expediente y agrega al arrendatario.
 3. Sube cuatro documentos válidos y vigentes hoy: la cédula y el certificado de propiedad del arrendador, y la cédula y el rol de pagos del arrendatario.
-4. El IDP los valida con la IA y el oráculo los atesta en EAS. Si alguno queda en revisión humana, el administrador lo aprueba con su firma EIP-712. Con `--sin-aprobar-revisiones`, la demo se detiene en ese punto.
+4. El IDP los valida con la IA y el oráculo los atesta en EAS. Si alguno queda en revisión humana, el administrador lo aprueba con su firma EIP-712. Con `--sin-aprobar-revisiones`, la demo se detiene en ese punto. Todos los documentos son VÁLIDOS en el corpus, así que un rechazo es un falso rechazo del extractor. La demo lo informa y la parte sube otro documento del mismo tipo, hasta `--reintentos` veces (2 por omisión). Al final lista los falsos rechazos.
 5. Comprueba la verificación pública de un documento.
 6. Genera el contrato (canon de 450 USD y depósito de 900 USD) y espera a que quede VALIDADO on-chain.
 7. Firman ambas partes y el administrador activa el contrato.

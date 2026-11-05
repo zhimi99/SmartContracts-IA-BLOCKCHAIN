@@ -263,7 +263,26 @@ iniciar() {
     echo "Descargando el modelo de visión en Ollama (unos 6 GB la primera vez)…"
     compose exec -T ollama ollama pull "$(valor IDP_LOCAL_MODELO)"
   fi
+  calentar_modelo
   estado
+}
+
+# Con el extractor local, la primera petición carga el modelo en la GPU y puede agotar IDP_LOCAL_TIMEOUT_S con
+# varios documentos en cola. Se carga antes, desde el contenedor del IDP (la misma ruta de red que usa el motor).
+calentar_modelo() {
+  [[ "$(valor IDP_EXTRACTOR)" =~ ^(local|respaldo|consenso)$ ]] || return 0
+  echo "Cargando $(valor IDP_LOCAL_MODELO) en Ollama ($(valor IDP_LOCAL_URL))…"
+  if compose exec -T idp python - <<'PY'
+import json, os, urllib.request
+url = os.environ["IDP_LOCAL_URL"].rstrip("/") + "/api/generate"
+cuerpo = json.dumps({"model": os.environ["IDP_LOCAL_MODELO"], "keep_alive": "30m"}).encode()
+urllib.request.urlopen(urllib.request.Request(url, cuerpo, {"Content-Type": "application/json"}), timeout=900).read()
+PY
+  then
+    echo "  modelo cargado"
+  else
+    echo "  aviso: no se pudo cargar el modelo. ¿Ollama está abierto y tiene el modelo? (ollama list)" >&2
+  fi
 }
 
 estado() {
@@ -273,7 +292,10 @@ estado() {
 
 registros() { compose logs -f --tail 100 "$@"; }
 
-demo() { node "$DIR/cliente.mjs" demo "$@"; }
+demo() {
+  calentar_modelo
+  node "$DIR/cliente.mjs" demo "$@"
+}
 
 detener() {
   local volumenes=()

@@ -5,7 +5,7 @@
 //   node infra/local/cliente.mjs salud
 //   node infra/local/cliente.mjs token <ADMIN|ARRENDADOR|ARRENDATARIO|AUDITOR>
 //   node infra/local/cliente.mjs validar <TIPO> <archivo> [--nombre "..."] [--identificacion 0102030405]
-//   node infra/local/cliente.mjs demo --corpus <carpeta del corpus sintético> [--sin-aprobar-revisiones]
+//   node infra/local/cliente.mjs demo --corpus <carpeta del corpus sintético> [--sin-aprobar-revisiones] [--reintentos 2]
 //
 // Lee infra/local/.env.local (generado por `local.sh preparar`). Con Supabase local, los tokens son los de Supabase
 // Auth (inicio de sesión de <rol>@bemani.local); sin él, cliente.mjs los firma con el secreto HS256 de la pila.
@@ -284,6 +284,10 @@ async function demo(cfg, opciones) {
   if (!opciones.corpus) throw new ErrorCliente("Falta --corpus <carpeta del corpus sintético descomprimido>");
   const corpus = resolve(opciones.corpus);
   const aprobarRevisiones = !opciones["sin-aprobar-revisiones"];
+  // Todos los documentos de la demo son VÁLIDOS en el corpus: un rechazo es un falso rechazo del extractor (más
+  // probable con un modelo local pequeño). La demo lo registra y sube otro del mismo tipo, como haría la parte.
+  const reintentos = Number(opciones.reintentos ?? 2);
+  if (!Number.isInteger(reintentos) || reintentos < 0) throw new ErrorCliente("--reintentos debe ser un entero ≥ 0");
   const t = {};
   for (const rol of ROLES) t[rol] = await tokenUsuario(cfg, rol);
   const api = (ruta, o = {}) => llamar(`${cfg.apiUrl}${ruta}`, o);
@@ -318,8 +322,8 @@ async function demo(cfg, opciones) {
     ["ARRENDATARIO", "CEDULA"],
     ["ARRENDATARIO", "ROL_DE_PAGOS"],
   ];
-  const subidos = [];
-  for (const [rol, tipo] of plan) {
+  const subidos = new Map();
+  const subir = async (rol, tipo, intento = 0) => {
     const elegido = elegirDelCorpus(corpus, tipo, usados);
     usados.add(elegido.archivo);
     const formulario = await formularioArchivo({ tipo }, elegido.ruta);
@@ -329,22 +333,34 @@ async function demo(cfg, opciones) {
       formulario,
       esperado: [202],
     });
-    subidos.push({ rol, tipo, archivo: elegido.archivo, id: r.cuerpo.id, huella: r.cuerpo.huella });
+    subidos.set(r.cuerpo.id, { rol, tipo, archivo: elegido.archivo, intento });
     console.log(`  ${rol.padEnd(12)} ${tipo.padEnd(22)} ${elegido.archivo}  → ${r.cuerpo.id}`);
-  }
+  };
+  for (const [rol, tipo] of plan) await subir(rol, tipo);
 
   console.log("\n4. Validación con IA y atestación on-chain");
   const leerExpediente = async () =>
     (await api(`/v1/expedientes/${expediente.id}`, { token: t.ADMIN, esperado: [200] })).cuerpo;
   const revisados = new Set();
+  const falsosRechazos = [];
   const final = await hasta("documentos validados y atestados", async () => {
     const e = await leerExpediente();
     for (const d of e.documentos) {
-      if (d.estado === "RECHAZADO") {
+      if (d.estado === "RECHAZADO" && !revisados.has(d.id)) {
+        revisados.add(d.id);
+        const subido = subidos.get(d.id);
         const v = await api(`/v1/documentos/${d.id}/validacion`, { token: t.ADMIN });
-        console.log(`  ✘ ${d.tipo} rechazado: ${d.motivoRechazo ?? ""}`);
+        console.log(`  ✘ ${d.tipo} rechazado (${subido?.archivo ?? d.id}): ${d.motivoRechazo ?? ""}`);
         if (v.codigo === 200) imprimirValidacion(v.cuerpo);
-        throw new ErrorCliente("Un documento fue rechazado: revisa los hallazgos y los registros del IDP");
+        if (!subido || subido.intento >= reintentos) {
+          throw new ErrorCliente("Un documento fue rechazado: revisa los hallazgos y los registros del IDP");
+        }
+        falsosRechazos.push({
+          ...subido,
+          hallazgos: v.codigo === 200 ? v.cuerpo.hallazgos.map((h) => `${h.campo}: ${h.mensaje ?? h.codigo}`) : [],
+        });
+        console.log(`    es VÁLIDO en el corpus (falso rechazo): ${subido.rol} sube otro ${d.tipo}`);
+        await subir(subido.rol, d.tipo, subido.intento + 1);
       }
       if (d.estado === "REVISION_HUMANA" && !revisados.has(d.id)) {
         revisados.add(d.id);
@@ -363,15 +379,20 @@ async function demo(cfg, opciones) {
     }
     return e.estado === "APROBADO" ? e : undefined;
   });
-  for (const d of final.documentos) {
+  const atestados = final.documentos.filter((d) => d.estado === "ATESTADO");
+  for (const d of atestados) {
     const v = (await api(`/v1/documentos/${d.id}/validacion`, { token: t.ADMIN, esperado: [200] })).cuerpo;
     const humano = v.revisionHumana ? ", revisión humana" : "";
     console.log(`  ✔ ${d.tipo.padEnd(22)} ${v.decision} score ${v.score}${humano}  EAS ${d.atestacion?.easUid}`);
     console.log(`    tx ${enlace(d.atestacion?.txHash)}`);
   }
   console.log(`  expediente  ${final.estado}`);
+  if (falsosRechazos.length > 0) {
+    console.log(`  falsos rechazos del extractor: ${falsosRechazos.length}`);
+    for (const f of falsosRechazos) console.log(`    ${f.tipo.padEnd(22)} ${f.archivo}  ${f.hallazgos.join(" · ")}`);
+  }
 
-  const huella = final.documentos[0].huella;
+  const huella = atestados[0].huella;
   const publica = await api(`/v1/verificar/${huella}`, { esperado: [200] });
   console.log(`  verificación pública de ${huella.slice(0, 18)}…: ${JSON.stringify(publica.cuerpo)}`);
 
