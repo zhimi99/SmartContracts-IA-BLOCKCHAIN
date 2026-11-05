@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.12.1] - 2026-11-05
+
+Modelos de texto afinados con BETO en el CI y comparación de punta a punta con el modelo desde cero (ADR 0024).
+
 ### Añadido
 
 - **ADR 0024**: BETO como modelo base de los modelos de texto afinados. Con BETO, la v3 señala el 100 % de las alucinaciones simuladas (v2: 73,7 %; v3 desde cero: 94,7 %) y aprueba el 95,7 % de los válidos, igual que la v2 (v3 desde cero: 80,4 %). El NER sube de 0,61 a 0,97 de F1 con ruido y la falsa alarma por campo baja del 3,3 % al 0,4 %.
@@ -357,7 +361,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...v0.10.0
