@@ -6,6 +6,20 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Pila local de punta a punta** (`infra/local`) para probar el módulo en un equipo de desarrollo, en Windows con WSL2:
+  - Supabase local (CLI 2.122.0) con Auth, Storage y un bucket privado, y usuarios de prueba por rol en `app_metadata.gobernanza_role`;
+  - la API, el motor IDP (Tesseract, forense y ONNX), el oráculo, PostgreSQL y Redis en Compose, con el oráculo en la red Besu de `infra/besu`;
+  - `local.sh preparar | iniciar | estado | registros | demo | detener`. `preparar` genera `.env.local` con secretos aleatorios, la cuenta del oráculo, las direcciones de los contratos, el firmante del IDP y la cuenta custodiada del administrador;
+  - `cliente.mjs` (solo Node 22) con `salud`, `token`, `validar` (un documento directo al IDP) y `demo`, que recorre todo el flujo con el corpus sintético: expediente, validación con IA, atestación EAS, contrato, firmas, activación y pago.
+- `.gitattributes`: finales de línea LF también al clonar en Windows. Con CRLF, los scripts de bash fallan en WSL2 y en los contenedores.
+
+### Corregido
+
+- Motor IDP: `IDP_MODELOS_TEXTO=` vacío, como viene en `.env.example`, se leía como la carpeta actual. Con el forense y un OCR activos, eso activaba la política v3 y el servicio no arrancaba. Ahora vacío desactiva los modelos.
+- README: el inicio rápido arrancaba la API sin cargar `.env`. Ahora apunta a la pila local.
+
 ## [0.11.0] - 2026-10-31
 
 Segundo incremento de IA del OE2: un clasificador de tipo de documento y un NER que verifica, sobre el texto del OCR, los valores que devuelve el extractor.

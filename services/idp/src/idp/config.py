@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +31,12 @@ class Configuracion(BaseSettings):
     modelos_texto: Path | None = None
     """Carpeta con `clasificador/` y `ner/` exportados a ONNX (ADR 0023). Activa la política v3, que además
     requiere `forense` y un OCR."""
+
+    @field_validator("modelos_texto", mode="before")
+    @classmethod
+    def _vacio_es_ninguno(cls, valor: object) -> object:
+        """`IDP_MODELOS_TEXTO=` vacío (como en `.env.example`) desactiva los modelos, no es `Path(".")`."""
+        return None if isinstance(valor, str) and not valor.strip() else valor
 
     firmante_clave_privada: SecretStr
     chain_id: int = 1337
