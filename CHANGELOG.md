@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.12.0] - 2026-11-05
+
+Pila local de punta a punta, validada en un PC con Windows 11, WSL2, Docker Desktop y una RTX 5060. Con el extractor local gratuito (Ollama `qwen2.5vl:7b`), los cuatro documentos de la demo se aprobaron y se atestaron en EAS, el contrato se activó on-chain y el primer pago quedó registrado.
+
 ### Añadido
 
 - **Pila local de punta a punta** (`infra/local`) para probar el módulo en un equipo de desarrollo, en Windows con WSL2:
@@ -339,7 +343,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.8.0...v0.9.0
