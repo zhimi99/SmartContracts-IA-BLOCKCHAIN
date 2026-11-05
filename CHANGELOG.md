@@ -8,6 +8,13 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ### Añadido
 
+- **Pila local de punta a punta** (`infra/local`) para probar el módulo en un equipo de desarrollo, en Windows con WSL2:
+  - Supabase local (CLI 2.122.0) con Auth, Storage y un bucket privado, y usuarios de prueba por rol en `app_metadata.gobernanza_role`;
+  - la API, el motor IDP (Tesseract, forense y ONNX), el oráculo, PostgreSQL y Redis en Compose, con el oráculo en la red Besu de `infra/besu`;
+  - `local.sh preparar | iniciar | estado | registros | demo | detener`. `preparar` genera `.env.local` con secretos aleatorios, la cuenta del oráculo, las direcciones de los contratos, el firmante del IDP y la cuenta custodiada del administrador;
+  - `cliente.mjs` (solo Node 22) con `salud`, `token`, `validar` (un documento directo al IDP) y `demo`, que recorre todo el flujo con el corpus sintético: expediente, validación con IA, atestación EAS, contrato, firmas, activación y pago.
+  - Con el extractor local, `iniciar` y `demo` precargan el modelo de Ollama; la demo informa los falsos rechazos y sube otro documento del mismo tipo (`--reintentos`).
+- `.gitattributes`: finales de línea LF también al clonar en Windows. Con CRLF, los scripts de bash fallan en WSL2 y en los contenedores.
 - **Workflow manual «Evaluación de modelos de texto»**: con los modelos afinados de una corrida de entrenamiento, compara sobre el mismo corpus la política v2 con la v3 desde cero y la v3 afinada, con alucinaciones simuladas, y deja la tabla en el resumen de la corrida.
 
 ### Cambiado
@@ -16,6 +23,9 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ### Corregido
 
+- Motor IDP: `IDP_MODELOS_TEXTO=` vacío, como viene en `.env.example`, se leía como la carpeta actual. Con el forense y un OCR activos, eso activaba la política v3 y el servicio no arrancaba. Ahora vacío desactiva los modelos.
+- Motor IDP: con `qwen2.5vl:7b`, las cédulas impresas como `NNNNNNNNN-N` se leían sin el dígito verificador (9 dígitos) y se rechazaban. La instrucción pedía «10 dígitos sin guiones». Ahora pide conservar el dígito que va tras el guion, y el extractor quita los separadores de cédulas y RUC. Se detectó en la prueba en un PC con Windows y una RTX 5060.
+- README: el inicio rápido arrancaba la API sin cargar `.env`. Ahora apunta a la pila local.
 - **Tokenizador de un modelo preentrenado**: `idp-ml entrenar-texto` ya no depende de `AutoTokenizer`, que en Transformers v5 puede pedir `sentencepiece`. Usa el `tokenizer.json` del modelo o, si no lo publica, arma el BPE a nivel de bytes de RoBERTa con `vocab.json` y `merges.txt`, y da un error claro si no hay ninguno.
 - El workflow fallaba en verde: el `| tee` ocultaba el error del entrenamiento. Ahora corre con `pipefail`, acepta las copias con ruido como entrada (1 por defecto al afinar, con 3 épocas) y tiene un límite de 350 minutos.
 

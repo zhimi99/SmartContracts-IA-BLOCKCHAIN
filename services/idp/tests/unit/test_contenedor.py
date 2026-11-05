@@ -45,6 +45,16 @@ def test_sin_ocr_por_defecto() -> None:
 
 
 @pytest.mark.usefixtures("entorno")
+def test_modelos_de_texto_vacios_quedan_desactivados(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Como en .env.example: la variable presente pero vacía no activa la política v3.
+    monkeypatch.setenv("IDP_MODELOS_TEXTO", "")
+    monkeypatch.setenv("IDP_FORENSE", "true")
+    cfg = Configuracion()
+    assert cfg.modelos_texto is None
+    assert construir_caso_uso(cfg).model_version.endswith("/p2")
+
+
+@pytest.mark.usefixtures("entorno")
 def test_model_version_demasiado_largo_falla_al_arrancar(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IDP_LOCAL_MODELO", "un-modelo-local-con-nombre-muy-largo:70b")
     with pytest.raises(ValueError, match="32 bytes"):

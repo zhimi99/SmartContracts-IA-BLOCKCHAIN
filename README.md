@@ -28,25 +28,28 @@ Ningún dato personal se guarda on-chain (LOPDP). El módulo se integra a la pla
 | [`apps/api`](apps/api/README.md) | API del módulo: expedientes, documentos validados por el IDP y atestados por el oráculo, contratos y pagos on-chain, webhooks firmados (NestJS + Prisma) | OE4 |
 | [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo: atestaciones EAS y operaciones del arriendo en el `LeaseManager`, idempotentes (TypeScript + viem) | OE4 |
 | [`packages/sdk`](packages/sdk/README.md) | SDK TypeScript para la plataforma: cliente tipado generado del contrato, tokens de servicio y verificación de webhooks | OE4 |
-| [`infra`](infra/docker-compose.yml) | Docker Compose local; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md); API Gateway Traefik con la pila de la API en [`infra/gateway`](infra/gateway/README.md); Vault con la cuenta del oráculo en [`infra/vault`](infra/vault/README.md) | Todos |
+| [`infra`](infra/docker-compose.yml) | Pila local de punta a punta con Supabase en [`infra/local`](infra/local/README.md); PostgreSQL y Redis de desarrollo; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md); API Gateway Traefik con la pila de la API en [`infra/gateway`](infra/gateway/README.md); Vault con la cuenta del oráculo en [`infra/vault`](infra/vault/README.md) | Todos |
 | [`pruebas`](pruebas/README.md) | Pruebas de carga, estrés, picos y seguridad (k6, OWASP ZAP, openssl); resultados en [`docs/pruebas`](docs/pruebas/README.md) | OE4 |
 
 ## Inicio rápido
 
-Requisitos: Node 22, pnpm 10, Docker.
+La forma de probar todo el módulo en un equipo es la **pila local de punta a punta** ([`infra/local`](infra/local/README.md)). Incluye Supabase local, la API, el motor IDP con IA real, el oráculo y la red Besu, y trae un flujo de demostración. En Windows se ejecuta dentro de WSL2 con Docker Desktop.
+
+Requisitos: Docker, Node 22, pnpm 10, uv y Foundry.
 
 ```bash
 pnpm install
-cp .env.example .env
-pnpm infra:up                                  # PostgreSQL + Redis
+pnpm red:generar && pnpm red:iniciar && pnpm red:desplegar   # red Besu QBFT y contratos
+ANTHROPIC_API_KEY=... infra/local/local.sh preparar         # Supabase local, usuarios de prueba y .env.local
+infra/local/local.sh iniciar                                 # API, IDP y oráculo
+infra/local/local.sh demo --corpus <corpus sintético>        # expediente → IA → EAS → contrato → pago
+```
+
+Para trabajar en un servicio por separado, consulta su README. La API y el oráculo no leen `.env` por sí solos: exporta las variables antes (`set -a; source .env; set +a`) o usa la pila local. Las pruebas y validaciones del contrato de la API son:
+
+```bash
 pnpm --filter @gobernanza/api-contract lint    # valida el contrato OpenAPI
 pnpm --filter @gobernanza/api-contract test    # valida los esquemas de eventos
-pnpm red:generar && pnpm red:iniciar           # red Besu QBFT de 4 nodos (requiere uv)
-pnpm red:desplegar                             # contratos en la red local
-pnpm --filter @gobernanza/oracle start         # oráculo (variables ORACULO_* en .env)
-                                               # con la clave en Vault: infra/vault/README.md
-pnpm --filter @gobernanza/api migrar           # esquema gobernanza
-pnpm --filter @gobernanza/api build && pnpm --filter @gobernanza/api start   # API en :3000
 ```
 
 Para la pila completa detrás del API Gateway (HTTPS en :8443) y sus pruebas, ver [`infra/gateway`](infra/gateway/README.md) y [`pruebas`](pruebas/README.md).
@@ -54,9 +57,9 @@ Para la pila completa detrás del API Gateway (HTTPS en :8443) y sus pruebas, ve
 ## Estado
 
 - [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1 (v0.1.0)
-- [ ] OE2: motor IA (motor IDP base listo en v0.2.0; faltan clasificador, NER, análisis forense y evaluación)
+- [ ] OE2: motor IA (IDP base en v0.2.0; corpus sintético, forense y MLflow en v0.10.0; clasificador y NER en v0.11.0; falta el modelo afinado y la evaluación con documentos reales)
 - [x] OE3: smart contracts y red Besu QBFT con permisionamiento (v0.2.0)
-- [x] OE4: oráculo, integración y pruebas (oráculo de atestaciones en v0.3.0; revisión humana y revocación en v0.4.0; operaciones del arriendo en v0.5.0; API de integración con documentos de punta a punta en v0.6.0; contratos y pagos en la API y SDK en v0.7.0; API Gateway y pruebas de carga, estrés y seguridad en v0.8.0)
+- [x] OE4: oráculo, integración y pruebas (oráculo de atestaciones en v0.3.0; revisión humana y revocación en v0.4.0; operaciones del arriendo en v0.5.0; API de integración con documentos de punta a punta en v0.6.0; contratos y pagos en la API y SDK en v0.7.0; API Gateway y pruebas de carga, estrés y seguridad en v0.8.0; cuenta del oráculo en Vault en v0.9.0)
 
 ## Versiones
 

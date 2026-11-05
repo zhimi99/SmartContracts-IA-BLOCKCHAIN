@@ -39,6 +39,10 @@ services/idp-ml/resultados/
 infra/data/
 infra/besu/red/
 infra/vault/.secretos/
+infra/local/modelos/*
+!infra/local/modelos/.gitkeep
+infra/local/supabase/.temp/
+infra/local/supabase/.branches/
 
 # Sistema
 .DS_Store

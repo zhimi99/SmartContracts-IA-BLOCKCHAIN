@@ -10,9 +10,9 @@ import pytest
 from idp.domain.errores import ExtraccionFallida
 from idp.domain.modelos import ImagenDocumento, TipoDocumento
 from idp.infrastructure.extractores.claude import BETA_RESPALDO, ExtractorClaude
-from idp.infrastructure.extractores.esquema import INSTRUCCIONES_SISTEMA, modelo_salida
+from idp.infrastructure.extractores.esquema import INSTRUCCIONES_SISTEMA, instruccion_usuario, modelo_salida
 from idp.infrastructure.extractores.local import ExtractorLocal
-from tests.apoyo import CAMPOS_VALIDOS
+from tests.apoyo import CAMPOS_VALIDOS, CEDULA_VALIDA
 
 T = TipoDocumento.PLANILLA_SERVICIOS
 PAGINAS = [ImagenDocumento(b"\x89PNG-1"), ImagenDocumento(b"\x89PNG-2")]
@@ -156,3 +156,34 @@ def test_local_sin_conexion() -> None:
 
     with pytest.raises(ExtraccionFallida):
         _local(manejador).extraer(T, PAGINAS, None)
+
+
+def test_la_instruccion_de_cedula_pide_conservar_el_digito_verificador() -> None:
+    instruccion = instruccion_usuario(TipoDocumento.CEDULA, None)
+    assert "dígito verificador" in instruccion
+    assert "sin guiones" not in instruccion
+    assert "conserva el dígito verificador" in INSTRUCCIONES_SISTEMA
+
+
+@pytest.mark.parametrize(
+    ("leido", "esperado"),
+    [
+        ("171003406-5", CEDULA_VALIDA),
+        (" 171 003 406 5 ", CEDULA_VALIDA),
+        (CEDULA_VALIDA, CEDULA_VALIDA),
+        ("17100340", "17100340"),  # incompleta: la juzgan las reglas, no se completa
+        ("CI 171003406-5", "CI 171003406-5"),  # con letras: se deja tal cual
+    ],
+)
+def test_las_cedulas_se_devuelven_sin_separadores(leido: str, esperado: str) -> None:
+    salida = {
+        nombre: {"valor": leido if nombre == "cedula" else valor, "confianza": 0.95}
+        for nombre, valor in CAMPOS_VALIDOS[TipoDocumento.CEDULA].items()
+    }
+
+    def manejador(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": json.dumps(salida)}})
+
+    doc = _local(manejador).extraer(TipoDocumento.CEDULA, PAGINAS, None)
+    assert doc.valor("cedula") == esperado
+    assert doc.valor("nombreCompleto") == CAMPOS_VALIDOS[TipoDocumento.CEDULA]["nombreCompleto"]
