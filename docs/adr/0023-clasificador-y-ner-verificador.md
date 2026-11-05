@@ -1,6 +1,6 @@
 # ADR 0023: Clasificador de tipo y NER verificador en ONNX (política v3)
 
-- Estado: Aceptada
+- Estado: Aceptada; el modelo base del afinado lo reemplaza la [ADR 0024](0024-beto-como-modelo-base.md) (BETO, porque RoBERTa-BNE ya no se puede descargar)
 - Fecha: 2026-10-31
 - Concreta: el clasificador y el NER previstos en la [ADR 0010](0010-stack-ia.md), sobre el corpus y la evaluación de la [ADR 0022](0022-corpus-sintetico-forense-y-mlflow.md)
 

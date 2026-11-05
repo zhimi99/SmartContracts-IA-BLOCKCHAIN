@@ -106,7 +106,7 @@ src/idp/
 
 Hecho en la 0.10.0: corpus sintético con anotaciones para Label Studio, análisis forense y evaluación en MLflow ([`services/idp-ml`](../idp-ml/README.md)). En la 0.11.0: clasificador de tipo y NER verificador con PyTorch + Transformers v5, exportados a ONNX (política v3). Pendiente:
 
-- Afinar RoBERTa-BNE con el workflow «Entrenamiento de modelos de texto» y fijar los umbrales de la v3 con esos modelos.
+- Medir la latencia y la memoria de los modelos afinados con BETO (ADR 0024) en el equipo del piloto y fijar los umbrales de la v3 con documentos reales.
 - Docling para PDF nativos (texto sin OCR).
 - Forense de segunda generación para las ediciones que sobreviven a imprimir y escanear: doble cuantización DCT y detectores profundos (CAT-Net, TruFor).
 - Evaluación con documentos reales del piloto (solo con el modelo local) y comparación de Claude, el modelo local y el consenso.

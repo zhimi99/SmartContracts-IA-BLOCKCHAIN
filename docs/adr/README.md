@@ -26,4 +26,5 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0020](0020-api-gateway-y-pruebas.md) | API Gateway con Traefik y pruebas de carga, estrés y seguridad | Aceptada |
 | [0021](0021-cuenta-del-oraculo-en-vault.md) | Cuenta del oráculo en HashiCorp Vault con un plugin de firma secp256k1 | Aceptada |
 | [0022](0022-corpus-sintetico-forense-y-mlflow.md) | Corpus sintético, análisis forense calibrado y evaluación en MLflow | Aceptada |
-| [0023](0023-clasificador-y-ner-verificador.md) | Clasificador de tipo y NER verificador en ONNX (política v3) | Aceptada |
+| [0023](0023-clasificador-y-ner-verificador.md) | Clasificador de tipo y NER verificador en ONNX (política v3) | Aceptada; modelo base reemplazado por la 0024 |
+| [0024](0024-beto-como-modelo-base.md) | BETO como modelo base de los modelos de texto afinados | Aceptada |

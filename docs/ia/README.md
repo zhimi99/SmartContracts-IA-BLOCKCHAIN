@@ -135,11 +135,31 @@ Sobre el texto de Tesseract no hay tramos, así que el NER se mide como lo usa l
 - La v3 cubre lo que el anclaje no ve: un valor que sí está impreso, pero en otro campo.
 - Cuesta 3 válidos más de 46 a revisión. El OCR ya cuesta más: sin OCR la v2 aprueba el 96,9 % de los válidos ([punta a punta](#caso-de-uso-de-punta-a-punta)), porque el anclaje no encuentra algunos nombres mal leídos.
 - Subir el umbral del NER empeora: deja fuera trozos poco seguros que completaban la lectura correcta.
-- Pocos casos (19 alterados): un documento mueve la tasa 5 puntos. El afinado de RoBERTa-BNE en el CI y los documentos reales deben confirmar los umbrales.
+- Pocos casos (19 alterados): un documento mueve la tasa 5 puntos. Los documentos reales deben confirmar los umbrales.
+
+## Modelos de texto afinados con BETO (0.12.1)
+
+RoBERTa-BNE ya no se puede descargar, así que el workflow «Entrenamiento de modelos de texto» afina BETO (`dccuchile/bert-base-spanish-wwm-uncased`, 3 épocas, ~62 min por modelo en el CI). El workflow «Evaluación de modelos de texto» compara las tres políticas sobre el mismo corpus y con el mismo OCR. Detalle en la [ADR 0024](../adr/0024-beto-como-modelo-base.md).
+
+| Medida | Desde cero | BETO |
+| --- | --- | --- |
+| NER, F1 sobre texto impreso / con ruido | 0,87 / 0,61 | 1,00 / 0,97 |
+| NER sobre Tesseract: coincide / falsa alarma | 83,7 % / 3,3 % | 93,8 % / 0,4 % |
+| Clasificador sobre Tesseract | 97,8 % | 97,8 % |
+
+| Política (corrida del CI) | Alucinaciones señaladas | Intercambios | Válidos aprobados | Fraudes detectados |
+| --- | --- | --- | --- | --- |
+| v2 | 73,7 % | 1/3 | 95,7 % | 69,2 % |
+| v3 desde cero | 94,7 % | 3/3 | 80,4 % | 69,2 % |
+| v3 con BETO | **100 %** | **3/3** | **95,7 %** | 69,2 % |
+
+- Con BETO, la v3 señala todas las alucinaciones simuladas y no envía a revisión ningún válido más que la v2.
+- Las tasas de decisión de esta corrida no se comparan con las de la tabla anterior: corrió con el Tesseract del CI y con la lectura de cédulas de la 0.12.0. Solo se comparan las filas de una misma corrida.
+- Un F1 de 1,00 sobre texto impreso refleja un corpus de plantillas. Hace falta confirmarlo con documentos reales.
 
 ## Límites y trabajo futuro
 
 - **Tamaño y origen.** Son 95 documentos de prueba sintéticos: un fraude más o menos mueve la tasa 4 puntos. Las cifras deben confirmarse con los documentos reales del piloto, que solo se evalúan con el modelo local (ADR 0005).
 - **Ediciones lavadas.** Editar el original y luego imprimirlo y escanearlo borra la huella de píxel. Para esos casos: doble cuantización DCT, detectores profundos (CAT-Net, TruFor) y un juez VLM de inconsistencias visuales.
 - **Extractores reales.** Falta medir Claude, el modelo local y el consenso con el mismo corpus: exactitud por campo, latencia y costo.
-- **Modelos de texto.** Afinar RoBERTa-BNE con el workflow del CI, entrenar con más texto (o con texto real anotado en Label Studio) y repetir la evaluación de alucinaciones con los extractores reales.
+- **Modelos de texto.** Medir la latencia y la memoria de BETO (~420 MB por modelo) en el equipo del piloto, entrenar con texto real anotado en Label Studio y repetir la evaluación de alucinaciones con los extractores reales.
