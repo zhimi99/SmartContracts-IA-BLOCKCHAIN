@@ -15,7 +15,13 @@ from idp_ml.evaluacion.seguimiento import CorridaLocal
 from idp_ml.sintetico.corpus import Muestra
 from idp_ml.texto import evaluacion
 from idp_ml.texto.datos import ETIQUETAS_NER, TextoEtiquetado, aumentar, con_ruido, desde_corpus
-from idp_ml.texto.entrenamiento import ConfigEntrenamiento, _etiquetas_tokens, entrenar, exportar
+from idp_ml.texto.entrenamiento import (
+    ConfigEntrenamiento,
+    _etiquetas_tokens,
+    entrenar,
+    exportar,
+    tokenizador_preentrenado,
+)
 from idp_ml.texto.flujo import ConfigFlujo, ejecutar
 
 
@@ -61,6 +67,33 @@ def test_etiquetas_bio_por_token() -> None:
         "I-cedula",
         "-",
     ]
+
+
+def test_tokenizador_estilo_roberta_desde_vocab_y_merges(tmp_path: Path) -> None:
+    from tokenizers import Tokenizer, models, pre_tokenizers, trainers
+
+    # Un BPE a nivel de bytes con solo vocab.json y merges.txt, como publica roberta-base-bne.
+    bpe = Tokenizer(models.BPE())
+    bpe.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    entrenador = trainers.BpeTrainer(
+        vocab_size=300,
+        special_tokens=["<s>", "<pad>", "</s>", "<unk>", "<mask>"],
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+    )
+    bpe.train_from_iterator(["CONTRATO DE ARRENDAMIENTO JUAN PEREZ CI 1710034065"] * 5, entrenador)
+    bpe.model.save(str(tmp_path))
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["merges.txt", "vocab.json"]
+
+    tok = tokenizador_preentrenado(str(tmp_path))
+    texto = "JUAN PEREZ CI 1710034065"
+    codificado = tok.encode(texto)
+    assert codificado.tokens[0] == "<s>" and codificado.tokens[-1] == "</s>"
+    tramos = [texto[a:b] for a, b in codificado.offsets if b > a]
+    assert "".join(tramos).replace(" ", "") == texto.replace(" ", "")
+    assert all(not t.startswith(" ") for t in tramos)  # trim_offsets: el espacio no entra en el tramo
+    (tmp_path / "vacia").mkdir()
+    with pytest.raises(ValueError, match=r"vocab\.json"):
+        tokenizador_preentrenado(str(tmp_path / "vacia"))
 
 
 def test_tramos_del_corpus(corpus_pequeno: tuple[Path, list[Muestra]]) -> None:

@@ -1,0 +1,88 @@
+name: Evaluación de modelos de texto
+
+# Compara, sobre el mismo corpus sintético, la política v2 con la v3 usando el modelo desde cero y los modelos
+# afinados que publicó una corrida de «Entrenamiento de modelos de texto» (ADR 0023). Se lanza a mano.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Id de la corrida de «Entrenamiento de modelos de texto» con los modelos afinados
+        required: true
+      por_tipo:
+        description: Documentos sintéticos por tipo (el mismo valor que en el entrenamiento)
+        default: "100"
+      alucinacion:
+        description: Proporción de documentos con un campo alterado por el extractor de referencia
+        default: "0.3"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  evaluar:
+    name: v2 frente a v3 (desde cero y afinado)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: services/idp-ml
+        shell: bash
+    env:
+      MLFLOW_DISABLE_AGENT_HINT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fuentes y Tesseract
+        run: >-
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends
+          fonts-dejavu-core fonts-liberation tesseract-ocr tesseract-ocr-spa
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/idp-ml/uv.lock
+      - run: uv sync --frozen --extra entrenamiento
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: modelos-texto-*
+          merge-multiple: true
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: services/idp-ml/afinado
+      - name: Corpus sintético
+        run: uv run idp-ml generar --salida corpus --por-tipo "${{ inputs.por_tipo }}"
+      - name: Modelo desde cero sobre el mismo corpus
+        run: |
+          mkdir -p resultados/cero
+          uv run idp-ml entrenar-texto --corpus corpus --salida cero --local resultados/cero > resultados/cero-consola.json
+      - name: Alucinaciones simuladas con v2, v3 desde cero y v3 afinado
+        env:
+          OMP_THREAD_LIMIT: "1"
+          ALUCINACION: ${{ inputs.alucinacion }}
+        run: |
+          comun=(--corpus corpus --ocr tesseract --alucinacion "$ALUCINACION")
+          uv run idp-ml evaluar "${comun[@]}" --local resultados/p2 > /dev/null &
+          uv run idp-ml evaluar "${comun[@]}" --modelos cero --local resultados/p3-cero > /dev/null &
+          uv run idp-ml evaluar "${comun[@]}" --modelos afinado/modelos --local resultados/p3-afinado > /dev/null &
+          wait -n && wait -n && wait -n
+      - name: Resumen
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          print("| Medida | v2 | v3 desde cero | v3 afinado |\n| --- | --- | --- | --- |")
+          informes = [json.load(open(f"resultados/{n}/informe.json")) for n in ("p2", "p3-cero", "p3-afinado")]
+          filas = {
+              "Alucinaciones señaladas": lambda i: i["alucinaciones"]["todas"]["senalada"],
+              "Intercambios señalados": lambda i: i["alucinaciones"].get("intercambio", {}).get("senalada", float("nan")),
+              "Válidos aprobados": lambda i: i["decision"]["valido_aprobado"],
+              "Fraudes detectados": lambda i: i["decision"]["fraude_detectado"],
+          }
+          for nombre, valor in filas.items():
+              print(f"| {nombre} | " + " | ".join(f"{valor(i):.3f}" for i in informes) + " |")
+          print(f"\nDocumentos válidos alterados: {informes[0]['alucinaciones']['todas']['n']}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluacion-texto-${{ github.run_number }}
+          path: services/idp-ml/resultados
+          retention-days: 90

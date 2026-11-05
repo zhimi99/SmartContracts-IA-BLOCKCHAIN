@@ -56,11 +56,11 @@ Métricas: matriz etiqueta × decisión, fraude detectado (no aprobado sin revis
 ```bash
 uv sync --extra entrenamiento                                        # PyTorch 2.15 y Transformers 5.22
 uv run idp-ml entrenar-texto --corpus corpus-v1 --salida modelos-v1  # desde cero, ~10 min en 4 CPU
-uv run idp-ml entrenar-texto --corpus corpus-v1 --salida modelos-bne --base PlanTL-GOB-ES/roberta-base-bne
+uv run idp-ml entrenar-texto --corpus corpus-v1 --salida modelos-beto --base dccuchile/bert-base-spanish-wwm-uncased
 ```
 
 - Experimento `idp-texto`. Entrena con la partición de entrenamiento más 3 copias de cada texto con ruido de OCR (O↔0, I↔1, tildes perdidas, letras omitidas, líneas unidas) que conservan los tramos.
-- `--base desde-cero` (por defecto) entrena un tokenizador WordPiece con un token por dígito y un BERT de 2 capas: sirve sin red y en minutos. Con un modelo de Hugging Face lo afina. El workflow manual «Entrenamiento de modelos de texto» del CI afina RoBERTa-BNE y publica los modelos y el informe como artefacto.
+- `--base desde-cero` (por defecto) entrena un tokenizador WordPiece con un token por dígito y un BERT de 2 capas: sirve sin red y en minutos. Con un modelo de Hugging Face lo afina. El workflow manual «Entrenamiento de modelos de texto» del CI afina BETO (`dccuchile/bert-base-spanish-wwm-uncased`) y publica los modelos y el informe como artefacto. RoBERTa-BNE, la primera opción, ya no se puede descargar: `PlanTL-GOB-ES/roberta-base-bne` quedó solo con su README y la copia de BSC-LT está deshabilitada.
 - Exporta a ONNX las carpetas `clasificador/` y `ner/` que carga el servicio con `IDP_MODELOS_TEXTO`. La versión de cada modelo lleva la huella de sus pesos.
 - Evalúa con los modelos ya exportados y los mismos adaptadores del servicio: exactitud del clasificador y F1 por tramo del NER sobre el texto impreso, con y sin ruido, y sobre el texto real de Tesseract la **verificación** por campo (encontrado, coincide y falsa alarma: ninguna lectura coincide y alguna es un valor completo), que es lo que decide la regla de la política v3.
 
