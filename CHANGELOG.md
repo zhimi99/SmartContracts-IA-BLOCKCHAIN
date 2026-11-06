@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.13.0] - 2026-11-06
+
 Frontend del ecosistema: un módulo React para montar en la plataforma BEMANI y una consola de demostración que lo usa con la pila local o con un simulador en el navegador (ADR 0025).
 
 ### Añadido
@@ -383,7 +385,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...v0.11.0
