@@ -76,8 +76,10 @@ function entrada(id: string, etiqueta: string, rol: string): EntradaDirectorio {
 }
 
 export function ProveedorSesion({ children }: { readonly children: ReactNode }) {
-  const [modo, setModoEstado] = useState<Modo>(
-    () => (leer(globalThis.localStorage, CLAVE_MODO) as Modo | null) ?? configuracion.modoInicial,
+  const [modo, setModoEstado] = useState<Modo>(() =>
+    configuracion.demo
+      ? "simulado"
+      : ((leer(globalThis.localStorage, CLAVE_MODO) as Modo | null) ?? configuracion.modoInicial),
   );
   const [simulador] = useState(() => new SimuladorApi({ retardoMs: configuracion.retardoSimuladorMs }));
   const supabase = useMemo<SupabaseClient | null>(

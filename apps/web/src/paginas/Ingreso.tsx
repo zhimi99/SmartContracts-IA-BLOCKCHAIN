@@ -10,7 +10,7 @@ import {
   Server,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { DOMINIO_USUARIOS_PRUEBA } from "../configuracion";
+import { configuracion, DOMINIO_USUARIOS_PRUEBA } from "../configuracion";
 import { useSesion } from "../sesion/sesion";
 
 const ROLES = Object.keys(ROLES_GOBERNANZA) as RolGobernanza[];
@@ -31,7 +31,7 @@ export function Ingreso() {
         <div className="pointer-events-none absolute -top-40 -right-40 size-[36rem] rounded-full bg-sky-500/20 blur-3xl" />
         <div className="flex items-center gap-4">
           <img
-            src="/smartuz-logo.webp"
+            src={`${import.meta.env.BASE_URL}smartuz-logo.webp`}
             alt="Smartuz Digital Transformation"
             className="size-16 rounded-xl object-cover ring-1 ring-white/10"
           />
@@ -74,7 +74,7 @@ export function Ingreso() {
         <div className="w-full max-w-md space-y-6">
           <div className="lg:hidden">
             <img
-              src="/smartuz-logo.webp"
+              src={`${import.meta.env.BASE_URL}smartuz-logo.webp`}
               alt="Smartuz Digital Transformation"
               className="mx-auto size-20 rounded-xl object-cover"
             />
@@ -83,25 +83,27 @@ export function Ingreso() {
             <h2 className="text-2xl font-semibold text-slate-900">Ingresar</h2>
             <p className="mt-1 text-sm text-slate-500">Elija dónde probar el ecosistema.</p>
           </div>
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-200/60 p-1" role="tablist">
-            {(
-              [
-                ["local", "Pila local", Server],
-                ["simulado", "Simulado", FlaskConical],
-              ] as const
-            ).map(([valor, texto, Icono]) => (
-              <button
-                key={valor}
-                type="button"
-                role="tab"
-                aria-selected={modo === valor}
-                onClick={() => setModo(valor)}
-                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${modo === valor ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
-              >
-                <Icono className="size-4" /> {texto}
-              </button>
-            ))}
-          </div>
+          {!configuracion.demo && (
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-200/60 p-1" role="tablist">
+              {(
+                [
+                  ["local", "Pila local", Server],
+                  ["simulado", "Simulado", FlaskConical],
+                ] as const
+              ).map(([valor, texto, Icono]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  role="tab"
+                  aria-selected={modo === valor}
+                  onClick={() => setModo(valor)}
+                  className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${modo === valor ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <Icono className="size-4" /> {texto}
+                </button>
+              ))}
+            </div>
+          )}
           {modo === "local" ? <FormularioLocal /> : <IngresoSimulado />}
         </div>
       </section>

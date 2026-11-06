@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+### Añadido
+
+- Consola web: `VITE_DEMO=1` deja solo el modo simulado y las rutas en memoria, para publicar la demo como página estática.
+
 ## [0.13.0] - 2026-11-06
 
 Frontend del ecosistema: un módulo React para montar en la plataforma BEMANI y una consola de demostración que lo usa con la pila local o con un simulador en el navegador (ADR 0025).
