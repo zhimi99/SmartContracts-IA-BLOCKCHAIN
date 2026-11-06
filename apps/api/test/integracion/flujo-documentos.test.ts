@@ -339,7 +339,8 @@ describe("expediente de arriendo de punta a punta", () => {
     const archivo = pdf();
     const r = await subir(exp.id, arrendador.token, "CEDULA", archivo);
     expect(r.codigo).toBe(202);
-    expect(r.cuerpo).toMatchObject({ tipo: "CEDULA", estado: "RECIBIDO" });
+    const parteArrendador = exp.partes.find((p) => p.rol === "ARRENDADOR");
+    expect(r.cuerpo).toMatchObject({ tipo: "CEDULA", estado: "RECIBIDO", parteId: parteArrendador?.id });
     const documentoId = r.cuerpo.id;
 
     const entrega = await e.receptor.esperar("documento.validado", documentoId);
@@ -594,6 +595,80 @@ describe("rechazos fuera del motor IA", () => {
     expect(fila.rechazoMotivo).toBe("ADMINISTRADOR_NO_AUTORIZADO");
     const exp2 = await expediente(exp.id, arrendador.token);
     expect(exp2.documentos.find((d) => d.id === r.cuerpo.id)?.estado).toBe("ATESTADO");
+  });
+});
+
+describe("bandeja de expedientes", () => {
+  interface Pagina {
+    items: Array<{
+      id: string;
+      estado: string;
+      externalPropertyId: string;
+      documentos: { total: number; porEstado: Record<string, number> };
+      contratoId: string | null;
+    }>;
+    nextCursor: string | null;
+  }
+  const listar = (token: string, consulta = "") =>
+    e.llamar<Pagina>({
+      metodo: "GET",
+      ruta: `/v1/expedientes${consulta}`,
+      token,
+      operacion: "listarExpedientes",
+    });
+
+  it("lista lo que cada uno puede leer, del más reciente al más antiguo, con cursor y filtros", async () => {
+    const arrendador = await e.supabase.usuario("ARRENDADOR");
+    const arrendatario = await e.supabase.usuario("ARRENDATARIO");
+    const ajeno = await e.supabase.usuario("ARRENDADOR");
+    const auditor = await e.supabase.usuario("AUDITOR");
+    const primero = await crearExpediente(arrendador);
+    const segundo = await crearExpediente(arrendador);
+    const tercero = await crearExpediente(arrendador);
+    await agregarParte(segundo.id, arrendador.token, {
+      externalUserId: arrendatario.id,
+      rol: "ARRENDATARIO",
+    });
+    expect((await subir(segundo.id, arrendador.token, "CEDULA", pdf("bandeja"))).codigo).toBe(202);
+    const delAjeno = await crearExpediente(ajeno);
+
+    const propia = await listar(arrendador.token);
+    expect(propia.codigo).toBe(200);
+    expect(propia.cuerpo.items.map((i) => i.id)).toEqual([tercero.id, segundo.id, primero.id]);
+    expect(propia.cuerpo.nextCursor).toBeNull();
+    expect(propia.cuerpo.items[1]?.documentos.total).toBe(1);
+    expect(propia.cuerpo.items[0]?.documentos).toEqual({ total: 0, porEstado: {} });
+
+    expect((await listar(arrendatario.token)).cuerpo.items.map((i) => i.id)).toEqual([segundo.id]);
+
+    const pagina1 = await listar(arrendador.token, "?limit=2");
+    expect(pagina1.cuerpo.items.map((i) => i.id)).toEqual([tercero.id, segundo.id]);
+    const pagina2 = await listar(arrendador.token, `?limit=2&cursor=${pagina1.cuerpo.nextCursor}`);
+    expect(pagina2.cuerpo.items.map((i) => i.id)).toEqual([primero.id]);
+    expect(pagina2.cuerpo.nextCursor).toBeNull();
+
+    const todos = await listar(auditor.token, "?limit=100");
+    expect(todos.cuerpo.items.map((i) => i.id)).toEqual(expect.arrayContaining([primero.id, delAjeno.id]));
+    const porInmueble = await listar(auditor.token, `?externalPropertyId=${primero.externalPropertyId}`);
+    expect(porInmueble.cuerpo.items.map((i) => i.id)).toEqual([primero.id]);
+    const abiertos = await listar(arrendador.token, "?estado=ABIERTO");
+    expect(abiertos.cuerpo.items.map((i) => i.id)).toEqual([tercero.id, primero.id]);
+
+    const deLaPlataforma = await listar(plataforma);
+    expect(deLaPlataforma.codigo).toBe(200);
+    expect(deLaPlataforma.cuerpo.items.map((i) => i.id)).not.toContain(primero.id);
+
+    for (const consulta of [
+      "?cursor=abc",
+      "?limit=0",
+      "?limit=101",
+      "?estado=OTRO",
+      "?externalPropertyId=",
+    ]) {
+      const r = await listar(auditor.token, consulta);
+      expect(r.codigo, consulta).toBe(400);
+    }
+    expect((await e.llamar({ metodo: "GET", ruta: "/v1/expedientes" })).codigo).toBe(401);
   });
 });
 

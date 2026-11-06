@@ -6,6 +6,28 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+Frontend del ecosistema: un módulo React para montar en la plataforma BEMANI y una consola de demostración que lo usa con la pila local o con un simulador en el navegador (ADR 0025).
+
+### Añadido
+
+- **Módulo React montable `@gobernanza/ui`** (`packages/ui`). `<ModuloGobernanza>` se monta bajo `/gobernanza/*` con la URL de la API, el JWT de Supabase y el usuario con su rol. Trae:
+  - la bandeja de expedientes con filtros y la creación de expedientes;
+  - el detalle del expediente: partes, invitaciones, documentos agrupados por parte, subida multipart y el resultado de la IA (decisión, score, hallazgos y campos extraídos);
+  - la revisión humana y la revocación del administrador, la atestación EAS con enlaces a Blockscout y el QR de verificación de cada documento atestado;
+  - el contrato on-chain: generación, firmas EIP-712, confirmación del depósito, pagos, multas, solicitudes de las partes y terminación;
+  - la verificación pública por huella sin sesión y la bitácora de auditoría con su cadena de hashes.
+
+  Usa solo `@gobernanza/sdk`, con `Idempotency-Key` en cada `POST` y seguimiento de las operaciones asíncronas. Se adjunta al GitHub Release junto con el SDK.
+- **Consola de demostración** (`apps/web`) con la marca de Smartuz:
+  - ingreso con los usuarios de prueba de Supabase local y cambio de rol;
+  - estado de la API, el IDP, el oráculo y Supabase, y un recorrido guiado del flujo;
+  - un **modo simulado** que reproduce la API, la IA, el oráculo y la mora en el navegador, para mostrar el flujo sin infraestructura.
+
+  `infra/local/local.sh preparar` genera su `.env.local`, y el proxy de Vite evita el CORS en desarrollo.
+- **`GET /v1/expedientes`**: bandeja de expedientes con paginación por cursor, filtros por estado e inmueble y un resumen con las partes, los documentos por estado y el contrato. El administrador y el auditor ven todos; los demás, los que crearon y aquellos en que son parte.
+- `Documento.parteId`, para agrupar los documentos por parte.
+- CI: job «Frontend» con lint, tipos, pruebas de componentes con cobertura, build y el flujo de punta a punta por rol con Playwright.
+
 ## [0.12.1] - 2026-11-05
 
 Modelos de texto afinados con BETO en el CI y comparación de punta a punta con el modelo desde cero (ADR 0024).

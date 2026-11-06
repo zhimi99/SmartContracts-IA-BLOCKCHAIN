@@ -225,6 +225,38 @@ jobs:
       - run: pnpm --filter @gobernanza/sdk build
       - run: pnpm --filter @gobernanza/sdk pack --pack-destination "$RUNNER_TEMP"
 
+  frontend:
+    name: Frontend (módulo React y consola)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # El módulo compila contra los tipos publicados del SDK.
+      - run: pnpm --filter @gobernanza/sdk build
+      - run: pnpm --filter @gobernanza/ui lint
+      - run: pnpm --filter @gobernanza/ui typecheck
+      - name: Pruebas de componentes (jsdom) con cobertura
+        run: pnpm --filter @gobernanza/ui test:cobertura
+      - run: pnpm --filter @gobernanza/ui build
+      - run: pnpm --filter @gobernanza/web lint
+      - run: pnpm --filter @gobernanza/web build
+      - run: pnpm --filter @gobernanza/web exec playwright install --with-deps chromium
+      - name: Flujo de punta a punta por rol en modo simulado (Playwright)
+        run: pnpm --filter @gobernanza/web e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 7
+
   red-besu:
     name: Red Besu (QBFT)
     runs-on: ubuntu-latest

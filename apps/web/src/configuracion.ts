@@ -1,0 +1,26 @@
+/** Configuración de la consola desde las variables `VITE_*` (ver apps/web/.env.example). */
+export type Modo = "local" | "simulado";
+
+const env = import.meta.env;
+
+export const configuracion = {
+  /** API del módulo: por omisión, el proxy de Vite hacia la pila local (`/api` → :3000). */
+  apiUrl: (env.VITE_GOBERNANZA_API_URL as string | undefined) || "/api",
+  supabaseUrl: ((env.VITE_SUPABASE_URL as string | undefined) || "http://127.0.0.1:54321").replace(
+    /\/+$/,
+    "",
+  ),
+  supabaseAnonKey: (env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? "",
+  exploradorUrl: (env.VITE_EXPLORADOR_URL as string | undefined) || "http://127.0.0.1:3001",
+  supabaseStudioUrl: (env.VITE_SUPABASE_STUDIO_URL as string | undefined) || "http://127.0.0.1:54323",
+  /** Modo con el que abre la consola; se puede cambiar en la pantalla de ingreso. */
+  modoInicial: ((env.VITE_MODO as string | undefined) === "local"
+    ? "local"
+    : env.VITE_SUPABASE_ANON_KEY
+      ? "local"
+      : "simulado") as Modo,
+  /** Milisegundos por paso del simulador (IA y oráculo). */
+  retardoSimuladorMs: Number(env.VITE_SIMULADOR_RETARDO_MS ?? 1500),
+};
+
+export const DOMINIO_USUARIOS_PRUEBA = "bemani.local";

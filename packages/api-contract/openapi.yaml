@@ -43,6 +43,49 @@ tags:
     description: Estado del servicio.
 paths:
   /v1/expedientes:
+    get:
+      tags: [Expedientes]
+      operationId: listarExpedientes
+      summary: Listar los expedientes visibles para quien consulta
+      description: Roles permitidos - Admin y Auditor ven todos; el resto de los usuarios, aquellos en los que es parte o que creó; una cuenta de servicio, los que creó. Del más reciente al más antiguo, con paginación por cursor. Es la bandeja del frontend; el detalle se lee con GET /v1/expedientes/{expedienteId}.
+      security:
+        - supabaseJwt: []
+        - serviceCredentials: []
+      parameters:
+        - name: estado
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstadoExpediente'
+        - name: externalPropertyId
+          in: query
+          description: Solo los expedientes de ese inmueble de la plataforma.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Página de expedientes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ResumenExpediente'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
     post:
       tags: [Expedientes]
       operationId: crearExpediente
@@ -1004,6 +1047,10 @@ components:
         id:
           type: string
           format: uuid
+        parteId:
+          type: string
+          format: uuid
+          description: Parte del expediente dueña del documento.
         tipo:
           $ref: '#/components/schemas/TipoDocumento'
         estado:
@@ -1136,6 +1183,47 @@ components:
         contratoId:
           type: [string, 'null']
           format: uuid
+    ResumenExpediente:
+      type: object
+      required: [id, externalPropertyId, estado, policyVersion, partes, documentos, contratoId, creadoEn, actualizadoEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        externalPropertyId:
+          type: string
+        estado:
+          $ref: '#/components/schemas/EstadoExpediente'
+        policyVersion:
+          type: integer
+        partes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Parte'
+        documentos:
+          type: object
+          description: Cuántos documentos tiene el expediente en cada estado; los estados sin documentos no aparecen.
+          required: [total, porEstado]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            porEstado:
+              type: object
+              propertyNames:
+                $ref: '#/components/schemas/EstadoDocumento'
+              additionalProperties:
+                type: integer
+                minimum: 1
+        contratoId:
+          type: [string, 'null']
+          format: uuid
+        creadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
     MotivoTerminacion:
       type: string
       enum: [FIN_DE_PLAZO, MUTUO_ACUERDO, INCUMPLIMIENTO]

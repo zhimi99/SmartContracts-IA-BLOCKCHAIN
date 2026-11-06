@@ -1,15 +1,23 @@
-import { NoEncontrado } from "../domain/errores.js";
+import { NoEncontrado, SolicitudInvalida } from "../domain/errores.js";
 import {
+  alcanceDeListado,
   autorizarAgregarParte,
   autorizarCreacion,
   autorizarLectura,
   validarNuevaParte,
 } from "../domain/expediente.js";
-import type { Expediente, Parte, RolParte } from "../domain/modelos.js";
+import type { EstadoExpediente, Expediente, Parte, RolParte } from "../domain/modelos.js";
 import { POLITICA_VIGENTE } from "../domain/politica.js";
 import { actor, type Principal } from "../domain/principal.js";
 import type { Dependencias } from "./dependencias.js";
-import { type ExpedienteVista, type ParteVista, vistaExpediente, vistaParte } from "./vistas.js";
+import {
+  type ExpedienteVista,
+  type ParteVista,
+  type ResumenExpedienteVista,
+  vistaExpediente,
+  vistaParte,
+  vistaResumenExpediente,
+} from "./vistas.js";
 
 export interface DatosDeclarados {
   readonly nombreDeclarado?: string;
@@ -86,6 +94,60 @@ export class ObtenerExpediente {
       );
     });
   }
+}
+
+export interface PaginaExpedientes {
+  readonly items: ResumenExpedienteVista[];
+  readonly nextCursor: string | null;
+}
+
+export interface ConsultaExpedientes {
+  readonly estado?: EstadoExpediente;
+  readonly externalPropertyId?: string;
+  readonly cursor?: string;
+  readonly limit: number;
+}
+
+/**
+ * Bandeja de expedientes: del más reciente al más antiguo, con el mismo alcance que la lectura de un expediente.
+ * El cursor es opaco para el cliente: codifica la fecha de creación y el id del último de la página.
+ */
+export class ListarExpedientes {
+  constructor(private readonly d: Dependencias) {}
+
+  async ejecutar(principal: Principal, consulta: ConsultaExpedientes): Promise<PaginaExpedientes> {
+    const antesDe = consulta.cursor === undefined ? undefined : leerCursor(consulta.cursor);
+    const filas = await this.d.uow.ejecutar((r) =>
+      r.expedientes.listar({
+        alcance: alcanceDeListado(principal, actor(principal)),
+        ...(consulta.estado ? { estado: consulta.estado } : {}),
+        ...(consulta.externalPropertyId ? { externalPropertyId: consulta.externalPropertyId } : {}),
+        ...(antesDe ? { antesDe } : {}),
+        limite: consulta.limit + 1,
+      }),
+    );
+    const pagina = filas.slice(0, consulta.limit);
+    const ultimo = pagina.at(-1)?.expediente;
+    return {
+      items: pagina.map((f) => vistaResumenExpediente(f.expediente, f.documentosPorEstado, f.contratoId)),
+      nextCursor: filas.length > consulta.limit && ultimo ? escribirCursor(ultimo) : null,
+    };
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function escribirCursor(expediente: Expediente): string {
+  return Buffer.from(`${expediente.creadoEn.toISOString()}|${expediente.id}`).toString("base64url");
+}
+
+function leerCursor(cursor: string): { creadoEn: Date; id: string } {
+  const [fecha, id, ...resto] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
+  const creadoEn = new Date(fecha ?? "");
+  if (resto.length > 0 || !id || !UUID.test(id) || Number.isNaN(creadoEn.getTime())) {
+    throw new SolicitudInvalida("Cursor inválido");
+  }
+  return { creadoEn, id };
 }
 
 export class AgregarParte {

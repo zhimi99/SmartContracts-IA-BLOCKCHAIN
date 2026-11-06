@@ -28,3 +28,4 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0022](0022-corpus-sintetico-forense-y-mlflow.md) | Corpus sintético, análisis forense calibrado y evaluación en MLflow | Aceptada |
 | [0023](0023-clasificador-y-ner-verificador.md) | Clasificador de tipo y NER verificador en ONNX (política v3) | Aceptada; modelo base reemplazado por la 0024 |
 | [0024](0024-beto-como-modelo-base.md) | BETO como modelo base de los modelos de texto afinados | Aceptada |
+| [0025](0025-modulo-react-montable-y-consola.md) | Módulo React montable en la plataforma (`@gobernanza/ui`), consola de demostración con modo simulado y bandeja de expedientes en la API | Aceptada |

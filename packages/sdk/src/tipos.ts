@@ -16,6 +16,7 @@ export type CrearExpediente = Esquemas["CrearExpediente"];
 export type AgregarParte = Esquemas["AgregarParte"];
 export type Parte = Esquemas["Parte"];
 export type Expediente = Esquemas["Expediente"];
+export type ResumenExpediente = Esquemas["ResumenExpediente"];
 export type Documento = Esquemas["Documento"];
 export type Hallazgo = Esquemas["Hallazgo"];
 export type Validacion = Esquemas["Validacion"];

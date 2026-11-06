@@ -18,7 +18,12 @@ import {
   TerminarContrato,
 } from "./application/contratos.js";
 import type { Dependencias } from "./application/dependencias.js";
-import { AgregarParte, CrearExpediente, ObtenerExpediente } from "./application/expedientes.js";
+import {
+  AgregarParte,
+  CrearExpediente,
+  ListarExpedientes,
+  ObtenerExpediente,
+} from "./application/expedientes.js";
 import { DecidirRevision, ObtenerValidacion } from "./application/revision.js";
 import { RevocarAtestacion } from "./application/revocar-atestacion.js";
 import { SubirDocumento } from "./application/subir-documento.js";
@@ -114,6 +119,7 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
     casos: {
       crearExpediente: new CrearExpediente(d),
       obtenerExpediente: new ObtenerExpediente(d),
+      listarExpedientes: new ListarExpedientes(d),
       agregarParte: new AgregarParte(d),
       subirDocumento: new SubirDocumento(d),
       obtenerValidacion: new ObtenerValidacion(d),

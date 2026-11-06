@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { detectarMime } from "../../../src/domain/archivo.js";
 import { Conflicto, Prohibido } from "../../../src/domain/errores.js";
 import {
+  alcanceDeListado,
   autorizarAgregarParte,
   autorizarCreacion,
   autorizarLectura,
@@ -151,6 +152,25 @@ describe("matriz de permisos", () => {
     expect(() => autorizarLectura(exp, usuario("z", "ARRENDATARIO"), "usuario:z")).toThrow(Prohibido);
     const otro = { ...plataforma, id: "otra" };
     expect(() => autorizarLectura(exp, otro, actor(otro))).toThrow(Prohibido);
+  });
+
+  it("la bandeja muestra todo al administrador y al auditor, y al resto solo lo suyo", () => {
+    expect(alcanceDeListado(usuario("a", "ADMIN"), "usuario:a")).toEqual({ tipo: "todos" });
+    expect(alcanceDeListado(usuario("z", "AUDITOR"), "usuario:z")).toEqual({ tipo: "todos" });
+    expect(alcanceDeListado(usuario("b", "ARRENDATARIO"), "usuario:b")).toEqual({
+      tipo: "propios",
+      actor: "usuario:b",
+      usuarioId: "b",
+    });
+    expect(alcanceDeListado(usuario("c", null), "usuario:c")).toMatchObject({
+      tipo: "propios",
+      usuarioId: "c",
+    });
+    const plataforma = servicio(["expedientes:write"]);
+    expect(alcanceDeListado(plataforma, actor(plataforma))).toEqual({
+      tipo: "propios",
+      actor: "servicio:plataforma",
+    });
   });
 
   it("agregan partes el administrador, el arrendador del expediente y la plataforma", () => {

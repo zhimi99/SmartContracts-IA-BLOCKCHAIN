@@ -26,6 +26,7 @@ import type {
   Bitacora,
   EntradaAuditoria,
   FiltroAuditoria,
+  FiltroExpedientes,
   MensajeSaliente,
   RepositorioContratos,
   RepositorioDocumentos,
@@ -35,6 +36,7 @@ import type {
   RepositorioSuscripciones,
   Repositorios,
   RepositorioValidaciones,
+  ResumenExpediente,
   UnidadDeTrabajo,
 } from "../../domain/puertos.js";
 import { validarSaliente } from "../cola/mensajes.js";
@@ -79,6 +81,45 @@ class ExpedientesPrisma implements RepositorioExpedientes {
       include: { partes: { orderBy: { creadoEn: "asc" } } },
     });
     return fila && aExpediente(fila);
+  }
+
+  async listar(filtro: FiltroExpedientes): Promise<ResumenExpediente[]> {
+    const { alcance, antesDe } = filtro;
+    const condiciones: Prisma.ExpedienteWhereInput[] = [];
+    if (alcance.tipo === "propios") {
+      condiciones.push({
+        OR: [
+          { creadoPor: alcance.actor },
+          ...(alcance.usuarioId ? [{ partes: { some: { externalUserId: alcance.usuarioId } } }] : []),
+        ],
+      });
+    }
+    if (filtro.estado) condiciones.push({ estado: filtro.estado });
+    if (filtro.externalPropertyId) condiciones.push({ externalPropertyId: filtro.externalPropertyId });
+    if (antesDe) {
+      condiciones.push({
+        OR: [{ creadoEn: { lt: antesDe.creadoEn } }, { creadoEn: antesDe.creadoEn, id: { lt: antesDe.id } }],
+      });
+    }
+    const filas = await this.tx.expediente.findMany({
+      where: { AND: condiciones },
+      include: { partes: { orderBy: { creadoEn: "asc" } }, contrato: { select: { id: true } } },
+      orderBy: [{ creadoEn: "desc" }, { id: "desc" }],
+      take: filtro.limite,
+    });
+    if (filas.length === 0) return [];
+    const conteos = await this.tx.documento.groupBy({
+      by: ["expedienteId", "estado"],
+      where: { expedienteId: { in: filas.map((f) => f.id) } },
+      _count: { _all: true },
+    });
+    return filas.map((fila) => ({
+      expediente: aExpediente(fila),
+      documentosPorEstado: Object.fromEntries(
+        conteos.filter((c) => c.expedienteId === fila.id).map((c) => [c.estado, c._count._all]),
+      ),
+      contratoId: fila.contrato?.id ?? null,
+    }));
   }
 
   async bloquear(id: string): Promise<Expediente | null> {

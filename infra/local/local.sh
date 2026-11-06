@@ -229,6 +229,16 @@ ORACULO_FIRMANTES_IDP=${idp_direccion}
 ORACULO_PUERTO=8081
 VARIABLES
 
+  # Consola web (apps/web): el ingreso con los usuarios de prueba usa la clave pública (anon) de Supabase local.
+  if [[ "$supabase" == true ]]; then
+    cat > "$RAIZ/apps/web/.env.local" <<VARIABLES
+# Generado por infra/local/local.sh preparar. No subir al repositorio.
+VITE_MODO=local
+VITE_SUPABASE_URL=$url
+VITE_SUPABASE_ANON_KEY=$anon
+VARIABLES
+  fi
+
   # La cuenta custodiada del administrador se deriva con el mismo código de la API (ADR 0018).
   echo "Construyendo la imagen de la API para derivar la cuenta del administrador…"
   compose build api > /dev/null
@@ -244,6 +254,8 @@ VARIABLES
   echo "  extractor del IDP: $extractor (cámbialo en IDP_EXTRACTOR; con claude agrega ANTHROPIC_API_KEY)"
   echo "  firmante del IDP:  $idp_direccion"
   echo "  administrador:     $admin_direccion"
+  [[ "$supabase" == true ]] && echo "  consola web:       apps/web/.env.local (pnpm --filter @gobernanza/web dev)"
+  return 0
 }
 
 iniciar() {

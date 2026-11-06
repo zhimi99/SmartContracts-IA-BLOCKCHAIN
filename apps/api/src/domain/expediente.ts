@@ -24,6 +24,21 @@ export function autorizarLectura(expediente: Expediente, principal: Principal, a
   throw new Prohibido("No participa en este expediente");
 }
 
+/**
+ * Qué expedientes ve quien los lista; coincide con `autorizarLectura`: el administrador y el auditor, todos; el
+ * resto, aquellos en los que es parte o que creó.
+ */
+export type AlcanceListado =
+  | { readonly tipo: "todos" }
+  | { readonly tipo: "propios"; readonly actor: string; readonly usuarioId?: string };
+
+export function alcanceDeListado(principal: Principal, actorPrincipal: string): AlcanceListado {
+  if (esUsuario(principal, "ADMIN", "AUDITOR")) return { tipo: "todos" };
+  return principal.tipo === "usuario"
+    ? { tipo: "propios", actor: actorPrincipal, usuarioId: principal.id }
+    : { tipo: "propios", actor: actorPrincipal };
+}
+
 /** Agregan partes el administrador, el arrendador del expediente y la plataforma. */
 export function autorizarAgregarParte(expediente: Expediente, principal: Principal): void {
   if (esUsuario(principal, "ADMIN") || tieneScope(principal, "expedientes:write")) return;

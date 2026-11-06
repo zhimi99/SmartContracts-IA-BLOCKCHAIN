@@ -8,7 +8,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Listar los expedientes visibles para quien consulta
+         * @description Roles permitidos - Admin y Auditor ven todos; el resto de los usuarios, aquellos en los que es parte o que creó; una cuenta de servicio, los que creó. Del más reciente al más antiguo, con paginación por cursor. Es la bandeja del frontend; el detalle se lee con GET /v1/expedientes/{expedienteId}.
+         */
+        get: operations["listarExpedientes"];
         put?: never;
         /**
          * Crear un expediente de arrendamiento
@@ -484,6 +488,11 @@ export interface components {
         Documento: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description Parte del expediente dueña del documento.
+             */
+            parteId?: string;
             tipo: components["schemas"]["TipoDocumento"];
             estado: components["schemas"]["EstadoDocumento"];
             /** @description SHA-256 del archivo, para verificar la integridad del almacenamiento. Nunca sale del módulo. */
@@ -557,6 +566,27 @@ export interface components {
             documentos: components["schemas"]["Documento"][];
             /** Format: uuid */
             contratoId?: string | null;
+        };
+        ResumenExpediente: {
+            /** Format: uuid */
+            id: string;
+            externalPropertyId: string;
+            estado: components["schemas"]["EstadoExpediente"];
+            policyVersion: number;
+            partes: components["schemas"]["Parte"][];
+            /** @description Cuántos documentos tiene el expediente en cada estado; los estados sin documentos no aparecen. */
+            documentos: {
+                total: number;
+                porEstado: {
+                    [key: string]: number;
+                };
+            };
+            /** Format: uuid */
+            contratoId: string | null;
+            /** Format: date-time */
+            creadoEn: string;
+            /** Format: date-time */
+            actualizadoEn: string;
         };
         /** @enum {string} */
         MotivoTerminacion: "FIN_DE_PLAZO" | "MUTUO_ACUERDO" | "INCUMPLIMIENTO";
@@ -758,6 +788,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listarExpedientes: {
+        parameters: {
+            query?: {
+                estado?: components["schemas"]["EstadoExpediente"];
+                /** @description Solo los expedientes de ese inmueble de la plataforma. */
+                externalPropertyId?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de expedientes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ResumenExpediente"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
     crearExpediente: {
         parameters: {
             query?: never;
