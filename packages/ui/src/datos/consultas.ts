@@ -49,8 +49,33 @@ export interface FiltrosBandeja {
  */
 function useIntervalo(enCurso: (dato: unknown) => boolean) {
   const { intervaloSeguimientoMs, seguimientoHasta } = useGobernanza();
-  return (consulta: { state: { data: unknown } }) =>
-    enCurso(consulta.state.data) || Date.now() < seguimientoHasta ? intervaloSeguimientoMs : false;
+  return (consulta: { queryHash: string; state: { data: unknown } }) => {
+    if (Date.now() < seguimientoHasta) return intervaloSeguimientoMs;
+    if (!enCurso(consulta.state.data)) return false;
+    return intervaloSinCambios(consulta.queryHash, consulta.state.data, intervaloSeguimientoMs);
+  };
+}
+
+/** Consultas seguidas tras el último cambio del recurso; luego cada `LENTO` intervalos, y después se detiene. */
+const RAPIDO = 60;
+const LENTO = 5;
+const MAXIMO = 300;
+const cambios = new Map<string, { dato: unknown; desde: number }>();
+
+/**
+ * Un recurso «en curso» que no cambia (el oráculo caído, un estado que nunca se resuelve) no se consulta para
+ * siempre: el intervalo se espacia y se detiene; volver a la pestaña o una acción nueva lo reactivan.
+ */
+export function intervaloSinCambios(clave: string, dato: unknown, base: number, ahora = Date.now()) {
+  const previo = cambios.get(clave);
+  if (!previo || previo.dato !== dato) {
+    cambios.set(clave, { dato, desde: ahora });
+    return base;
+  }
+  const quieto = ahora - previo.desde;
+  if (quieto < base * RAPIDO) return base;
+  if (quieto < base * MAXIMO) return base * LENTO;
+  return false;
 }
 
 export function useExpedientes(filtros: FiltrosBandeja) {
@@ -81,9 +106,11 @@ const DOCUMENTO_EN_CURSO = new Set(["RECIBIDO", "PROCESANDO", "APROBADO"]);
 export const expedienteEnCurso = (dato: unknown) =>
   ((dato as Expediente | undefined)?.documentos ?? []).some((d) => DOCUMENTO_EN_CURSO.has(d.estado));
 
-export function useExpediente(id: string) {
+/** `seguir: false` cuando el expediente solo se muestra como contexto (por ejemplo, en la página del contrato). */
+export function useExpediente(id: string, { seguir = true }: { seguir?: boolean } = {}) {
   const { api } = useGobernanza();
-  const refetchInterval = useIntervalo(expedienteEnCurso);
+  const intervalo = useIntervalo(expedienteEnCurso);
+  const refetchInterval = seguir ? intervalo : false;
   return useQuery({
     queryKey: claves.expediente(id),
     queryFn: () =>

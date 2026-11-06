@@ -1,6 +1,15 @@
 import { type ClienteGobernanza, crearCliente } from "@gobernanza/sdk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ConfiguracionGobernanza, UsuarioGobernanza } from "./tipos";
 
 interface ValorContexto {
@@ -28,14 +37,16 @@ export interface PropiedadesProveedor extends ConfiguracionGobernanza {
  * aplica la matriz de permisos; aquí solo se decide qué acciones mostrar.
  */
 export function ProveedorGobernanza({ children, queryClient, ...config }: PropiedadesProveedor) {
-  const [clientePropio] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: 5_000, retry: (fallos, error) => fallos < 2 && !esErrorDeCliente(error) },
-        },
-      }),
-  );
+  // Una caché por usuario: al cambiar de sesión o de rol no debe quedar a la vista nada que el nuevo usuario
+  // no pueda leer (la API responde 403, pero la caché del anterior seguiría mostrando sus datos).
+  const sesion = `${config.usuario.id}|${config.usuario.rol ?? ""}`;
+  const clientePropio = useMemo(() => cacheDeSesion(sesion), [sesion]);
+  // Con el QueryClient del anfitrión, se quitan las consultas del módulo del usuario anterior.
+  const sesionAnterior = useRef(sesion);
+  if (queryClient && sesionAnterior.current !== sesion) {
+    queryClient.removeQueries({ queryKey: ["gobernanza"] });
+  }
+  sesionAnterior.current = sesion;
   const obtenerToken = useRef(config.api.obtenerToken);
   obtenerToken.current = config.api.obtenerToken;
   const { baseUrl, fetch } = config.api;
@@ -72,7 +83,10 @@ export function ProveedorGobernanza({ children, queryClient, ...config }: Propie
   );
   return (
     <QueryClientProvider client={queryClient ?? clientePropio}>
-      <Contexto.Provider value={valor}>{children}</Contexto.Provider>
+      {/* La clave remonta las vistas con cada sesión: ningún panel abierto conserva datos del usuario anterior. */}
+      <Contexto.Provider value={valor}>
+        <Fragment key={sesion}>{children}</Fragment>
+      </Contexto.Provider>
     </QueryClientProvider>
   );
 }
@@ -81,6 +95,15 @@ export function useGobernanza(): ValorContexto {
   const valor = useContext(Contexto);
   if (!valor) throw new Error("useGobernanza debe usarse dentro de <ProveedorGobernanza>");
   return valor;
+}
+
+/** Caché de consultas propia del módulo para una sesión (`usuario|rol`). */
+function cacheDeSesion(_sesion: string): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: 5_000, retry: (fallos, error) => fallos < 2 && !esErrorDeCliente(error) },
+    },
+  });
 }
 
 function esErrorDeCliente(error: unknown): boolean {

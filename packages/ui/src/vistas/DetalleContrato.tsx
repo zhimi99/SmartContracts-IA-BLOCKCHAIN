@@ -77,7 +77,7 @@ export function DetalleContrato({ contratoId }: { readonly contratoId?: string }
 function ContenidoContrato({ contrato }: { readonly contrato: Contrato }) {
   const { usuario } = useGobernanza();
   const rutas = useRutas();
-  const expediente = useExpediente(contrato.expedienteId);
+  const expediente = useExpediente(contrato.expedienteId, { seguir: false });
   const miRol: RolParte | undefined = expediente.data?.partes.find(
     (p) => p.externalUserId === usuario.id,
   )?.rol;

@@ -119,17 +119,21 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
       if (!supabase) return;
       const directorio = leerDirectorio();
       if (ROLES.every((rol) => directorio[rol])) return;
-      const aparte = createClient(configuracion.supabaseUrl, configuracion.supabaseAnonKey, {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-          storageKey: "gobernanza.consola.directorio-auth",
-        },
-      });
+      // Sin un segundo cliente de Supabase (avisaría de varias instancias de GoTrueClient): basta con pedir el
+      // token de cada usuario de prueba a Auth y leer su id, sin guardar la sesión.
       for (const rol of ROLES) {
         const correo = `${rol.toLowerCase()}@${DOMINIO_USUARIOS_PRUEBA}`;
-        const { data } = await aparte.auth.signInWithPassword({ email: correo, password: contrasena });
-        if (data.user) directorio[rol] = { id: data.user.id, correo };
+        try {
+          const r = await fetch(`${configuracion.supabaseUrl}/auth/v1/token?grant_type=password`, {
+            method: "POST",
+            headers: { apikey: configuracion.supabaseAnonKey, "content-type": "application/json" },
+            body: JSON.stringify({ email: correo, password: contrasena }),
+          });
+          const datos = r.ok ? ((await r.json()) as { user?: { id?: string } }) : null;
+          if (datos?.user?.id) directorio[rol] = { id: datos.user.id, correo };
+        } catch {
+          // Supabase no responde: el formulario de invitación acepta el id a mano.
+        }
       }
       escribir(globalThis.localStorage, CLAVE_DIRECTORIO, JSON.stringify(directorio));
     },
