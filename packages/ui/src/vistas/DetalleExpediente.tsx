@@ -397,7 +397,10 @@ function ListaDocumentos({
   readonly documentos: readonly Documento[];
   readonly esMia: boolean;
 }) {
-  const ordenados = [...documentos].sort((a, b) => (b.creadoEn ?? "").localeCompare(a.creadoEn ?? ""));
+  // Los más recientes primero; a igual fecha, por tipo, para que el orden no cambie entre cargas.
+  const ordenados = [...documentos].sort(
+    (a, b) => (b.creadoEn ?? "").localeCompare(a.creadoEn ?? "") || a.tipo.localeCompare(b.tipo),
+  );
   return (
     <ul className="space-y-3">
       {ordenados.map((d) => (

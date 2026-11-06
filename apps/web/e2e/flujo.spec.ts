@@ -140,7 +140,13 @@ test("verifica públicamente un documento atestado por su huella, sin sesión", 
   await como(page, "Administrador");
   await page.getByRole("link", { name: "Expedientes" }).first().click();
   await page.getByText("bemani-torre-b-204").click();
-  await page.getByRole("button", { name: "QR" }).first().click();
+  // El QR de la cédula del arrendador: el resto de la prueba verifica ese tipo de documento.
+  const arrendador = page.locator("section", { hasText: "Documentos del arrendador" });
+  await arrendador
+    .locator("li")
+    .filter({ hasText: "Cédula de identidad" })
+    .getByRole("button", { name: "QR" })
+    .click();
   const qr = page.getByRole("dialog", { name: "QR de verificación pública" });
   await expect(qr.locator("svg title", { hasText: "QR de verificación" })).toHaveCount(1);
   const enlace = await qr.getByRole("link", { name: "Abrir la verificación" }).getAttribute("href");

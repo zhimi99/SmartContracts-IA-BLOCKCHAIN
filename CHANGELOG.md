@@ -10,6 +10,13 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 - Consola web: `VITE_DEMO=1` deja solo el modo simulado y las rutas en memoria, para publicar la demo como página estática.
 
+### Corregido
+
+- **Privacidad en el módulo React**: al cambiar de usuario o de rol, la caché de consultas seguía mostrando datos del usuario anterior, por ejemplo los campos extraídos por la IA de un documento ajeno, aunque la API respondiera 403. Ahora cada sesión tiene su propia caché y las vistas se vuelven a montar.
+- **Consultas sin fin**: la página del contrato ya no consulta el expediente en bucle. Un recurso «en curso» que no cambia se consulta cada 2 s durante 2 minutos, después cada 10 s, y se deja de consultar a los 10 minutos; volver a la pestaña o hacer una acción nueva lo reactiva.
+- Consola web: un solo cliente de Supabase. Los ids de los usuarios de prueba se leen con una llamada directa a Auth, sin un segundo `GoTrueClient`.
+- El orden de los documentos con la misma fecha es fijo (por tipo). La prueba de punta a punta de la verificación pública fallaba a veces por ese orden.
+
 ## [0.13.0] - 2026-11-06
 
 Frontend del ecosistema: un módulo React para montar en la plataforma BEMANI y una consola de demostración que lo usa con la pila local o con un simulador en el navegador (ADR 0025).
