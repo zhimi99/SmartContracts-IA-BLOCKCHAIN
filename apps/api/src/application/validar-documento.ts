@@ -28,11 +28,12 @@ export class ValidarDocumento {
 
   async ejecutar(documentoId: string): Promise<Documento["estado"] | "OMITIDO"> {
     const { uow, reloj, idp } = this.d;
+    // Con el mismo bloqueo que `rechazar` y `registrar`: sin él, un rechazo concurrente (la cola agotó los
+    // reintentos de otro trabajo) se pisaría con PROCESANDO después de emitir su webhook.
     const previo = await uow.ejecutar(async (r) => {
-      const documento = await r.documentos.buscar(documentoId);
-      if (!documento || !puedeValidarse(documento)) return null;
-      const expediente = await r.expedientes.buscar(documento.expedienteId);
-      if (!expediente) return null;
+      const contexto = await this.bloquear(r, documentoId);
+      if (!contexto || !puedeValidarse(contexto.documento)) return null;
+      const { documento, expediente } = contexto;
       const enCurso = iniciarValidacion(documento, reloj.ahora());
       await r.documentos.actualizar(enCurso);
       return { documento: enCurso, expediente };

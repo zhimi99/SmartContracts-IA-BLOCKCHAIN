@@ -30,6 +30,10 @@ Frontend del ecosistema: un módulo React para montar en la plataforma BEMANI y 
 - `Documento.parteId`, para agrupar los documentos por parte.
 - CI: job «Frontend» con lint, tipos, pruebas de componentes con cobertura, build y el flujo de punta a punta por rol con Playwright.
 
+### Corregido
+
+- **Carrera al validar un documento**: el primer paso de `validar-documento` leía el documento sin bloquear el expediente. Si otro trabajo de la misma cola agotaba sus reintentos y lo rechazaba a la vez, el rechazo se pisaba con `PROCESANDO` después de emitir `documento.rechazado`. Ahora toma el mismo bloqueo que el rechazo y el registro del resultado.
+
 ## [0.12.1] - 2026-11-05
 
 Modelos de texto afinados con BETO en el CI y comparación de punta a punta con el modelo desde cero (ADR 0024).
