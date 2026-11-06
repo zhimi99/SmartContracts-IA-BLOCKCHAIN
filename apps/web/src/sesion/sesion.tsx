@@ -75,6 +75,14 @@ function entrada(id: string, etiqueta: string, rol: string): EntradaDirectorio {
     : { id, etiqueta };
 }
 
+/**
+ * Un solo cliente de Supabase para toda la consola, creado al cargar el módulo: dentro de un hook, StrictMode lo
+ * crearía dos veces en desarrollo y Supabase avisaría de varias instancias de GoTrueClient.
+ */
+const SUPABASE: SupabaseClient | null = configuracion.supabaseAnonKey
+  ? createClient(configuracion.supabaseUrl, configuracion.supabaseAnonKey)
+  : null;
+
 export function ProveedorSesion({ children }: { readonly children: ReactNode }) {
   const [modo, setModoEstado] = useState<Modo>(() =>
     configuracion.demo
@@ -82,13 +90,7 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
       : ((leer(globalThis.localStorage, CLAVE_MODO) as Modo | null) ?? configuracion.modoInicial),
   );
   const [simulador] = useState(() => new SimuladorApi({ retardoMs: configuracion.retardoSimuladorMs }));
-  const supabase = useMemo<SupabaseClient | null>(
-    () =>
-      configuracion.supabaseAnonKey
-        ? createClient(configuracion.supabaseUrl, configuracion.supabaseAnonKey)
-        : null,
-    [],
-  );
+  const supabase = SUPABASE;
   const [supa, setSupa] = useState<Session | null>(null);
   const [rolSimulado, setRolSimulado] = useState<RolGobernanza | null>(
     () => leer(globalThis.sessionStorage, CLAVE_SIMULADO) as RolGobernanza | null,
@@ -106,7 +108,7 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
     });
     const { data } = supabase.auth.onAuthStateChange((_evento, sesion) => setSupa(sesion));
     return () => data.subscription.unsubscribe();
-  }, [supabase]);
+  }, []);
 
   const setModo = useCallback((nuevo: Modo) => {
     escribir(globalThis.localStorage, CLAVE_MODO, nuevo);
@@ -114,31 +116,28 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
   }, []);
 
   /** Aprende los ids de los usuarios de prueba para ofrecerlos al invitar partes. */
-  const aprenderDirectorio = useCallback(
-    async (contrasena: string) => {
-      if (!supabase) return;
-      const directorio = leerDirectorio();
-      if (ROLES.every((rol) => directorio[rol])) return;
-      // Sin un segundo cliente de Supabase (avisaría de varias instancias de GoTrueClient): basta con pedir el
-      // token de cada usuario de prueba a Auth y leer su id, sin guardar la sesión.
-      for (const rol of ROLES) {
-        const correo = `${rol.toLowerCase()}@${DOMINIO_USUARIOS_PRUEBA}`;
-        try {
-          const r = await fetch(`${configuracion.supabaseUrl}/auth/v1/token?grant_type=password`, {
-            method: "POST",
-            headers: { apikey: configuracion.supabaseAnonKey, "content-type": "application/json" },
-            body: JSON.stringify({ email: correo, password: contrasena }),
-          });
-          const datos = r.ok ? ((await r.json()) as { user?: { id?: string } }) : null;
-          if (datos?.user?.id) directorio[rol] = { id: datos.user.id, correo };
-        } catch {
-          // Supabase no responde: el formulario de invitación acepta el id a mano.
-        }
+  const aprenderDirectorio = useCallback(async (contrasena: string) => {
+    if (!supabase) return;
+    const directorio = leerDirectorio();
+    if (ROLES.every((rol) => directorio[rol])) return;
+    // Sin un segundo cliente de Supabase (avisaría de varias instancias de GoTrueClient): basta con pedir el
+    // token de cada usuario de prueba a Auth y leer su id, sin guardar la sesión.
+    for (const rol of ROLES) {
+      const correo = `${rol.toLowerCase()}@${DOMINIO_USUARIOS_PRUEBA}`;
+      try {
+        const r = await fetch(`${configuracion.supabaseUrl}/auth/v1/token?grant_type=password`, {
+          method: "POST",
+          headers: { apikey: configuracion.supabaseAnonKey, "content-type": "application/json" },
+          body: JSON.stringify({ email: correo, password: contrasena }),
+        });
+        const datos = r.ok ? ((await r.json()) as { user?: { id?: string } }) : null;
+        if (datos?.user?.id) directorio[rol] = { id: datos.user.id, correo };
+      } catch {
+        // Supabase no responde: el formulario de invitación acepta el id a mano.
       }
-      escribir(globalThis.localStorage, CLAVE_DIRECTORIO, JSON.stringify(directorio));
-    },
-    [supabase],
-  );
+    }
+    escribir(globalThis.localStorage, CLAVE_DIRECTORIO, JSON.stringify(directorio));
+  }, []);
 
   const ingresar = useCallback(
     async (correo: string, contrasena: string) => {
@@ -158,7 +157,7 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
         void aprenderDirectorio(contrasena);
       }
     },
-    [supabase, aprenderDirectorio],
+    [aprenderDirectorio],
   );
 
   const ingresarSimulado = useCallback(
@@ -175,7 +174,7 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
     escribir(globalThis.sessionStorage, CLAVE_CONTRASENA, null);
     setRolSimulado(null);
     if (supabase) await supabase.auth.signOut();
-  }, [supabase]);
+  }, []);
 
   const cambiarRol = useCallback(
     async (rol: RolGobernanza) => {
@@ -213,7 +212,7 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
           .filter(([rol, u]) => u && u.id !== supa.user.id && rol !== "ADMIN" && rol !== "AUDITOR")
           .map(([rol, u]) => entrada(u?.id ?? "", u?.correo ?? "", rol)),
     };
-  }, [modo, rolSimulado, simulador, supa, supabase]);
+  }, [modo, rolSimulado, simulador, supa]);
 
   const valor: ValorSesion = {
     sesion,
