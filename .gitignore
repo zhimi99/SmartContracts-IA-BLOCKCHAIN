@@ -60,3 +60,7 @@ apps/api/src/infrastructure/persistencia/prisma/
 
 # Resultados de las pruebas de carga y seguridad (pruebas/README.md)
 pruebas/resultados/
+
+# Consola web: resultados de Playwright
+apps/web/test-results/
+apps/web/playwright-report/

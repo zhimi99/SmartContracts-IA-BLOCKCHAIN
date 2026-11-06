@@ -28,6 +28,8 @@ Ningún dato personal se guarda on-chain (LOPDP). El módulo se integra a la pla
 | [`apps/api`](apps/api/README.md) | API del módulo: expedientes, documentos validados por el IDP y atestados por el oráculo, contratos y pagos on-chain, webhooks firmados (NestJS + Prisma) | OE4 |
 | [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo: atestaciones EAS y operaciones del arriendo en el `LeaseManager`, idempotentes (TypeScript + viem) | OE4 |
 | [`packages/sdk`](packages/sdk/README.md) | SDK TypeScript para la plataforma: cliente tipado generado del contrato, tokens de servicio y verificación de webhooks | OE4 |
+| [`packages/ui`](packages/ui/README.md) | Módulo React montable en el frontend de BEMANI: expedientes, resultado de la IA, revisión humana, contrato on-chain, pagos, verificación pública y auditoría (React + Tailwind + Lucide) | OE4 |
+| [`apps/web`](apps/web/README.md) | Consola de demostración del ecosistema: monta el módulo con la pila local o con un simulador en el navegador | OE4 |
 | [`infra`](infra/docker-compose.yml) | Pila local de punta a punta con Supabase en [`infra/local`](infra/local/README.md); PostgreSQL y Redis de desarrollo; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md); API Gateway Traefik con la pila de la API en [`infra/gateway`](infra/gateway/README.md); Vault con la cuenta del oráculo en [`infra/vault`](infra/vault/README.md) | Todos |
 | [`pruebas`](pruebas/README.md) | Pruebas de carga, estrés, picos y seguridad (k6, OWASP ZAP, openssl); resultados en [`docs/pruebas`](docs/pruebas/README.md) | OE4 |
 
@@ -45,6 +47,8 @@ infra/local/local.sh iniciar                                 # API, IDP y orácu
 infra/local/local.sh demo --corpus <corpus sintético>        # expediente → IA → EAS → contrato → pago
 ```
 
+Para verlo desde el navegador, con cada rol, levanta la consola web ([`apps/web`](apps/web/README.md)): `pnpm --filter @gobernanza/web dev`. Sin la pila, la consola abre en modo simulado.
+
 Para trabajar en un servicio por separado, consulta su README. La API y el oráculo no leen `.env` por sí solos: exporta las variables antes (`set -a; source .env; set +a`) o usa la pila local. Las pruebas y validaciones del contrato de la API son:
 
 ```bash
@@ -59,7 +63,7 @@ Para la pila completa detrás del API Gateway (HTTPS en :8443) y sus pruebas, ve
 - [x] OE1: arquitectura, gobernanza, ADRs, contrato de API v1 (v0.1.0)
 - [ ] OE2: motor IA (IDP base en v0.2.0; corpus sintético, forense y MLflow en v0.10.0; clasificador y NER en v0.11.0; falta el modelo afinado y la evaluación con documentos reales)
 - [x] OE3: smart contracts y red Besu QBFT con permisionamiento (v0.2.0)
-- [x] OE4: oráculo, integración y pruebas (oráculo de atestaciones en v0.3.0; revisión humana y revocación en v0.4.0; operaciones del arriendo en v0.5.0; API de integración con documentos de punta a punta en v0.6.0; contratos y pagos en la API y SDK en v0.7.0; API Gateway y pruebas de carga, estrés y seguridad en v0.8.0; cuenta del oráculo en Vault en v0.9.0)
+- [x] OE4: oráculo, integración y pruebas (oráculo de atestaciones en v0.3.0; revisión humana y revocación en v0.4.0; operaciones del arriendo en v0.5.0; API de integración con documentos de punta a punta en v0.6.0; contratos y pagos en la API y SDK en v0.7.0; API Gateway y pruebas de carga, estrés y seguridad en v0.8.0; cuenta del oráculo en Vault en v0.9.0; módulo React montable y consola de demostración en v0.13.0)
 
 ## Versiones
 

@@ -169,6 +169,16 @@ La demo recorre el flujo completo:
 
 Imprime la decisión y el score de cada documento, el UID de cada atestación y las transacciones, con enlace a Blockscout si está levantado.
 
+### Desde el navegador, con la consola web
+
+`preparar` deja la clave pública de Supabase en `apps/web/.env.local`. Con la pila levantada:
+
+```bash
+pnpm --filter @gobernanza/web dev    # http://localhost:5173
+```
+
+Se ingresa con `<rol>@bemani.local` y `LOCAL_CLAVE_USUARIOS`, y se recorre el mismo flujo de la demo con cada rol, con el resultado de la IA, las atestaciones y los enlaces a Blockscout. Ver [`apps/web`](../../apps/web/README.md).
+
 ### Un documento real, directo al motor IDP
 
 ```bash

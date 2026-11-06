@@ -16,7 +16,7 @@ const ENCABEZADO = /^## \[([^\]]+)\](?: - (\d{4}-\d{2}-\d{2}))?\s*$/;
 const ENLACE = /^\[([^\]]+)\]: (\S+)\s*$/;
 
 /** Paquetes que se adjuntan a cada GitHub Release; su versión es la del módulo. */
-export const PAQUETES_PUBLICADOS = ["packages/sdk/package.json"];
+export const PAQUETES_PUBLICADOS = ["packages/sdk/package.json", "packages/ui/package.json"];
 
 export class ErrorDeVersion extends Error {}
 

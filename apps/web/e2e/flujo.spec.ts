@@ -1,0 +1,174 @@
+import { expect, type Page, test } from "@playwright/test";
+
+/** Entra al modo simulado con un rol, desde cero o cambiando de rol en la barra lateral. */
+async function como(pagina: Page, rol: "Administrador" | "Arrendador" | "Arrendatario" | "Auditor") {
+  const selector = pagina.getByLabel("Rol de gobernanza");
+  if (await selector.isVisible().catch(() => false)) {
+    await selector.selectOption({ label: rol });
+  } else {
+    await pagina.goto("/");
+    await pagina.getByRole("tab", { name: "Simulado" }).click();
+    await pagina.getByRole("button", { name: new RegExp(`Entrar como ${rol.toLowerCase()}`) }).click();
+  }
+  await expect(selector).toHaveValue(
+    { Administrador: "ADMIN", Arrendador: "ARRENDADOR", Arrendatario: "ARRENDATARIO", Auditor: "AUDITOR" }[
+      rol
+    ],
+  );
+}
+
+async function subir(pagina: Page, seccion: string, tipo: string, nombre: string) {
+  const tarjeta = pagina.locator("section", { hasText: seccion });
+  await tarjeta.getByRole("button", { name: "Subir documento" }).click();
+  const dialogo = pagina.getByRole("dialog", { name: "Subir documento" });
+  await dialogo.getByLabel("Tipo de documento").selectOption({ label: tipo });
+  await dialogo.getByLabel("Archivo").setInputFiles({
+    name: nombre,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(`%PDF-1.7\n% ${nombre} ${Math.random()}\n%%EOF\n`),
+  });
+  await dialogo.getByRole("button", { name: "Subir y validar" }).click();
+  await expect(dialogo).toBeHidden();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+});
+
+test("recorre el arriendo de punta a punta con cada rol", async ({ page }) => {
+  const inmueble = `bemani-e2e-${Date.now()}`;
+
+  // Arrendador: crea el expediente, invita al arrendatario y sube sus documentos.
+  await como(page, "Arrendador");
+  await page.getByRole("link", { name: "Expedientes" }).first().click();
+  await page.getByRole("button", { name: "Nuevo expediente" }).click();
+  await page.getByLabel("Id del inmueble en la plataforma").fill(inmueble);
+  await page.getByRole("button", { name: "Crear expediente" }).click();
+  await expect(page.getByRole("heading", { name: inmueble })).toBeVisible();
+  const urlExpediente = page.url();
+
+  await page.getByRole("button", { name: "Invitar" }).click();
+  const invitar = page.getByRole("dialog", { name: "Invitar una parte" });
+  await invitar.getByLabel("Usuario de la plataforma").selectOption({ label: "arrendatario@bemani.local" });
+  await invitar.getByRole("button", { name: "Invitar" }).click();
+  await expect(page.getByText("Documentos del arrendatario")).toBeVisible();
+
+  await subir(page, "Documentos del arrendador", "Cédula de identidad", "cedula.pdf");
+  await subir(page, "Documentos del arrendador", "Certificado de propiedad", "certificado.pdf");
+  await expect(page.getByText("Atestado on-chain")).toHaveCount(2);
+
+  // Arrendatario: una cédula válida y un rol de pagos dudoso que va a revisión humana.
+  await como(page, "Arrendatario");
+  await page.goto(urlExpediente);
+  await subir(page, "Documentos del arrendatario", "Cédula de identidad", "cedula.pdf");
+  await subir(page, "Documentos del arrendatario", "Rol de pagos", "rol-dudoso.pdf");
+  await expect(page.getByText("En revisión humana")).toBeVisible();
+
+  // Administrador: ve el resultado de la IA y aprueba con su firma.
+  await como(page, "Administrador");
+  await page.goto(urlExpediente);
+  await expect(page.getByText("Requiere revisión humana")).toBeVisible();
+  await expect(page.getByText("El NER verificador no confirma el valor leído por el VLM")).toBeVisible();
+  await page.getByRole("button", { name: "Resolver revisión" }).click();
+  const revision = page.getByRole("dialog", { name: "Resolver revisión humana" });
+  await revision.getByLabel("Motivo").fill("Ingreso confirmado con el empleador por teléfono");
+  await revision.getByRole("button", { name: "Aprobar y atestar" }).click();
+  await expect(page.getByText("Atestado on-chain")).toHaveCount(4);
+  await expect(page.getByText("Aprobado", { exact: true })).toBeVisible();
+
+  // Arrendador: genera el contrato; el oráculo lo registra on-chain.
+  await como(page, "Arrendador");
+  await page.goto(urlExpediente);
+  await page.getByRole("button", { name: "Generar contrato" }).click();
+  await expect(page.getByText("Contrato de arriendo")).toBeVisible();
+  await expect(page.getByText("Validado on-chain").first()).toBeVisible();
+  const urlContrato = page.url();
+
+  for (const rol of ["Arrendador", "Arrendatario"] as const) {
+    await como(page, rol);
+    await page.goto(urlContrato);
+    await page.getByLabel("Acepto los términos del contrato").check();
+    await page.getByRole("button", { name: "Firmar contrato" }).click();
+    await expect(page.locator("section", { hasText: "Firmas EIP-712" }).getByText(/^Firmó/)).toHaveCount(
+      rol === "Arrendador" ? 1 : 2,
+    );
+  }
+  await expect(page.getByText("Firmado por ambas partes")).toBeVisible();
+
+  // Administrador: confirma el depósito y activa el arriendo.
+  await como(page, "Administrador");
+  await page.goto(urlContrato);
+  await expect(page.getByRole("button", { name: "Confirmar depósito y activar" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirmar depósito y activar" }).click();
+  const activar = page.getByRole("dialog", { name: "Confirmar el depósito" });
+  await activar.getByLabel("Referencia de la transferencia o del recibo").fill("TRF-E2E-0001");
+  await activar.getByRole("button", { name: "Activar arriendo" }).click();
+  await expect(page.getByRole("button", { name: "Registrar pago" })).toBeVisible();
+
+  // Arrendatario: informa el primer pago; queda pendiente de aprobación.
+  await como(page, "Arrendatario");
+  await page.goto(urlContrato);
+  await page.getByRole("button", { name: "Informar pago" }).click();
+  await page
+    .getByRole("dialog", { name: "Pago mensual" })
+    .getByRole("button", { name: "Registrar pago" })
+    .click();
+  await expect(page.getByText("Solicitudes pendientes")).toBeVisible();
+
+  // Administrador: aprueba la solicitud y el pago queda registrado on-chain.
+  await como(page, "Administrador");
+  await page.goto(urlContrato);
+  await page.getByRole("button", { name: "Decidir" }).click();
+  const decidir = page.getByRole("dialog", { name: /Decidir/ });
+  await decidir.getByLabel("Motivo").fill("Transferencia verificada en el banco");
+  await decidir.getByRole("button", { name: "Aprobar" }).click();
+  await expect(page.getByText("Registrado on-chain")).toBeVisible();
+
+  // Auditor: la bitácora completa enlaza cada evento con el anterior.
+  await como(page, "Auditor");
+  await page.getByRole("link", { name: "Auditoría" }).click();
+  await expect(page.getByRole("heading", { name: "Bitácora de auditoría" })).toBeVisible();
+  await expect(page.getByLabel("No enlaza con el evento anterior")).toHaveCount(0);
+  await expect(page.getByLabel("Enlaza con el evento anterior").first()).toBeVisible();
+});
+
+test("verifica públicamente un documento atestado por su huella, sin sesión", async ({ page, context }) => {
+  await como(page, "Administrador");
+  await page.getByRole("link", { name: "Expedientes" }).first().click();
+  await page.getByText("bemani-torre-b-204").click();
+  await page.getByRole("button", { name: "QR" }).first().click();
+  const qr = page.getByRole("dialog", { name: "QR de verificación pública" });
+  await expect(qr.locator("svg title", { hasText: "QR de verificación" })).toHaveCount(1);
+  const enlace = await qr.getByRole("link", { name: "Abrir la verificación" }).getAttribute("href");
+  expect(enlace).toMatch(/\/gobernanza\/verificar\/0x[0-9a-f]{64}$/);
+
+  // Una pestaña sin sesión: la verificación es pública.
+  await page.getByLabel("Rol de gobernanza").waitFor();
+  await page.evaluate(() => sessionStorage.clear());
+  const publica = await context.newPage();
+  await publica.goto(enlace ?? "/");
+  await expect(publica.getByText("Documento auténtico")).toBeVisible();
+  await expect(publica.getByText("Cédula de identidad")).toBeVisible();
+
+  await publica.goto(`/gobernanza/verificar/0x${"0".repeat(64)}`);
+  await expect(publica.getByText("Sin atestación válida")).toBeVisible();
+});
+
+test("el motor IA simulado rechaza un documento adulterado y permite volver a subirlo", async ({ page }) => {
+  await como(page, "Arrendador");
+  await page.getByRole("link", { name: "Expedientes" }).first().click();
+  await page.getByRole("button", { name: "Nuevo expediente" }).click();
+  await page.getByLabel("Id del inmueble en la plataforma").fill(`bemani-fraude-${Date.now()}`);
+  await page.getByRole("button", { name: "Crear expediente" }).click();
+  await subir(page, "Documentos del arrendador", "Cédula de identidad", "cedula-fraude.pdf");
+  await expect(page.getByText("El motor IA detectó indicios de manipulación del documento")).toBeVisible();
+  await page.getByRole("button", { name: "Resultado IA" }).click();
+  await expect(page.getByText("Rechazado por el motor IA")).toBeVisible();
+  await expect(page.getByText("El dígito verificador de la cédula no es válido")).toBeVisible();
+  await subir(page, "Documentos del arrendador", "Cédula de identidad", "cedula.pdf");
+  await expect(page.getByText("Atestado on-chain")).toBeVisible();
+});

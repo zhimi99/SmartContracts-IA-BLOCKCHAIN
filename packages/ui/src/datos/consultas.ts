@@ -1,0 +1,360 @@
+import {
+  type AgregarParte,
+  type ConfirmacionDeposito,
+  type Contrato,
+  type CrearExpediente,
+  type DecisionRevision,
+  type DecisionSolicitud,
+  type EstadoExpediente,
+  type Expediente,
+  exigir,
+  type GenerarContrato,
+  type MotivoTerminacion,
+  nuevaClaveIdempotencia,
+  type Pago,
+  type RegistrarPago,
+  type RegistrarPagoMulta,
+  type RevocacionAtestacion,
+  type TipoDocumento,
+} from "@gobernanza/sdk";
+import {
+  type QueryKey,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useGobernanza } from "../contexto";
+
+/** Claves de caché: una por recurso de la API. */
+export const claves = {
+  expedientes: (filtros: FiltrosBandeja) => ["gobernanza", "expedientes", filtros] as const,
+  expediente: (id: string) => ["gobernanza", "expediente", id] as const,
+  validacion: (documentoId: string) => ["gobernanza", "validacion", documentoId] as const,
+  contrato: (id: string) => ["gobernanza", "contrato", id] as const,
+  pagos: (contratoId: string) => ["gobernanza", "pagos", contratoId] as const,
+  auditoria: (entidad: string) => ["gobernanza", "auditoria", entidad] as const,
+  verificacion: (huella: string) => ["gobernanza", "verificacion", huella] as const,
+  salud: () => ["gobernanza", "salud"] as const,
+};
+
+export interface FiltrosBandeja {
+  readonly estado?: EstadoExpediente;
+  readonly externalPropertyId?: string;
+}
+
+/**
+ * Intervalo de consulta: seguido mientras la IA o el oráculo trabajan (las operaciones responden 202 y avisan por
+ * webhook al backend; el navegador vuelve a consultar el recurso), y sin consultas cuando nada está en curso.
+ */
+function useIntervalo(enCurso: (dato: unknown) => boolean) {
+  const { intervaloSeguimientoMs, seguimientoHasta } = useGobernanza();
+  return (consulta: { state: { data: unknown } }) =>
+    enCurso(consulta.state.data) || Date.now() < seguimientoHasta ? intervaloSeguimientoMs : false;
+}
+
+export function useExpedientes(filtros: FiltrosBandeja) {
+  const { api } = useGobernanza();
+  return useInfiniteQuery({
+    queryKey: claves.expedientes(filtros),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      exigir(
+        api.GET("/v1/expedientes", {
+          params: {
+            query: {
+              limit: 20,
+              ...(filtros.estado ? { estado: filtros.estado } : {}),
+              ...(filtros.externalPropertyId ? { externalPropertyId: filtros.externalPropertyId } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (pagina) => pagina.nextCursor ?? undefined,
+  });
+}
+
+/** Documentos que la IA o el oráculo todavía están procesando. */
+const DOCUMENTO_EN_CURSO = new Set(["RECIBIDO", "PROCESANDO", "APROBADO"]);
+
+export const expedienteEnCurso = (dato: unknown) =>
+  ((dato as Expediente | undefined)?.documentos ?? []).some((d) => DOCUMENTO_EN_CURSO.has(d.estado));
+
+export function useExpediente(id: string) {
+  const { api } = useGobernanza();
+  const refetchInterval = useIntervalo(expedienteEnCurso);
+  return useQuery({
+    queryKey: claves.expediente(id),
+    queryFn: () =>
+      exigir(api.GET("/v1/expedientes/{expedienteId}", { params: { path: { expedienteId: id } } })),
+    refetchInterval,
+  });
+}
+
+export function useValidacion(documentoId: string, habilitada = true) {
+  const { api } = useGobernanza();
+  return useQuery({
+    queryKey: claves.validacion(documentoId),
+    queryFn: () =>
+      exigir(api.GET("/v1/documentos/{documentoId}/validacion", { params: { path: { documentoId } } })),
+    enabled: habilitada,
+  });
+}
+
+/** Un contrato BORRADOR sin motivo de rechazo espera que el oráculo lo registre on-chain. */
+export const contratoEnCurso = (dato: unknown) => {
+  const contrato = dato as Contrato | undefined;
+  return contrato?.estado === "BORRADOR" && !contrato.motivoRechazo;
+};
+
+export function useContrato(id: string) {
+  const { api } = useGobernanza();
+  const refetchInterval = useIntervalo(contratoEnCurso);
+  return useQuery({
+    queryKey: claves.contrato(id),
+    queryFn: () => exigir(api.GET("/v1/contratos/{contratoId}", { params: { path: { contratoId: id } } })),
+    refetchInterval,
+  });
+}
+
+export const pagosEnCurso = (dato: unknown) =>
+  ((dato as { items?: Pago[] } | undefined)?.items ?? []).some((p) => p.estado === "PENDIENTE_ONCHAIN");
+
+export function usePagos(contratoId: string, habilitada = true) {
+  const { api } = useGobernanza();
+  const refetchInterval = useIntervalo(pagosEnCurso);
+  return useQuery({
+    queryKey: claves.pagos(contratoId),
+    queryFn: () => exigir(api.GET("/v1/contratos/{contratoId}/pagos", { params: { path: { contratoId } } })),
+    enabled: habilitada,
+    refetchInterval,
+  });
+}
+
+export function useAuditoria(entidad: string) {
+  const { api } = useGobernanza();
+  return useInfiniteQuery({
+    queryKey: claves.auditoria(entidad),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      exigir(
+        api.GET("/v1/auditoria", {
+          params: {
+            query: {
+              limit: 50,
+              ...(entidad ? { entidad } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (pagina) => pagina.nextCursor ?? undefined,
+  });
+}
+
+export const HUELLA = /^0x[a-fA-F0-9]{64}$/;
+
+export function useVerificacion(huella: string) {
+  const { api } = useGobernanza();
+  return useQuery({
+    queryKey: claves.verificacion(huella.toLowerCase()),
+    queryFn: () => exigir(api.GET("/v1/verificar/{hash}", { params: { path: { hash: huella } } })),
+    enabled: HUELLA.test(huella),
+  });
+}
+
+// --- Operaciones ---------------------------------------------------------------------------------------------
+
+/**
+ * Cada operación lleva su `Idempotency-Key`, refresca los recursos que cambia y, si responde 202, consulta seguido
+ * hasta reflejar el desenlace del motor IA o del oráculo.
+ */
+function useOperacion<V, R>(
+  ejecutar: (variables: V, clave: string) => Promise<R>,
+  afectadas: (variables: V, resultado: R) => readonly QueryKey[],
+) {
+  const cache = useQueryClient();
+  const { seguir } = useGobernanza();
+  return useMutation({
+    mutationFn: (variables: V) => ejecutar(variables, nuevaClaveIdempotencia()),
+    onSuccess: async (resultado, variables) => {
+      seguir();
+      await Promise.all([
+        ...afectadas(variables, resultado).map((queryKey) => cache.invalidateQueries({ queryKey })),
+        cache.invalidateQueries({ queryKey: ["gobernanza", "expedientes"] }),
+        cache.invalidateQueries({ queryKey: ["gobernanza", "auditoria"] }),
+      ]);
+    },
+  });
+}
+
+const idem = (clave: string) => ({ "Idempotency-Key": clave });
+
+export function useCrearExpediente() {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (datos: CrearExpediente, clave) =>
+      exigir(api.POST("/v1/expedientes", { params: { header: idem(clave) }, body: datos })),
+    () => [],
+  );
+}
+
+export function useAgregarParte(expedienteId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (datos: AgregarParte, clave) =>
+      exigir(
+        api.POST("/v1/expedientes/{expedienteId}/partes", {
+          params: { path: { expedienteId }, header: idem(clave) },
+          body: datos,
+        }),
+      ),
+    () => [claves.expediente(expedienteId)],
+  );
+}
+
+export function useSubirDocumento(expedienteId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    ({ tipo, archivo }: { tipo: TipoDocumento; archivo: File }, clave) =>
+      exigir(
+        api.POST("/v1/expedientes/{expedienteId}/documentos", {
+          params: { path: { expedienteId }, header: idem(clave) },
+          // El contrato describe el archivo como binario; viaja como parte del formulario multipart.
+          body: { tipo, archivo: archivo as unknown as string },
+          bodySerializer: (cuerpo) => {
+            const formulario = new FormData();
+            formulario.set("tipo", cuerpo.tipo);
+            formulario.set("archivo", cuerpo.archivo as unknown as Blob, archivo.name);
+            return formulario;
+          },
+        }),
+      ),
+    () => [claves.expediente(expedienteId)],
+  );
+}
+
+export function useDecidirRevision(expedienteId: string, documentoId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    ({ validacionId, ...datos }: DecisionRevision & { validacionId: string }, clave) =>
+      exigir(
+        api.POST("/v1/validaciones/{validacionId}/decision", {
+          params: { path: { validacionId }, header: idem(clave) },
+          body: datos,
+        }),
+      ),
+    () => [claves.expediente(expedienteId), claves.validacion(documentoId)],
+  );
+}
+
+export function useRevocarAtestacion(expedienteId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    ({ documentoId, ...datos }: RevocacionAtestacion & { documentoId: string }, clave) =>
+      exigir(
+        api.POST("/v1/documentos/{documentoId}/revocacion", {
+          params: { path: { documentoId }, header: idem(clave) },
+          body: datos,
+        }),
+      ),
+    () => [claves.expediente(expedienteId)],
+  );
+}
+
+export function useGenerarContrato(expedienteId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (datos: GenerarContrato, clave) =>
+      exigir(
+        api.POST("/v1/expedientes/{expedienteId}/contrato", {
+          params: { path: { expedienteId }, header: idem(clave) },
+          body: datos,
+        }),
+      ),
+    () => [claves.expediente(expedienteId)],
+  );
+}
+
+/** Operaciones sobre un contrato: todas refrescan el contrato y sus pagos. */
+function useOperacionContrato<V>(
+  contratoId: string,
+  ejecutar: (variables: V, clave: string) => Promise<unknown>,
+) {
+  return useOperacion(ejecutar, () => [claves.contrato(contratoId), claves.pagos(contratoId)]);
+}
+
+export function useFirmarContrato(contratoId: string) {
+  const { api } = useGobernanza();
+  return useOperacionContrato(contratoId, (_: undefined, clave) =>
+    exigir(
+      api.POST("/v1/contratos/{contratoId}/firmas", {
+        params: { path: { contratoId }, header: idem(clave) },
+        body: { aceptaTerminos: true },
+      }),
+    ),
+  );
+}
+
+export function useActivarContrato(contratoId: string) {
+  const { api } = useGobernanza();
+  return useOperacionContrato(contratoId, (datos: ConfirmacionDeposito, clave) =>
+    exigir(
+      api.POST("/v1/contratos/{contratoId}/activacion", {
+        params: { path: { contratoId }, header: idem(clave) },
+        body: datos,
+      }),
+    ),
+  );
+}
+
+export function useRegistrarPago(contratoId: string) {
+  const { api } = useGobernanza();
+  return useOperacionContrato(contratoId, (datos: RegistrarPago, clave) =>
+    exigir(
+      api.POST("/v1/contratos/{contratoId}/pagos", {
+        params: { path: { contratoId }, header: idem(clave) },
+        body: datos,
+      }),
+    ),
+  );
+}
+
+export function useRegistrarPagoMulta(contratoId: string) {
+  const { api } = useGobernanza();
+  return useOperacionContrato(contratoId, (datos: RegistrarPagoMulta, clave) =>
+    exigir(
+      api.POST("/v1/contratos/{contratoId}/pagos-multa", {
+        params: { path: { contratoId }, header: idem(clave) },
+        body: datos,
+      }),
+    ),
+  );
+}
+
+export function useTerminarContrato(contratoId: string) {
+  const { api } = useGobernanza();
+  return useOperacionContrato(contratoId, (motivo: MotivoTerminacion, clave) =>
+    exigir(
+      api.POST("/v1/contratos/{contratoId}/terminacion", {
+        params: { path: { contratoId }, header: idem(clave) },
+        body: { motivo },
+      }),
+    ),
+  );
+}
+
+export function useDecidirSolicitud(contratoId: string) {
+  const { api } = useGobernanza();
+  return useOperacionContrato(
+    contratoId,
+    ({ solicitudId, ...datos }: DecisionSolicitud & { solicitudId: string }, clave) =>
+      exigir(
+        api.POST("/v1/solicitudes/{solicitudId}/decision", {
+          params: { path: { solicitudId }, header: idem(clave) },
+          body: datos,
+        }),
+      ),
+  );
+}

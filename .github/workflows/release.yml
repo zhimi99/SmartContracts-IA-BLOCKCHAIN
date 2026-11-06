@@ -1,8 +1,8 @@
 name: Publicación
 
 # Publica cada versión del módulo (ADR 0013). Al llegar a main una versión nueva en package.json, crea el
-# tag anotado vX.Y.Z y el GitHub Release con las notas de esa sección del CHANGELOG, y adjunta el paquete del
-# SDK (@gobernanza/sdk) de esa versión.
+# tag anotado vX.Y.Z y el GitHub Release con las notas de esa sección del CHANGELOG, y adjunta los paquetes del
+# SDK (@gobernanza/sdk) y del módulo React (@gobernanza/ui) de esa versión.
 # Con workflow_dispatch se publica una versión del CHANGELOG en un commit dado o se reescriben sus notas.
 on:
   push:
@@ -87,13 +87,16 @@ jobs:
             gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notas.md "${opciones[@]}"
           fi
       # Solo la versión vigente de package.json: una versión anterior publicada a mano no tiene su SDK en este commit.
-      - name: Empaquetar el SDK
+      # El módulo React (@gobernanza/ui) depende del SDK de la misma versión; se adjuntan los dos (ADR 0025).
+      - name: Empaquetar el SDK y el módulo React
         if: steps.version.outputs.publicar == 'true' && steps.version.outputs.ultima == 'true'
         run: |
-          pnpm install --frozen-lockfile --filter @gobernanza/sdk
+          pnpm install --frozen-lockfile --filter "@gobernanza/ui..."
           pnpm --filter @gobernanza/sdk build
+          pnpm --filter @gobernanza/ui build
           pnpm --filter @gobernanza/sdk pack --pack-destination "$RUNNER_TEMP/sdk"
-      - name: Adjuntar el SDK al release
+          pnpm --filter @gobernanza/ui pack --pack-destination "$RUNNER_TEMP/sdk"
+      - name: Adjuntar el SDK y el módulo React al release
         if: steps.version.outputs.publicar == 'true' && steps.version.outputs.ultima == 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
