@@ -76,7 +76,7 @@ export function Marca({ compacta = false }: { readonly compacta?: boolean }) {
   return (
     <div className={`flex items-center gap-3 ${compacta ? "" : "border-b border-white/10 px-5 py-5"}`}>
       <img
-        src="/smartuz-logo.webp"
+        src={`${import.meta.env.BASE_URL}smartuz-logo.webp`}
         alt="Smartuz Digital Transformation"
         className="size-12 rounded-lg object-cover ring-1 ring-white/10"
       />

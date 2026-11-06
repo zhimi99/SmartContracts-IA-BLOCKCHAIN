@@ -36,6 +36,14 @@ El motor IA simulado decide por el nombre del archivo:
 
 El modo simulado sirve para mostrar la interfaz y para las pruebas de punta a punta; no reemplaza las pruebas de integración de la API ni `cliente.mjs demo`.
 
+### Demo publicada como página estática
+
+Con `VITE_DEMO=1` la consola queda solo en modo simulado y con rutas en memoria, así que funciona servida desde cualquier origen (por ejemplo, como página privada para revisar la demo sin la pila):
+
+```bash
+VITE_DEMO=1 VITE_SIMULADOR_RETARDO_MS=1200 pnpm --filter @gobernanza/web exec vite build --base ./ --outDir dist-demo
+```
+
 ## Pruebas
 
 ```bash
