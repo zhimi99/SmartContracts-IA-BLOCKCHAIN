@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.13.0] - 2026-11-06
+
 Frontend del ecosistema: un módulo React para montar en la plataforma BEMANI y una consola de demostración que lo usa con la pila local o con un simulador en el navegador (ADR 0025).
 
 ### Añadido
@@ -27,6 +29,10 @@ Frontend del ecosistema: un módulo React para montar en la plataforma BEMANI y 
 - **`GET /v1/expedientes`**: bandeja de expedientes con paginación por cursor, filtros por estado e inmueble y un resumen con las partes, los documentos por estado y el contrato. El administrador y el auditor ven todos; los demás, los que crearon y aquellos en que son parte.
 - `Documento.parteId`, para agrupar los documentos por parte.
 - CI: job «Frontend» con lint, tipos, pruebas de componentes con cobertura, build y el flujo de punta a punta por rol con Playwright.
+
+### Corregido
+
+- **Carrera al validar un documento**: el primer paso de `validar-documento` leía el documento sin bloquear el expediente. Si otro trabajo de la misma cola agotaba sus reintentos y lo rechazaba a la vez, el rechazo se pisaba con `PROCESANDO` después de emitir `documento.rechazado`. Ahora toma el mismo bloqueo que el rechazo y el registro del resultado.
 
 ## [0.12.1] - 2026-11-05
 
@@ -383,7 +389,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.10.0...v0.11.0
