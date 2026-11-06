@@ -21,9 +21,12 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "pnpm exec vite --port 5174 --strictPort",
+    // IPv4 explícito: en el runner, «localhost» puede resolver solo a ::1 y la espera de la URL no llega.
+    command: "pnpm exec vite --host 127.0.0.1 --port 5174 --strictPort",
     url: "http://127.0.0.1:5174",
     reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+    stdout: "pipe",
     env: { VITE_MODO: "simulado", VITE_SUPABASE_ANON_KEY: "", VITE_SIMULADOR_RETARDO_MS: "150" },
   },
 });
