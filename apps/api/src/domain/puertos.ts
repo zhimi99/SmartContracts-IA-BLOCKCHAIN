@@ -1,7 +1,9 @@
+import type { AlcanceListado } from "./expediente.js";
 import type {
   Contrato,
   DecisionIa,
   Documento,
+  EstadoDocumento,
   EstadoExpediente,
   EventoAuditoria,
   EventoDominio,
@@ -170,8 +172,25 @@ export interface FirmasEip712 {
   hashParametrosArriendo(parametros: ParametrosDecision): Hex;
 }
 
+export interface FiltroExpedientes {
+  readonly alcance: AlcanceListado;
+  readonly estado?: EstadoExpediente;
+  readonly externalPropertyId?: string;
+  /** Posición del último expediente de la página anterior, en orden del más reciente al más antiguo. */
+  readonly antesDe?: { readonly creadoEn: Date; readonly id: string };
+  readonly limite: number;
+}
+
+export interface ResumenExpediente {
+  readonly expediente: Expediente;
+  readonly documentosPorEstado: Readonly<Partial<Record<EstadoDocumento, number>>>;
+  readonly contratoId: string | null;
+}
+
 export interface RepositorioExpedientes {
   buscar(id: string): Promise<Expediente | null>;
+  /** Del más reciente al más antiguo (creadoEn, id), con el alcance del principal ya aplicado. */
+  listar(filtro: FiltroExpedientes): Promise<ResumenExpediente[]>;
   /** Como `buscar`, pero bloquea la fila hasta el fin de la transacción para serializar sus cambios. */
   bloquear(id: string): Promise<Expediente | null>;
   crear(expediente: Expediente): Promise<void>;

@@ -26,6 +26,7 @@ export interface ParteVista {
 
 export interface DocumentoVista {
   readonly id: string;
+  readonly parteId: string;
   readonly tipo: Documento["tipo"];
   readonly estado: Documento["estado"];
   readonly sha256: Hex;
@@ -48,6 +49,21 @@ export interface ExpedienteVista {
   readonly partes: ParteVista[];
   readonly documentos: DocumentoVista[];
   readonly contratoId: string | null;
+}
+
+export interface ResumenExpedienteVista {
+  readonly id: string;
+  readonly externalPropertyId: string;
+  readonly estado: Expediente["estado"];
+  readonly policyVersion: number;
+  readonly partes: ParteVista[];
+  readonly documentos: {
+    readonly total: number;
+    readonly porEstado: Readonly<Partial<Record<Documento["estado"], number>>>;
+  };
+  readonly contratoId: string | null;
+  readonly creadoEn: string;
+  readonly actualizadoEn: string;
 }
 
 export interface ValidacionVista {
@@ -137,6 +153,7 @@ export function vistaDocumento(documento: Documento): DocumentoVista {
   const { atestacion } = documento;
   return {
     id: documento.id,
+    parteId: documento.parteId,
     tipo: documento.tipo,
     estado: documento.estado,
     sha256: documento.sha256,
@@ -169,6 +186,25 @@ export function vistaExpediente(
     partes: expediente.partes.map(vistaParte),
     documentos: documentos.map(vistaDocumento),
     contratoId,
+  };
+}
+
+/** Fila de la bandeja de expedientes: sin los documentos, solo cuántos hay en cada estado. */
+export function vistaResumenExpediente(
+  expediente: Expediente,
+  porEstado: Readonly<Partial<Record<Documento["estado"], number>>>,
+  contratoId: string | null,
+): ResumenExpedienteVista {
+  return {
+    id: expediente.id,
+    externalPropertyId: expediente.externalPropertyId,
+    estado: expediente.estado,
+    policyVersion: expediente.politicaVersion,
+    partes: expediente.partes.map(vistaParte),
+    documentos: { total: Object.values(porEstado).reduce((a, n) => a + (n ?? 0), 0), porEstado },
+    contratoId,
+    creadoEn: expediente.creadoEn.toISOString(),
+    actualizadoEn: expediente.actualizadoEn.toISOString(),
   };
 }
 

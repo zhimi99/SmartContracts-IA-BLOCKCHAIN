@@ -25,7 +25,12 @@ import type {
   RegistrarPagoMulta,
   TerminarContrato,
 } from "../../application/contratos.js";
-import type { AgregarParte, CrearExpediente, ObtenerExpediente } from "../../application/expedientes.js";
+import type {
+  AgregarParte,
+  CrearExpediente,
+  ListarExpedientes,
+  ObtenerExpediente,
+} from "../../application/expedientes.js";
 import type { DecidirRevision, ObtenerValidacion } from "../../application/revision.js";
 import type { RevocarAtestacion } from "../../application/revocar-atestacion.js";
 import type { SubirDocumento } from "../../application/subir-documento.js";
@@ -34,6 +39,7 @@ import type { SuscribirWebhook } from "../../application/webhooks.js";
 import { SolicitudInvalida, TipoDeArchivoNoSoportado } from "../../domain/errores.js";
 import type {
   DecisionHumana,
+  EstadoExpediente,
   Hex,
   MotivoTerminacion,
   RolParte,
@@ -53,6 +59,7 @@ export const CASOS = Symbol("CasosHttp");
 export interface CasosHttp {
   readonly crearExpediente: CrearExpediente;
   readonly obtenerExpediente: ObtenerExpediente;
+  readonly listarExpedientes: ListarExpedientes;
   readonly agregarParte: AgregarParte;
   readonly subirDocumento: SubirDocumento;
   readonly obtenerValidacion: ObtenerValidacion;
@@ -84,6 +91,15 @@ function segunContrato<T>(operationId: string, cuerpo: unknown): T {
   return cuerpo as T;
 }
 
+/** `limit` de la paginación por cursor: entero entre 1 y 100, 20 por omisión. */
+function limite(limit: string | undefined): number {
+  const valor = limit === undefined ? 20 : Number(limit);
+  if (!Number.isInteger(valor) || valor < 1 || valor > 100) {
+    throw new SolicitudInvalida("limit debe ser un entero entre 1 y 100");
+  }
+  return valor;
+}
+
 const huellaJson = (cuerpo: unknown) => sha256Hex(jsonCanonico(cuerpo ?? null));
 const uuid = new ParseUUIDPipe();
 
@@ -105,6 +121,31 @@ export class ControladorExpedientes {
     return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
       this.casos.crearExpediente.ejecutar(principal, datos),
     );
+  }
+
+  @Get("expedientes")
+  listar(
+    @PrincipalActual() principal: Principal,
+    @Query("estado") estado?: string,
+    @Query("externalPropertyId") externalPropertyId?: string,
+    @Query("cursor") cursor?: string,
+    @Query("limit") limit?: string,
+  ) {
+    if (estado !== undefined && !validarEsquema("EstadoExpediente", estado).valido) {
+      throw new SolicitudInvalida("estado no es un estado de expediente");
+    }
+    if (
+      externalPropertyId !== undefined &&
+      (externalPropertyId.length < 1 || externalPropertyId.length > 128)
+    ) {
+      throw new SolicitudInvalida("externalPropertyId debe tener entre 1 y 128 caracteres");
+    }
+    return this.casos.listarExpedientes.ejecutar(principal, {
+      ...(estado ? { estado: estado as EstadoExpediente } : {}),
+      ...(externalPropertyId ? { externalPropertyId } : {}),
+      ...(cursor ? { cursor } : {}),
+      limit: limite(limit),
+    });
   }
 
   @Get("expedientes/:expedienteId")
@@ -206,14 +247,10 @@ export class ControladorDocumentos {
     @Query("cursor") cursor?: string,
     @Query("limit") limit?: string,
   ) {
-    const limite = limit === undefined ? 20 : Number(limit);
-    if (!Number.isInteger(limite) || limite < 1 || limite > 100) {
-      throw new SolicitudInvalida("limit debe ser un entero entre 1 y 100");
-    }
     return this.casos.listarAuditoria.ejecutar(principal, {
       ...(entidad ? { entidad } : {}),
       ...(cursor ? { cursor } : {}),
-      limit: limite,
+      limit: limite(limit),
     });
   }
 

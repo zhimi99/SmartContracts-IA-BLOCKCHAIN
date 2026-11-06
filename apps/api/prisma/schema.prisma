@@ -131,6 +131,8 @@ model Expediente {
   contrato           Contrato?
 
   @@index([externalPropertyId])
+  /// Bandeja de expedientes (GET /v1/expedientes): del más reciente al más antiguo.
+  @@index([creadoEn(sort: Desc), id(sort: Desc)])
   @@map("expediente")
   @@schema("gobernanza")
 }
