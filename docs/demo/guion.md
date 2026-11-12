@@ -7,7 +7,7 @@ Guion para mostrar el módulo de gobernanza en la defensa de la tesis con la con
 | Qué | Cómo |
 | --- | --- |
 | Modo | **Simulado** para una demo sin riesgos (no depende de la red ni de la pila). **Pila local** si se quiere mostrar Besu, Blockscout y el motor IDP reales ([`infra/local`](../../infra/local/README.md)) |
-| Estado limpio | En el ingreso, «Reiniciar los datos simulados». Al entrar, la consola siembra dos inmuebles: `bemani-torre-a-101`, con un arriendo activo y pagos, y `bemani-torre-b-204`, con un rol de pagos en revisión humana |
+| Estado limpio | En el ingreso, «Reiniciar los datos simulados». Al entrar, la consola siembra seis inmuebles con historial: `bemani-torre-a-101` (arriendo activo con un pago), `bemani-torre-b-204` (rol de pagos en revisión humana), `bemani-torre-c-305` (arriendo en mora, con una multa), `bemani-torre-a-402` (arriendo terminado), `bemani-torre-d-110` (aprobado, listo para generar el contrato) y `bemani-casa-12` (una cédula rechazada por la IA). La bitácora trae diez hitos con fechas pasadas |
 | Archivos | Tres PDF cualesquiera, renombrados `rol-de-pagos.pdf`, `cedula-borrosa.pdf` y `cedula-alterada.pdf`. En modo simulado la IA decide por el nombre: `alterad`, `fraude` o `rechazo` → rechazo; `borroso`, `dudoso` o `revision` → revisión humana; el resto → aprobado |
 | Pantalla | Navegador a 1440 px de ancho, con la barra lateral visible |
 

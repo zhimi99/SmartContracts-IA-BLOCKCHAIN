@@ -31,9 +31,12 @@ const OBLIGATORIOS: Record<RolParte, TipoDocumento[]> = {
   GARANTE: ["CEDULA", "ROL_DE_PAGOS"],
 };
 const DIAS_GRACIA = 5;
+const DIA_MS = 86_400_000;
 const MULTA_BPS = 500n;
 const LEASE_MANAGER = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-const CLAVE_ALMACEN = "gobernanza.simulador.v1";
+/** Cambia con el formato o con los datos sembrados: un navegador con datos anteriores vuelve a sembrar. */
+const CLAVE_ALMACEN = "gobernanza.simulador.v2";
+const CLAVES_ANTERIORES = ["gobernanza.simulador.v1"];
 
 class Problema extends Error {
   constructor(
@@ -72,6 +75,14 @@ function calendario(inicio: string, fin: string, diaDePago: number): Vencimiento
     cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
   return resultado;
+}
+
+/** Evento de la bitácora sembrada, con la fecha en que habría ocurrido. */
+interface Hito {
+  readonly cuando: Date;
+  readonly usuario: UsuarioSimulado | null;
+  readonly accion: string;
+  readonly entidad: string;
 }
 
 export interface OpcionesSimulador {
@@ -124,7 +135,11 @@ export class SimuladorApi {
     this.guardar();
   }
 
-  /** Datos sintéticos de partida: un arriendo activo con pagos y un expediente con un caso en revisión. */
+  /**
+   * Datos sintéticos de partida, con historial: seis expedientes que cubren los desenlaces del flujo (arriendo
+   * terminado, en mora, activo, listo para contratar, en revisión humana y con un documento rechazado), tres
+   * contratos, sus pagos y diez hitos en la bitácora con fechas pasadas. Ningún listado supera los diez registros.
+   */
   async sembrar(): Promise<void> {
     if (this.estado.expedientes.length > 0) return;
     const [admin, arrendador, arrendatario] = USUARIOS_SIMULADOS as [
@@ -132,57 +147,156 @@ export class SimuladorApi {
       UsuarioSimulado,
       UsuarioSimulado,
     ];
-    const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000);
-    const activo = await this.nuevoExpediente(arrendador, "bemani-torre-a-101", hace(40));
-    this.parte(activo, arrendatario.id, "ARRENDATARIO", hace(39));
-    for (const [rol, tipo] of [
-      ["ARRENDADOR", "CEDULA"],
-      ["ARRENDADOR", "CERTIFICADO_PROPIEDAD"],
-      ["ARRENDATARIO", "CEDULA"],
-      ["ARRENDATARIO", "ROL_DE_PAGOS"],
-    ] as const) {
-      await this.documentoTerminado(activo, rol, tipo, "ATESTADO", hace(38));
-    }
-    activo.estado = "CONTRATADO";
-    const inicio = dia(new Date(Date.UTC(hace(35).getUTCFullYear(), hace(35).getUTCMonth(), 1)));
-    const fin = dia(new Date(Date.UTC(hace(35).getUTCFullYear() + 1, hace(35).getUTCMonth(), 1)));
-    const contrato = this.nuevoContrato(activo.id, {
-      canonMensual: { monto: "450.00", moneda: "USD" },
-      deposito: { monto: "900.00", moneda: "USD" },
-      inicio,
-      fin,
-      diaDePago: 5,
-    });
-    contrato.estado = "ACTIVO";
-    contrato.onChain = { ...contrato.onChain, periodosPagados: 0, deuda: aDinero(0n) };
-    contrato.firmas = [
-      { rol: "ARRENDADOR", firmadoEn: hace(33).toISOString(), txHash: hex(32) },
-      { rol: "ARRENDATARIO", firmadoEn: hace(33).toISOString(), txHash: hex(32) },
-    ];
-    const primerPeriodo = contrato.calendario?.[0];
-    if (primerPeriodo) {
+    const ahora = Date.now();
+    const hace = (dias: number) => new Date(ahora - dias * DIA_MS);
+    const mesesAtras = (meses: number) => {
+      const hoy = new Date(ahora);
+      return new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - meses, 1));
+    };
+    const hitos: Hito[] = [];
+    const abrir = async (inmueble: string, cuando: Date) => {
+      const e = await this.nuevoExpediente(arrendador, inmueble, cuando);
+      this.parte(e, arrendatario.id, "ARRENDATARIO", cuando);
+      hitos.push({ cuando, usuario: arrendador, accion: "expediente.creado", entidad: `expediente:${e.id}` });
+      return e;
+    };
+    const completo = async (e: ExpedienteSimulado, cuando: Date) => {
+      for (const rol of ["ARRENDADOR", "ARRENDATARIO"] as const) {
+        for (const tipo of OBLIGATORIOS[rol]) await this.documentoTerminado(e, rol, tipo, "ATESTADO", cuando);
+      }
+      e.estado = "APROBADO";
+      e.actualizadoEn = cuando.toISOString();
+    };
+    /** Contrato activo desde `inicio`, firmado por ambas partes unos días antes. */
+    const contratar = (e: ExpedienteSimulado, inicio: Date, canon: string, deposito: string) => {
+      const fin = new Date(Date.UTC(inicio.getUTCFullYear() + 1, inicio.getUTCMonth(), 1));
+      const contrato = this.nuevoContrato(e.id, {
+        canonMensual: { monto: canon, moneda: "USD" },
+        deposito: { monto: deposito, moneda: "USD" },
+        inicio: dia(inicio),
+        fin: dia(fin),
+        diaDePago: 5,
+      });
+      const firmadoEn = new Date(inicio.getTime() - 2 * DIA_MS).toISOString();
+      contrato.estado = "ACTIVO";
+      contrato.firmas = [
+        { rol: "ARRENDADOR", firmadoEn, txHash: hex(32) },
+        { rol: "ARRENDATARIO", firmadoEn, txHash: hex(32) },
+      ];
+      e.estado = "CONTRATADO";
+      return contrato;
+    };
+    /** Pago ya registrado on-chain; con `diasTarde` fuera del plazo de gracia suma la multa a la deuda. */
+    const pagar = (contrato: ContratoSimulado, v: Vencimiento, diasTarde = 0) => {
+      const multa = diasTarde > DIAS_GRACIA ? (aCentavos(contrato.canonMensual) * MULTA_BPS) / 10_000n : 0n;
       this.estado.pagos.push({
         id: crypto.randomUUID(),
         contratoId: contrato.id,
-        periodo: primerPeriodo.periodo,
-        vence: primerPeriodo.vence,
-        fechaPago: primerPeriodo.vence,
+        periodo: v.periodo,
+        vence: v.vence,
+        fechaPago: dia(new Date(Date.parse(v.vence) + diasTarde * DIA_MS)),
         monto: contrato.canonMensual,
-        multa: aDinero(0n),
+        multa: aDinero(multa),
         estado: "REGISTRADO",
         txHash: hex(32),
       });
-      contrato.onChain = { ...contrato.onChain, periodosPagados: 1 };
-    }
-    await this.registrar(admin, "contrato.activado", `contrato:${contrato.id}`);
+      contrato.onChain = {
+        ...contrato.onChain,
+        periodosPagados: (contrato.onChain?.periodosPagados ?? 0) + 1,
+        deuda: aDinero(aCentavos(contrato.onChain?.deuda ?? aDinero(0n)) + multa),
+      };
+    };
+    const vencidos = (contrato: ContratoSimulado, hasta: number) =>
+      (contrato.calendario ?? []).filter((v) => Date.parse(v.vence) <= hasta);
 
-    const enRevision = await this.nuevoExpediente(arrendador, "bemani-torre-b-204", hace(3));
-    this.parte(enRevision, arrendatario.id, "ARRENDATARIO", hace(3));
+    // 1. Arriendo terminado por mutuo acuerdo hace nueve días, con todos sus pagos al día.
+    const inicioTerminado = mesesAtras(4);
+    const terminado = await abrir("bemani-torre-a-402", new Date(inicioTerminado.getTime() - 6 * DIA_MS));
+    await completo(terminado, new Date(inicioTerminado.getTime() - 4 * DIA_MS));
+    const contratoTerminado = contratar(terminado, inicioTerminado, "520.00", "1040.00");
+    for (const v of vencidos(contratoTerminado, hace(9).getTime())) pagar(contratoTerminado, v);
+    contratoTerminado.estado = "TERMINADO";
+    terminado.estado = "CERRADO";
+    terminado.actualizadoEn = hace(9).toISOString();
+    hitos.push({
+      cuando: hace(9),
+      usuario: null,
+      accion: "contrato.terminado",
+      entidad: `contrato:${contratoTerminado.id}`,
+    });
+
+    // 2. Arriendo en mora: un pago al día, uno tardío con multa y el último período vencido sin pagar.
+    const inicioMora = mesesAtras(3);
+    const moroso = await abrir("bemani-torre-c-305", new Date(inicioMora.getTime() - 8 * DIA_MS));
+    await completo(moroso, new Date(inicioMora.getTime() - 5 * DIA_MS));
+    const contratoMoroso = contratar(moroso, inicioMora, "380.00", "760.00");
+    const fueraDeGracia = vencidos(contratoMoroso, ahora - (DIAS_GRACIA + 1) * DIA_MS);
+    const impago = fueraDeGracia.pop();
+    for (const [i, v] of fueraDeGracia.entries()) {
+      pagar(contratoMoroso, v, i === fueraDeGracia.length - 1 ? 9 : 0);
+    }
+    if (impago) {
+      const enMora = new Date(Date.parse(impago.vence) + (DIAS_GRACIA + 1) * DIA_MS);
+      contratoMoroso.estado = "EN_MORA";
+      moroso.actualizadoEn = enMora.toISOString();
+      hitos.push({
+        cuando: enMora,
+        usuario: null,
+        accion: "contrato.en_mora",
+        entidad: `contrato:${contratoMoroso.id}`,
+      });
+    }
+
+    // 3. Arriendo activo con su primer pago: el que recorre el guion de la demo.
+    const activo = await abrir("bemani-torre-a-101", hace(40));
+    await completo(activo, hace(38));
+    const inicioActivo = new Date(Date.UTC(hace(35).getUTCFullYear(), hace(35).getUTCMonth(), 1));
+    const contrato = contratar(activo, inicioActivo, "450.00", "900.00");
+    const primerPeriodo = contrato.calendario?.[0];
+    if (primerPeriodo) pagar(contrato, primerPeriodo);
+    hitos.push({
+      cuando: hace(33),
+      usuario: admin,
+      accion: "contrato.activado",
+      entidad: `contrato:${contrato.id}`,
+    });
+
+    // 4. Expediente aprobado, listo para generar el contrato.
+    await completo(await abrir("bemani-torre-d-110", hace(6)), hace(5));
+
+    // 5. Expediente con un rol de pagos en revisión humana.
+    const enRevision = await abrir("bemani-torre-b-204", hace(3));
     await this.documentoTerminado(enRevision, "ARRENDADOR", "CEDULA", "ATESTADO", hace(2));
     await this.documentoTerminado(enRevision, "ARRENDADOR", "CERTIFICADO_PROPIEDAD", "ATESTADO", hace(2));
     await this.documentoTerminado(enRevision, "ARRENDATARIO", "CEDULA", "ATESTADO", hace(1));
     await this.documentoTerminado(enRevision, "ARRENDATARIO", "ROL_DE_PAGOS", "REVISION_HUMANA", hace(1));
     enRevision.estado = "EN_VALIDACION";
+
+    // 6. Expediente con una cédula que el motor IA rechazó por indicios de manipulación.
+    const conFraude = await abrir("bemani-casa-12", hace(2));
+    await this.documentoTerminado(conFraude, "ARRENDADOR", "CEDULA", "ATESTADO", hace(2));
+    const rechazado = await this.documentoTerminado(
+      conFraude,
+      "ARRENDATARIO",
+      "CEDULA",
+      "RECHAZADO",
+      hace(1),
+    );
+    conFraude.estado = "EN_VALIDACION";
+    if (rechazado) {
+      hitos.push({
+        cuando: hace(1),
+        usuario: null,
+        accion: "documento.rechazado",
+        entidad: `documento:${rechazado.id}`,
+      });
+    }
+
+    // La bitácora se rehace en orden cronológico: cada hito enlaza con el hash del anterior.
+    this.estado.bitacora = [];
+    for (const h of hitos.sort((x, y) => x.cuando.getTime() - y.cuando.getTime())) {
+      await this.registrar(h.usuario, h.accion, h.entidad, h.cuando);
+    }
     this.guardar();
   }
 
@@ -635,11 +749,11 @@ export class SimuladorApi {
     e: ExpedienteSimulado,
     rol: RolParte,
     tipo: TipoDocumento,
-    estado: "ATESTADO" | "REVISION_HUMANA",
+    estado: "ATESTADO" | "REVISION_HUMANA" | "RECHAZADO",
     cuando: Date,
-  ) {
+  ): Promise<DocumentoSimulado | undefined> {
     const parte = e.partes.find((p) => p.rol === rol);
-    if (!parte) return;
+    if (!parte) return undefined;
     const sha = await sha256(`${e.id}${tipo}${rol}`);
     const documento: DocumentoSimulado = {
       id: crypto.randomUUID(),
@@ -650,7 +764,15 @@ export class SimuladorApi {
       sha256: sha,
       huella: await sha256(`sal-${sha}`),
       creadoEn: cuando.toISOString(),
-      nombreArchivo: estado === "REVISION_HUMANA" ? "rol-dudoso.pdf" : "documento.pdf",
+      nombreArchivo:
+        estado === "REVISION_HUMANA"
+          ? "rol-dudoso.pdf"
+          : estado === "RECHAZADO"
+            ? "cedula-alterada.pdf"
+            : "documento.pdf",
+      ...(estado === "RECHAZADO"
+        ? { motivoRechazo: "El motor IA detectó indicios de manipulación del documento" }
+        : {}),
       ...(estado === "ATESTADO"
         ? {
             atestacion: {
@@ -663,9 +785,8 @@ export class SimuladorApi {
         : {}),
     };
     this.estado.documentos.push(documento);
-    this.estado.validaciones.push(
-      this.validacion(documento, estado === "ATESTADO" ? "APROBADO" : "REVISION_HUMANA"),
-    );
+    this.estado.validaciones.push(this.validacion(documento, estado === "ATESTADO" ? "APROBADO" : estado));
+    return documento;
   }
 
   // --- Contratos y pagos ------------------------------------------------------------------------------------
@@ -909,7 +1030,12 @@ export class SimuladorApi {
 
   // --- Bitácora -------------------------------------------------------------------------------------------
 
-  private async registrar(usuario: UsuarioSimulado | null, accion: string, entidad: string) {
+  private async registrar(
+    usuario: UsuarioSimulado | null,
+    accion: string,
+    entidad: string,
+    cuando = new Date(),
+  ) {
     const anterior = this.estado.bitacora.at(-1);
     const evento = {
       id: crypto.randomUUID(),
@@ -917,7 +1043,7 @@ export class SimuladorApi {
       actor: usuario ? `usuario:${usuario.id}` : "servicio:oraculo",
       accion,
       entidad,
-      ocurridoEn: new Date().toISOString(),
+      ocurridoEn: cuando.toISOString(),
       prevHash: anterior?.hash ?? null,
       hash: "",
     };
@@ -1019,6 +1145,16 @@ export class SimuladorApi {
         break;
       case "contrato.terminar":
         if (contrato) {
+          // Como el LeaseManager (ADR 0026): el depósito cubre el canon vencido e impago y las multas, y
+          // `deuda` queda con el saldo que no alcanzó a cubrir.
+          const impagos = (contrato.calendario ?? [])
+            .slice(contrato.onChain?.periodosPagados ?? 0)
+            .filter((v) => Date.parse(v.vence) <= Date.now()).length;
+          const adeudado =
+            aCentavos(contrato.onChain?.deuda ?? aDinero(0n)) +
+            aCentavos(contrato.canonMensual) * BigInt(impagos);
+          const saldo = adeudado - aCentavos(contrato.deposito);
+          contrato.onChain = { ...contrato.onChain, deuda: aDinero(saldo > 0n ? saldo : 0n) };
           contrato.estado = "TERMINADO";
           const e = this.estado.expedientes.find((x) => x.id === contrato.expedienteId);
           if (e) e.estado = "CERRADO";
@@ -1032,6 +1168,7 @@ export class SimuladorApi {
   private cargar(): EstadoSimulador | null {
     if (!this.persistir) return null;
     try {
+      for (const clave of CLAVES_ANTERIORES) localStorage.removeItem(clave);
       const guardado = localStorage.getItem(CLAVE_ALMACEN);
       return guardado ? (JSON.parse(guardado) as EstadoSimulador) : null;
     } catch {
