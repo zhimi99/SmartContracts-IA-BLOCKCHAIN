@@ -6,9 +6,15 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.14.0] - 2026-11-12
+
 ### Añadido
 
 - Consola web: `VITE_DEMO=1` deja solo el modo simulado y las rutas en memoria, para publicar la demo como página estática.
+- Consola web: página **Evidencia de la tesis** con los resultados medidos de OE2, OE3 y OE4 (cada cifra con su fuente y versión, y el 69,2 % de fraudes detectados como limitación reconocida) y la comprobación en vivo del encadenamiento de la bitácora. Con un rol que solo ve sus propias acciones, avisa que la cadena completa no se puede comprobar.
+- Consola web: página **Así se monta en BEMANI**, una maqueta de plataforma anfitriona sin React Router (como BEMANI) que monta `@gobernanza/ui` con su propio `MemoryRouter` en una raíz de React aparte y traduce los roles `admin`, `block_president`, `resident`, `tenant` y `security` a roles de gobernanza.
+- Guion de la demostración para la defensa, de 5 a 7 minutos, en `docs/demo/guion.md`.
+- `@gobernanza/ui`: el README explica cómo montar el módulo en una plataforma sin React Router.
 
 ### Corregido
 
@@ -400,7 +406,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...v0.12.0

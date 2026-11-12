@@ -1,5 +1,15 @@
 import { ROLES_GOBERNANZA, type RolGobernanza } from "@gobernanza/ui";
-import { FolderKanban, History, LayoutDashboard, LogOut, Menu, ScanSearch, X } from "lucide-react";
+import {
+  FileChartColumn,
+  FolderKanban,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Plug,
+  ScanSearch,
+  X,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NavLink } from "react-router";
 import { useSesion } from "../sesion/sesion";
@@ -15,6 +25,8 @@ const ENLACES = [
   },
   { a: "/gobernanza/verificar", texto: "Verificación pública", icono: ScanSearch, fin: false },
   { a: "/gobernanza/auditoria", texto: "Auditoría", icono: History, fin: false },
+  { a: "/evidencia", texto: "Evidencia de la tesis", icono: FileChartColumn, fin: true },
+  { a: "/bemani", texto: "Así se monta en BEMANI", icono: Plug, fin: true },
 ];
 
 /** Marco de la consola: barra lateral con la marca, el usuario y el cambio rápido de rol. */

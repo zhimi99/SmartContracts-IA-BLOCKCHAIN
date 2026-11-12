@@ -75,6 +75,26 @@ Habla con la API solo a través de [`@gobernanza/sdk`](../sdk/README.md), el cli
 
 Las vistas (`Bandeja`, `DetalleExpediente`, `DetalleContrato`, `Verificacion`, `Auditoria`), los componentes (`ResultadoIa`, `LineaContrato`, `QrHuella` y las insignias de estado) y los *hooks* de datos (`useExpedientes`, `useSubirDocumento`, `useFirmarContrato`…) también se exportan sueltos, dentro de un `ProveedorGobernanza`.
 
+### En una plataforma sin React Router
+
+BEMANI elige cada pantalla con un estado y un `switch`, sin rutas con URL. El módulo entra como un caso más, con su propio `MemoryRouter`; `react-router` 7 se instala solo para él:
+
+```tsx
+case "gobernanza":
+  return (
+    <MemoryRouter initialEntries={["/gobernanza"]}>
+      <Routes>
+        <Route path="/gobernanza/*" element={<ModuloGobernanza api={api} usuario={usuario} />} />
+      </Routes>
+    </MemoryRouter>
+  );
+```
+
+- Deje `navegacion` en `true`: el menú de la plataforma no puede enlazar las rutas internas.
+- Monte el módulo con una `key` por usuario, para que su caché empiece de cero al cambiar de sesión.
+- La verificación pública del QR sí necesita una URL real: sirva `/gobernanza/verificar/*` con la reescritura a `index.html` de su hosting y detecte esa ruta antes de la pantalla de ingreso.
+- La consola [`apps/web`](../../apps/web/README.md) lo muestra funcionando en la página «Así se monta en BEMANI», con la traducción de los roles de la plataforma.
+
 ## Cómo trabaja
 
 - **Operaciones asíncronas.** La validación de la IA, las atestaciones y las operaciones del contrato responden 202 y terminan en el oráculo. Mientras un recurso está en curso, y durante 2 minutos después de cada acción, el módulo vuelve a consultarlo cada 2 s (`intervaloSeguimientoMs`).
