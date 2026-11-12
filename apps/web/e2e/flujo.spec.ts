@@ -7,7 +7,10 @@ async function como(pagina: Page, rol: "Administrador" | "Arrendador" | "Arrenda
     await selector.selectOption({ label: rol });
   } else {
     await pagina.goto("/");
-    await pagina.getByRole("tab", { name: "Simulado" }).click();
+    await pagina.getByRole("heading", { name: "Ingresar" }).waitFor();
+    // La demo en línea (VITE_DEMO=1) solo tiene el modo simulado y no muestra las pestañas.
+    const simulado = pagina.getByRole("tab", { name: "Simulado" });
+    if (await simulado.isVisible()) await simulado.click();
     await pagina.getByRole("button", { name: new RegExp(`Entrar como ${rol.toLowerCase()}`) }).click();
   }
   await expect(selector).toHaveValue(
@@ -136,7 +139,11 @@ test("recorre el arriendo de punta a punta con cada rol", async ({ page }) => {
   await expect(page.getByLabel("Enlaza con el evento anterior").first()).toBeVisible();
 });
 
-test("verifica públicamente un documento atestado por su huella, sin sesión", async ({ page, context }) => {
+test("verifica públicamente un documento atestado por su huella, sin sesión", async ({
+  page,
+  context,
+  browser,
+}) => {
   await como(page, "Administrador");
   await page.getByRole("link", { name: "Expedientes" }).first().click();
   await page.getByText("bemani-torre-b-204").click();
@@ -162,6 +169,14 @@ test("verifica públicamente un documento atestado por su huella, sin sesión", 
 
   await publica.goto(`/gobernanza/verificar/0x${"0".repeat(64)}`);
   await expect(publica.getByText("Sin atestación válida")).toBeVisible();
+
+  // Otro dispositivo (un navegador sin datos): el QR de un documento sembrado se verifica igual, porque su huella
+  // es la misma en todos los navegadores.
+  const otro = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const telefono = await otro.newPage();
+  await telefono.goto(enlace ?? "/");
+  await expect(telefono.getByText("Documento auténtico")).toBeVisible();
+  await otro.close();
 });
 
 test("el motor IA simulado rechaza un documento adulterado y permite volver a subirlo", async ({ page }) => {

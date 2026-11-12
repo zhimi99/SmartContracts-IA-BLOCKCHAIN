@@ -6,6 +6,7 @@ Guion para mostrar el módulo de gobernanza en la defensa de la tesis con la con
 
 | Qué | Cómo |
 | --- | --- |
+| Dónde | La consola en línea, <https://gobernanza-bemani.vercel.app> (modo simulado, [ADR 0027](../adr/0027-consola-en-linea.md)), o en el equipo con `pnpm --filter @gobernanza/web dev` |
 | Modo | **Simulado** para una demo sin riesgos (no depende de la red ni de la pila). **Pila local** si se quiere mostrar Besu, Blockscout y el motor IDP reales ([`infra/local`](../../infra/local/README.md)) |
 | Estado limpio | En el ingreso, «Reiniciar los datos simulados». Al entrar, la consola siembra seis inmuebles con historial: `bemani-torre-a-101` (arriendo activo con un pago), `bemani-torre-b-204` (rol de pagos en revisión humana), `bemani-torre-c-305` (arriendo en mora, con una multa), `bemani-torre-a-402` (arriendo terminado), `bemani-torre-d-110` (aprobado, listo para generar el contrato) y `bemani-casa-12` (una cédula rechazada por la IA). La bitácora trae diez hitos con fechas pasadas |
 | Archivos | Tres PDF cualesquiera, renombrados `rol-de-pagos.pdf`, `cedula-borrosa.pdf` y `cedula-alterada.pdf`. En modo simulado la IA decide por el nombre: `alterad`, `fraude` o `rechazo` → rechazo; `borroso`, `dudoso` o `revision` → revisión humana; el resto → aprobado |
@@ -31,4 +32,4 @@ Guion para mostrar el módulo de gobernanza en la defensa de la tesis con la con
 
 - **Un paso asíncrono tarda** (IA u oráculo): la vista se actualiza sola cada 2 s. En modo simulado, `VITE_SIMULADOR_RETARDO_MS` acorta la espera.
 - **El rol no cambia en la pila local**: entrar de nuevo con `<rol>@bemani.local`; la clave se guarda solo en la pestaña.
-- **Sin red**: el modo simulado y la demo estática (`VITE_DEMO=1`) funcionan sin conexión una vez cargados.
+- **Sin red**: el modo simulado y la demo estática (`VITE_DEMO=1`) funcionan sin conexión una vez cargados. Si la consola en línea no abre, la misma demo corre en el equipo con `pnpm --filter @gobernanza/web dev`.

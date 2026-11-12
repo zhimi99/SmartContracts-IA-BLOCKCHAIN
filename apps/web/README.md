@@ -8,7 +8,7 @@ Frontend para probar y mostrar todo el ecosistema de la tesis: monta el módulo 
 - **Evidencia de la tesis**: los resultados medidos de cada objetivo específico (OE2, OE3 y OE4), con su fuente y la versión en que se midieron, y la comprobación en vivo del encadenamiento de la bitácora de auditoría;
 - **Así se monta en BEMANI**: una maqueta de plataforma sin React Router que monta `@gobernanza/ui` como una pantalla más y traduce los roles de BEMANI a roles de gobernanza.
 
-El guion de la demostración para la defensa está en [`docs/demo/guion.md`](../../docs/demo/guion.md).
+La consola está publicada en modo simulado en <https://gobernanza-bemani.vercel.app> ([ADR 0027](../../docs/adr/0027-consola-en-linea.md)). El guion de la demostración para la defensa está en [`docs/demo/guion.md`](../../docs/demo/guion.md).
 
 La consola no se integra en la plataforma: lo que se integra es `@gobernanza/ui`.
 
@@ -40,9 +40,26 @@ El motor IA simulado decide por el nombre del archivo:
 
 El modo simulado sirve para mostrar la interfaz y para las pruebas de punta a punta; no reemplaza las pruebas de integración de la API ni `cliente.mjs demo`.
 
-### Demo publicada como página estática
+### Consola en línea
 
-Con `VITE_DEMO=1` la consola queda solo en modo simulado y con rutas en memoria, así que funciona servida desde cualquier origen (por ejemplo, como página privada para revisar la demo sin la pila):
+Vercel construye la consola desde `main` y la publica en <https://gobernanza-bemani.vercel.app> en cada fusión ([ADR 0027](../../docs/adr/0027-consola-en-linea.md)). La configuración está en [`vercel.json`](vercel.json):
+
+- compila con `VITE_DEMO=1` (solo el modo simulado) y `VITE_ENRUTADOR=navegador` (rutas en la URL);
+- devuelve `index.html` en cualquier ruta, así que cada pantalla tiene su enlace y el QR de verificación pública abre `/gobernanza/verificar/{huella}`;
+- agrega las cabeceras de seguridad y `noindex`.
+
+El QR de un documento sembrado se verifica desde cualquier dispositivo. El de un documento subido durante la demo, solo en el navegador que lo subió: el simulador no comparte estado entre visitantes.
+
+Para probar la misma compilación en un equipo:
+
+```bash
+VITE_DEMO=1 VITE_ENRUTADOR=navegador pnpm --filter @gobernanza/web exec vite build
+pnpm --filter @gobernanza/web preview    # http://localhost:4173
+```
+
+### Demo en un solo archivo
+
+Con `VITE_DEMO=1` y sin `VITE_ENRUTADOR`, las rutas quedan en memoria y la consola funciona servida desde cualquier origen o carpeta (por ejemplo, como página privada para revisar la demo sin la pila):
 
 ```bash
 VITE_DEMO=1 VITE_SIMULADOR_RETARDO_MS=1200 pnpm --filter @gobernanza/web exec vite build --base ./ --outDir dist-demo
@@ -56,8 +73,17 @@ pnpm --filter @gobernanza/web build
 pnpm --filter @gobernanza/web e2e    # Playwright en modo simulado: el flujo completo con cada rol
 ```
 
-Las pruebas de punta a punta levantan Vite en el puerto 5174 y recorren tres casos:
+Las pruebas de punta a punta levantan Vite en el puerto 5174 y recorren seis casos:
 
 - el arriendo completo con cada rol;
-- la verificación pública de un documento por su huella, sin sesión;
-- el rechazo de un documento adulterado y su nueva subida.
+- la verificación pública de un documento por su huella, sin sesión y desde otro navegador;
+- el rechazo de un documento adulterado y su nueva subida;
+- la evidencia de la tesis y la comprobación de la bitácora;
+- el historial de prueba sembrado;
+- el módulo montado en una plataforma sin router.
+
+La misma suite corre contra una consola ya publicada, sin levantar Vite:
+
+```bash
+E2E_BASE_URL=https://gobernanza-bemani.vercel.app pnpm --filter @gobernanza/web e2e
+```

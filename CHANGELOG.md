@@ -6,6 +6,21 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.16.0] - 2026-11-12
+
+### Añadido
+
+- Consola web publicada en línea, en modo simulado: <https://gobernanza-bemani.vercel.app>. Vercel la construye desde `main` en cada fusión, con la configuración de `apps/web/vercel.json` y cabeceras de seguridad ([ADR 0027](docs/adr/0027-consola-en-linea.md)).
+- Consola web: `VITE_ENRUTADOR` elige entre rutas en la URL (`navegador`) y en memoria (`memoria`). Con rutas en la URL, cada pantalla de la demo tiene su enlace, y el QR de verificación pública abre la página de verificación.
+- Consola web: la suite de punta a punta corre contra una consola ya publicada con `E2E_BASE_URL`.
+
+### Cambiado
+
+- Consola web, modo simulado:
+  - el QR de un documento sembrado se verifica desde cualquier navegador o dispositivo, porque su huella ya no depende de un id aleatorio;
+  - la pantalla de inicio ya no enlaza a Blockscout ni a Supabase Studio, y los hashes de transacción se muestran sin enlace al explorador;
+  - un navegador con los datos anteriores vuelve a sembrar.
+
 ## [0.15.1] - 2026-11-12
 
 ### Añadido
@@ -434,7 +449,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.1...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...v0.14.0

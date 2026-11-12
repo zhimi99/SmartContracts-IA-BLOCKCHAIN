@@ -74,7 +74,8 @@ export function App() {
                 ...(sesion.fetch ? { fetch: sesion.fetch } : {}),
               }}
               usuario={sesion.usuario}
-              exploradorUrl={configuracion.exploradorUrl}
+              // En el modo simulado no hay red Besu: los hashes se muestran sin enlace a Blockscout.
+              {...(modo === "simulado" ? {} : { exploradorUrl: configuracion.exploradorUrl })}
               directorio={sesion.directorio}
             />
           }

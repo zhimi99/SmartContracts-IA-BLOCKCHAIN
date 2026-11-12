@@ -29,7 +29,7 @@ Ningún dato personal se guarda on-chain (LOPDP). El módulo se integra a la pla
 | [`apps/oracle`](apps/oracle/README.md) | Microservicio oráculo: atestaciones EAS y operaciones del arriendo en el `LeaseManager`, idempotentes (TypeScript + viem) | OE4 |
 | [`packages/sdk`](packages/sdk/README.md) | SDK TypeScript para la plataforma: cliente tipado generado del contrato, tokens de servicio y verificación de webhooks | OE4 |
 | [`packages/ui`](packages/ui/README.md) | Módulo React montable en el frontend de BEMANI: expedientes, resultado de la IA, revisión humana, contrato on-chain, pagos, verificación pública y auditoría (React + Tailwind + Lucide) | OE4 |
-| [`apps/web`](apps/web/README.md) | Consola de demostración del ecosistema: monta el módulo con la pila local o con un simulador en el navegador | OE4 |
+| [`apps/web`](apps/web/README.md) | Consola de demostración del ecosistema: monta el módulo con la pila local o con un simulador en el navegador. Publicada en modo simulado en <https://gobernanza-bemani.vercel.app> | OE4 |
 | [`infra`](infra/docker-compose.yml) | Pila local de punta a punta con Supabase en [`infra/local`](infra/local/README.md); PostgreSQL y Redis de desarrollo; red Besu QBFT y Blockscout en [`infra/besu`](infra/besu/README.md); API Gateway Traefik con la pila de la API en [`infra/gateway`](infra/gateway/README.md); Vault con la cuenta del oráculo en [`infra/vault`](infra/vault/README.md) | Todos |
 | [`pruebas`](pruebas/README.md) | Pruebas de carga, estrés, picos y seguridad (k6, OWASP ZAP, openssl); resultados en [`docs/pruebas`](docs/pruebas/README.md) | OE4 |
 
