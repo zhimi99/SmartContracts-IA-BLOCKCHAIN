@@ -178,3 +178,33 @@ test("el motor IA simulado rechaza un documento adulterado y permite volver a su
   await subir(page, "Documentos del arrendador", "Cédula de identidad", "cedula.pdf");
   await expect(page.getByText("Atestado on-chain")).toBeVisible();
 });
+
+test("muestra la evidencia de la tesis y comprueba la bitácora en vivo", async ({ page }) => {
+  await como(page, "Auditor");
+  await page.getByRole("link", { name: "Evidencia de la tesis" }).click();
+  await expect(page.getByText(/eventos encadenados sin roturas/)).toBeVisible();
+  for (const objetivo of ["Validación documental con IA", "Contratos inteligentes", "Oráculo, API Gateway"]) {
+    await expect(page.getByRole("heading", { name: new RegExp(objetivo) })).toBeVisible();
+  }
+  await expect(page.getByText("Limitación reconocida")).toBeVisible();
+
+  // Con un rol que solo ve sus propias acciones, la consola no afirma que la cadena esté completa.
+  await como(page, "Arrendatario");
+  await expect(page.getByText(/la cadena\s+completa no se puede comprobar/)).toBeVisible();
+});
+
+test("monta el módulo dentro de una plataforma sin router y traduce los roles", async ({ page }) => {
+  await como(page, "Administrador");
+  await page.getByRole("link", { name: "Así se monta en BEMANI" }).click();
+  const maqueta = page.getByRole("region", { name: "Maqueta de la plataforma anfitriona" });
+  await maqueta.getByRole("button", { name: "Arriendos con IA" }).click();
+  await maqueta.getByText("bemani-torre-a-101").click();
+  await expect(maqueta.getByRole("heading", { name: "bemani-torre-a-101" })).toBeVisible();
+  // La navegación interna del módulo no cambia la URL de la consola: usa su propio MemoryRouter.
+  await expect(page).toHaveURL(/\/bemani$/);
+
+  await maqueta.getByLabel("Usuario de la plataforma").selectOption("security");
+  await expect(maqueta.getByText(/no tiene un rol de gobernanza/)).toBeVisible();
+  await maqueta.getByLabel("Usuario de la plataforma").selectOption("tenant");
+  await expect(maqueta.getByText("bemani-torre-a-101")).toBeVisible();
+});

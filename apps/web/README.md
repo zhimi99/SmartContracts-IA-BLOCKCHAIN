@@ -5,6 +5,10 @@ Frontend para probar y mostrar todo el ecosistema de la tesis: monta el módulo 
 - ingreso con los usuarios de prueba de cada rol y cambio de rol sin volver a escribir la clave;
 - el estado de la API, el motor IDP, el oráculo y Supabase, con enlaces a Blockscout y a Supabase Studio;
 - un recorrido guiado del flujo: expediente → documentos validados por la IA → revisión humana → atestación EAS → contrato → firmas → depósito → pagos → verificación pública.
+- **Evidencia de la tesis**: los resultados medidos de cada objetivo específico (OE2, OE3 y OE4), con su fuente y la versión en que se midieron, y la comprobación en vivo del encadenamiento de la bitácora de auditoría;
+- **Así se monta en BEMANI**: una maqueta de plataforma sin React Router que monta `@gobernanza/ui` como una pantalla más y traduce los roles de BEMANI a roles de gobernanza.
+
+El guion de la demostración para la defensa está en [`docs/demo/guion.md`](../../docs/demo/guion.md).
 
 La consola no se integra en la plataforma: lo que se integra es `@gobernanza/ui`.
 

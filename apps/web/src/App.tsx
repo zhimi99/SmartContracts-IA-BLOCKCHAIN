@@ -3,7 +3,9 @@ import { LoaderCircle } from "lucide-react";
 import { Link, Navigate, Route, Routes } from "react-router";
 import { configuracion } from "./configuracion";
 import { Marca, Marco } from "./marco/Marco";
+import { Bemani } from "./paginas/Bemani";
 import { Ecosistema } from "./paginas/Ecosistema";
+import { Evidencia } from "./paginas/Evidencia";
 import { Ingreso } from "./paginas/Ingreso";
 import { useSesion } from "./sesion/sesion";
 
@@ -59,6 +61,8 @@ export function App() {
     <Marco>
       <Routes>
         <Route path="/" element={<Ecosistema />} />
+        <Route path="/evidencia" element={<Evidencia />} />
+        <Route path="/bemani" element={<Bemani />} />
         <Route
           path="/gobernanza/*"
           element={
