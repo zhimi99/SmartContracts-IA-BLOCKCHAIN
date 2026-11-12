@@ -6,6 +6,24 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.15.0] - 2026-11-12
+
+### Cambiado
+
+- `LeaseManager`:
+  - `createLease(terms, schedule, attestationUids)` guarda el calendario de vencimientos y lo valida: uno por período, creciente y dentro del plazo, con hasta 600 períodos;
+  - la firma EIP-712 `LeaseSignature` de las partes incluye el calendario (`uint64[] schedule`);
+  - consultas nuevas `getSchedule` y `outstanding`.
+
+  El oráculo y la API usan el ABI y la firma nuevos. Un `LeaseManager` ya desplegado se reemplaza con un despliegue nuevo.
+- La API y el módulo React explican la nueva liquidación. En un contrato terminado, `deuda` es el saldo que el depósito no cubrió.
+- Pruebas de los contratos: 47 (antes 35), con una invariante nueva sobre la liquidación. El oráculo suma una prueba de integración contra anvil del escenario de la auditoría.
+
+### Corregido
+
+- **Liquidación del depósito (hallazgo H-01 de la auditoría)**: al terminar un arriendo, el `LeaseManager` cobraba del depósito solo las multas, y el canon de los meses vencidos e impagos no se descontaba. Con tres meses sin pagar, el arrendatario recuperaba todo el depósito. Ahora `terminate` imputa ese canon a la deuda y emite `UnpaidRentCharged`. El arrendador recibe min(depósito, canon impago + multas), el resto vuelve al arrendatario y lo que el depósito no cubre queda como deuda ([ADR 0026](docs/adr/0026-calendario-on-chain-y-canon-impago.md)).
+- **Fechas verificadas on-chain (hallazgo H-04)**: `recordPayment` y `markDelinquent` rechazan un `dueAt` distinto del calendario (`DueDateMismatch`), y `recordPayment` rechaza un `paidAt` futuro (`PaymentInFuture`).
+
 ## [0.14.0] - 2026-11-12
 
 ### Añadido
@@ -406,7 +424,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.14.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...v0.12.1

@@ -219,8 +219,13 @@ export async function solicitudOperacion(
   return { ...solicitud, decisionAdministrador: { ...decision, firma } };
 }
 
-/** Firma EIP-712 `LeaseSignature` de una parte, como la produciría su cuenta custodiada. */
-export function firmaArriendo(parte: Account, leaseId: string, t: TerminosArriendo): Promise<Hex> {
+/** Firma EIP-712 `LeaseSignature` de una parte sobre los términos y el calendario (ADR 0026). */
+export function firmaArriendo(
+  parte: Account,
+  leaseId: string,
+  t: TerminosArriendo,
+  calendario: readonly number[],
+): Promise<Hex> {
   return firmar(parte, {
     domain: {
       name: "LeaseManager",
@@ -241,6 +246,7 @@ export function firmaArriendo(parte: Account, leaseId: string, t: TerminosArrien
         { name: "graceDays", type: "uint16" },
         { name: "lateFeeBps", type: "uint16" },
         { name: "policyVersion", type: "uint32" },
+        { name: "schedule", type: "uint64[]" },
       ],
     },
     primaryType: "LeaseSignature",
@@ -256,6 +262,7 @@ export function firmaArriendo(parte: Account, leaseId: string, t: TerminosArrien
       graceDays: t.diasGracia,
       lateFeeBps: t.multaBps,
       policyVersion: t.versionPolitica,
+      schedule: calendario.map(BigInt),
     },
   });
 }

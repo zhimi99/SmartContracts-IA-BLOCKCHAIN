@@ -39,6 +39,10 @@ const PRUEBAS: Fuente = {
   url: `${REPO}/docs/pruebas/README.md`,
 };
 const CAMBIOS: Fuente = { texto: "Registro de cambios", url: `${REPO}/CHANGELOG.md` };
+const ADR_0026: Fuente = {
+  texto: "ADR 0026: calendario on-chain y cobro del canon impago",
+  url: `${REPO}/docs/adr/0026-calendario-on-chain-y-canon-impago.md`,
+};
 
 export const EVIDENCIA: readonly GrupoEvidencia[] = [
   {
@@ -88,17 +92,17 @@ export const EVIDENCIA: readonly GrupoEvidencia[] = [
     objetivo: "OE3",
     titulo: "Contratos inteligentes en Hyperledger Besu",
     resumen:
-      "El ciclo de vida completo del arriendo (firmas, depósito, pagos, mora, multas y terminación) está cubierto por pruebas sobre la cadena y revisado con análisis estático.",
+      "El ciclo de vida completo del arriendo (firmas, depósito, pagos, mora, multas y terminación) está cubierto por pruebas sobre la cadena y revisado con análisis estático. Desde la v0.15.0, el calendario firmado por las partes vive on-chain y una invariante comprueba que el depósito cubre el canon impago y las multas.",
     indicadores: [
       {
-        valor: "35",
+        valor: "47",
         etiqueta: "Pruebas de los contratos",
-        detalle: "Unitarias, de fuzz e invariantes con Foundry",
+        detalle: "Unitarias, de fuzz e invariantes con Foundry (v0.15.0)",
       },
       {
         valor: "99 %",
         etiqueta: "Cobertura de líneas de los contratos",
-        detalle: "Medida en la v0.2.0",
+        detalle: "156 de 157 líneas; 100 % de funciones (v0.15.0)",
       },
       {
         valor: "161",
@@ -108,11 +112,12 @@ export const EVIDENCIA: readonly GrupoEvidencia[] = [
       {
         valor: "0",
         etiqueta: "Hallazgos de Slither sin resolver de impacto medio o alto",
-        detalle: "1 medio corregido; 6 bajos y 2 informativos revisados y aceptados",
+        detalle: "1 medio corregido; 8 bajos y 2 informativos revisados y aceptados (v0.15.0)",
       },
     ],
     fuentes: [
       { texto: "Pruebas de los contratos", url: `${REPO}/packages/contracts/test` },
+      ADR_0026,
       PRUEBAS,
       CAMBIOS,
     ],

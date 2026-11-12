@@ -221,6 +221,7 @@ describe("firmas del arriendo (ADR 0016)", () => {
       graceDays: 5,
       lateFeeBps: 500,
       policyVersion: 1,
+      schedule: [1_801_785_600, 1_804_204_800],
     };
     const aceptada = await custodia.firmarArriendo("arrendatario", leaseManager, terminos);
     expect(aceptada.firmante).toBe(terminos.tenant);
@@ -234,6 +235,7 @@ describe("firmas del arriendo (ADR 0016)", () => {
           leaseId: 7n,
           startsAt: BigInt(terminos.startsAt),
           endsAt: BigInt(terminos.endsAt),
+          schedule: terminos.schedule.map(BigInt),
         },
         signature: aceptada.firma,
       }),

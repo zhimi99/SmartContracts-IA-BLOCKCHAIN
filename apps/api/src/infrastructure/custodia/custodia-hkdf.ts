@@ -56,7 +56,7 @@ export const TIPOS_DECISION_ARRIENDO = {
   ],
 } as const;
 
-/** `LEASE_TYPEHASH` del `LeaseManager`: lo que firma cada parte para aceptar los términos. */
+/** `LEASE_TYPEHASH` del `LeaseManager`: lo que firma cada parte para aceptar los términos y el calendario. */
 export const TIPOS_ARRIENDO = {
   LeaseSignature: [
     { name: "leaseId", type: "uint256" },
@@ -70,6 +70,7 @@ export const TIPOS_ARRIENDO = {
     { name: "graceDays", type: "uint16" },
     { name: "lateFeeBps", type: "uint16" },
     { name: "policyVersion", type: "uint32" },
+    { name: "schedule", type: "uint64[]" },
   ],
 } as const;
 
@@ -154,6 +155,7 @@ export class CustodiaHkdf implements Custodia, FirmasEip712 {
         leaseId: BigInt(t.leaseId),
         startsAt: BigInt(t.startsAt),
         endsAt: BigInt(t.endsAt),
+        schedule: t.schedule.map(BigInt),
       },
     });
     return { firma, firmante: cuenta.address };

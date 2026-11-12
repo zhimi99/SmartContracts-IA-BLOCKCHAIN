@@ -595,14 +595,23 @@ describe("ciclo de vida del arriendo", () => {
       (await decidir(solicitud?.id as string, admin, "APROBADO", "Ambas partes lo acordaron")).codigo,
     ).toBe(200);
     const terminado = await contratoCuando(id, (c) => c.estado === "TERMINADO", "contrato TERMINADO");
-    expect(terminado.onChain?.deuda).toEqual(usd("0.00"));
+    // Se pagaron dos períodos: el canon de los demás ya vencidos se suma a los 12,50 de multas (ADR 0026).
+    const vencidos = terminado.calendario
+      .slice(2)
+      .filter((v) => segundos(v.vence) <= Date.now() / 1000).length;
+    const adeudado = 1250 + 45_000 * vencidos;
+    const aArrendador = Math.min(adeudado, 90_000);
+    expect(terminado.onChain?.deuda).toEqual(usd(((adeudado - aArrendador) / 100).toFixed(2)));
     await e.receptor.esperar("contrato.terminado", id);
     expect((await leerExpediente(caso.expediente.id, caso.arrendador)).estado).toBe("CERRADO");
 
     const fila = await e.api.prisma.operacionContrato.findFirst({
       where: { contratoId: id, tipo: "TERMINAR" },
     });
-    expect(fila?.efecto).toEqual({ aArrendador: "1250", aArrendatario: "88750" });
+    expect(fila?.efecto).toEqual({
+      aArrendador: String(aArrendador),
+      aArrendatario: String(90_000 - aArrendador),
+    });
   });
 
   it("deja en la bitácora cada operación, sin datos personales", async () => {

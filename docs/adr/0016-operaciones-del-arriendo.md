@@ -1,6 +1,6 @@
 # ADR 0016: Operaciones del arriendo en el oráculo, con decisiones firmadas y calendario fijado al crear
 
-- Estado: Aceptada
+- Estado: Aceptada; el punto 3 se amplía en la [ADR 0026](0026-calendario-on-chain-y-canon-impago.md): el calendario se guarda on-chain, las partes lo firman y el contrato verifica cada `dueAt`
 - Fecha: 2026-10-23
 
 ## Contexto

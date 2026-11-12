@@ -562,7 +562,7 @@ paths:
       tags: [Contratos]
       operationId: terminarContrato
       summary: Terminar el contrato y liquidar el depósito
-      description: Roles permitidos - Arrendador, Arrendatario, Admin. El oráculo ejecuta la terminación on-chain solo con la decisión firmada de un administrador (ADR 0016); la que solicita una parte queda en solicitudesPendientes hasta que un administrador la decide con POST /v1/solicitudes/{solicitudId}/decision. FIN_DE_PLAZO exige que haya llegado la fecha de fin. La deuda por multas se cobra del depósito y el resto vuelve al arrendatario; el desenlace llega por el webhook contrato.terminado.
+      description: Roles permitidos - Arrendador, Arrendatario, Admin. El oráculo ejecuta la terminación on-chain solo con la decisión firmada de un administrador (ADR 0016); la que solicita una parte queda en solicitudesPendientes hasta que un administrador la decide con POST /v1/solicitudes/{solicitudId}/decision. FIN_DE_PLAZO exige que haya llegado la fecha de fin. Del depósito se cobran primero el canon de los períodos vencidos e impagos según el calendario fijado on-chain y luego la deuda por multas (ADR 0026); el resto vuelve al arrendatario y lo que el depósito no cubre queda como deuda. El desenlace llega por el webhook contrato.terminado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1300,6 +1300,7 @@ components:
               minimum: 0
             deuda:
               $ref: '#/components/schemas/Dinero'
+              description: Multas por mora pendientes. En un contrato TERMINADO, el saldo de canon impago y multas que el depósito no cubrió (ADR 0026).
             txHash:
               type: string
               description: Transacción que registró el arriendo.

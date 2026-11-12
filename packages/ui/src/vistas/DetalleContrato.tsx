@@ -185,7 +185,11 @@ function OnChain({ contrato }: { readonly contrato: Contrato }) {
           )}
           <div className="grid grid-cols-2 gap-3">
             <Dato etiqueta="Períodos pagados">{onChain.periodosPagados ?? 0}</Dato>
-            <Dato etiqueta="Deuda por multas">
+            <Dato
+              etiqueta={
+                contrato.estado === "TERMINADO" ? "Saldo que el depósito no cubrió" : "Deuda por multas"
+              }
+            >
               <span className={Number(onChain.deuda?.monto ?? 0) > 0 ? "font-medium text-rose-700" : ""}>
                 {formatearDinero(onChain.deuda ?? { monto: "0", moneda: "USD" })}
               </span>
@@ -542,7 +546,7 @@ function DialogoTerminar({
       abierto
       alCerrar={alCerrar}
       titulo="Terminar el contrato"
-      descripcion="La deuda por multas se cobra del depósito y el resto vuelve al arrendatario. Fin de plazo exige que haya llegado la fecha de fin."
+      descripcion="Del depósito se cobran el canon de los meses vencidos e impagos y las multas; el resto vuelve al arrendatario. Fin de plazo exige que haya llegado la fecha de fin."
     >
       <form
         className="space-y-4"

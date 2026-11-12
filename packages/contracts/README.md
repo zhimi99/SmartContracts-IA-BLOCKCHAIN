@@ -16,15 +16,15 @@ Contratos del OE3 para Hyperledger Besu (QBFT, EVM `cancun`). Solidity 0.8.29, O
 
 | Función (rol `ORACLE`) | De → a | Qué valida |
 | --- | --- | --- |
-| `createLease(terms, attestationUids)` | — → Validated | Términos coherentes; atestaciones vigentes del esquema, al menos una por parte, ninguna de terceros |
-| `sign(leaseId, signature)` | Validated → Signed | Firma EIP-712 del arrendador y del arrendatario sobre los términos |
+| `createLease(terms, schedule, attestationUids)` | — → Validated | Términos coherentes (hasta 600 períodos); un vencimiento por período, creciente y dentro del plazo; atestaciones vigentes del esquema, al menos una por parte, ninguna de terceros |
+| `sign(leaseId, signature)` | Validated → Signed | Firma EIP-712 del arrendador y del arrendatario sobre los términos y el calendario |
 | `activate(leaseId)` | Signed → Active | Registra el depósito (emite token de garantía en custodia) y emite el token del arriendo al arrendador |
-| `recordPayment(leaseId, dueAt, paidAt)` | Active/Delinquent → Active | Pago del siguiente período; fuera del plazo de gracia acumula multa (`lateFeeBps`, tope 20%) |
-| `markDelinquent(leaseId, dueAt)` | Active → Delinquent | Que el plazo de gracia del período pendiente haya vencido |
+| `recordPayment(leaseId, dueAt, paidAt)` | Active/Delinquent → Active | Pago del siguiente período: `dueAt` debe ser el del calendario y `paidAt` no puede ser futuro; fuera del plazo de gracia acumula multa (`lateFeeBps`, tope 20%) |
+| `markDelinquent(leaseId, dueAt)` | Active → Delinquent | Que `dueAt` sea el del período pendiente en el calendario y que su plazo de gracia haya vencido |
 | `settleDebt(leaseId, amount)` | — | Pago de multas registrado fuera de la cadena |
-| `terminate(leaseId, reason)` | Active/Delinquent → Terminated | Fin de plazo solo tras `endsAt`; la deuda se cobra del depósito y el resto vuelve al arrendatario |
+| `terminate(leaseId, reason)` | Active/Delinquent → Terminated | Fin de plazo solo tras `endsAt`. Suma a la deuda el canon de los períodos vencidos e impagos (evento `UnpaidRentCharged`); el arrendador recibe min(depósito, canon impago + multas), el resto vuelve al arrendatario y lo que el depósito no cubre queda en `debt` |
 
-El estado Borrador existe solo off-chain. El calendario de vencimientos lo calcula la API con la política vigente al crear el contrato; el oráculo lo fija en ese momento y toma de él el `dueAt` de cada pago y de cada mora ([ADR 0016](../../docs/adr/0016-operaciones-del-arriendo.md)).
+El estado Borrador existe solo off-chain. El calendario de vencimientos lo calcula la API con la política vigente al crear el contrato. Desde la 0.15.0 queda guardado en el `LeaseManager` y las partes lo firman con los términos: el contrato verifica con él cada `dueAt` y calcula el canon impago al terminar ([ADR 0026](../../docs/adr/0026-calendario-on-chain-y-canon-impago.md)). Las consultas `getSchedule(leaseId)` y `outstanding(leaseId)` muestran el calendario y lo que se debe hoy.
 
 ## Uso
 

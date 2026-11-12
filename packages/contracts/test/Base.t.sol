@@ -90,7 +90,7 @@ abstract contract BaseTest is Test {
     function _createLease() internal returns (uint256 leaseId) {
         bytes32[] memory uids = _bothPartyAttestations();
         vm.prank(oracle);
-        leaseId = d.leaseManager.createLease(_terms(), uids);
+        leaseId = d.leaseManager.createLease(_terms(), _schedule(), uids);
     }
 
     function _signature(uint256 key, uint256 leaseId) internal view returns (bytes memory) {
@@ -116,5 +116,21 @@ abstract contract BaseTest is Test {
 
     function _dueAt(uint32 period) internal view returns (uint64) {
         return startsAt + uint64(period) * 30 days;
+    }
+
+    /// @dev Calendario de `_terms()`: un vencimiento cada 30 días desde el inicio.
+    function _schedule() internal view returns (uint64[] memory schedule) {
+        schedule = new uint64[](PERIODS);
+        for (uint32 p; p < PERIODS; ++p) {
+            schedule[p] = _dueAt(p);
+        }
+    }
+
+    /// @dev Registra el pago del período en la fecha dada, avanzando el reloj si hace falta: el contrato no
+    ///      acepta pagos con fecha futura.
+    function _pay(uint256 leaseId, uint32 period, uint64 paidAt) internal {
+        if (block.timestamp < paidAt) vm.warp(paidAt);
+        vm.prank(oracle);
+        d.leaseManager.recordPayment(leaseId, _dueAt(period), paidAt);
     }
 }

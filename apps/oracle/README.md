@@ -73,7 +73,7 @@ sequenceDiagram
 | Operación | Función del `LeaseManager` | El oráculo la ejecuta si... |
 | --- | --- | --- |
 | `CREAR` | `createLease` | el contrato no tiene arriendo y el calendario trae un vencimiento por período, creciente y dentro del plazo; el contrato exige atestaciones vigentes de ambas partes |
-| `FIRMAR` | `sign` | el arriendo existe; el contrato verifica la firma EIP-712 `LeaseSignature` de la parte |
+| `FIRMAR` | `sign` | el arriendo existe; el contrato verifica la firma EIP-712 `LeaseSignature` de la parte, que cubre los términos y el calendario |
 | `ACTIVAR` | `activate` | trae la decisión de un administrador autorizado para esa operación y ese arriendo |
 | `REGISTRAR_PAGO` | `recordPayment` | además, el período es el pendiente on-chain y la fecha de pago no es futura |
 | `MARCAR_MORA` | `markDelinquent` | el período es el pendiente on-chain; el contrato verifica el plazo de gracia |
@@ -82,7 +82,7 @@ sequenceDiagram
 
 La decisión del administrador es la firma EIP-712 `DecisionArriendo` sobre el `operacionId`, el `leaseId`, la operación y el hash de sus parámetros on-chain, con la misma lista y frescura que la revisión humana.
 
-El `dueAt` de pagos y mora sale del calendario que fijó `CREAR`, nunca del mensaje. Cada contrato tiene a lo sumo una transacción en vuelo: si llega otra operación mientras tanto, el trabajo falla con `OperacionEnCurso` y la cola lo reintenta. El resultado `EJECUTADA` trae el efecto de los eventos (firmante, período, multa o reparto del depósito) y el estado del arriendo leído en el bloque de la transacción.
+El `dueAt` de pagos y mora sale del calendario que fijó `CREAR`, nunca del mensaje; desde la 0.15.0 el `LeaseManager` guarda ese calendario y rechaza un `dueAt` distinto ([ADR 0026](../../docs/adr/0026-calendario-on-chain-y-canon-impago.md)). Cada contrato tiene a lo sumo una transacción en vuelo: si llega otra operación mientras tanto, el trabajo falla con `OperacionEnCurso` y la cola lo reintenta. El resultado `EJECUTADA` trae el efecto de los eventos (firmante, período, multa o reparto del depósito) y el estado del arriendo leído en el bloque de la transacción.
 
 ## Arquitectura
 

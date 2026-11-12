@@ -368,6 +368,8 @@ export class FirmarContrato extends CasoContrato {
         graceDays: contrato.diasGracia,
         lateFeeBps: contrato.multaBps,
         policyVersion: contrato.politicaVersion,
+        // El mismo calendario que la API envió al crear el arriendo (salida.ts).
+        schedule: contrato.calendario.map((v) => segundosDe(v.vence)),
       });
       await pedirOperacion(r, ids, ahora, contrato, operacion, { parte: firma });
       await registrar(r, principal, ACCIONES.FIRMAR.solicitada, contrato, operacion, ahora, {

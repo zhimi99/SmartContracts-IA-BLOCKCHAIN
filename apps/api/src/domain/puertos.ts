@@ -115,7 +115,8 @@ export interface RevocacionFirmable {
 
 /**
  * Mensaje EIP-712 `LeaseSignature` del `LeaseManager` (dominio LeaseManager v1): el struct `Terms` con el
- * `leaseId`. Montos en centavos y fechas en segundos Unix.
+ * `leaseId` y el calendario de vencimientos que quedó fijado on-chain (ADR 0026). Montos en centavos y fechas
+ * en segundos Unix.
  */
 export interface TerminosFirmables {
   readonly leaseId: string;
@@ -129,6 +130,7 @@ export interface TerminosFirmables {
   readonly graceDays: number;
   readonly lateFeeBps: number;
   readonly policyVersion: number;
+  readonly schedule: readonly number[];
 }
 
 /** Mensaje EIP-712 `DecisionArriendo` (dominio GobernanzaBEMANI v1, ADR 0016). */
