@@ -286,6 +286,7 @@ export class OraculoSimulado {
           graceDays: t.diasGracia,
           lateFeeBps: t.multaBps,
           policyVersion: t.versionPolitica,
+          schedule: arriendo.calendario.map(BigInt),
         },
         signature: p.firma as Hex,
       });
@@ -332,6 +333,15 @@ export class OraculoSimulado {
       }
       case "TERMINAR": {
         if (arriendo.estado !== "ACTIVO" && arriendo.estado !== "EN_MORA") throw revertir("InvalidStatus");
+        // Como el LeaseManager (ADR 0026): primero se imputa el canon de los períodos vencidos e impagos.
+        let periodo = arriendo.periodosPagados;
+        while (
+          periodo < arriendo.calendario.length &&
+          (arriendo.calendario[periodo] ?? 0) <= Date.now() / 1000
+        ) {
+          periodo++;
+        }
+        arriendo.deuda += BigInt(t.canon) * BigInt(periodo - arriendo.periodosPagados);
         const deposito = BigInt(t.deposito);
         // biome-ignore lint/complexity/useMathMinMax: Math.min no admite bigint.
         const aArrendador = arriendo.deuda < deposito ? arriendo.deuda : deposito;

@@ -1,6 +1,6 @@
 {
   "name": "@gobernanza/ui",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "Módulo React montable del módulo de gobernanza (IA + Blockchain) para el frontend de la plataforma BEMANI",
   "type": "module",

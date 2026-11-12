@@ -12,7 +12,7 @@ Evidencia del OE4: rendimiento y seguridad de la API del módulo a través del A
 | Picos (de 10 a 300 usuarios en 10 s) | 17 906 peticiones, **0 % de errores**, p95 de 1,0 s |
 | Seguridad del gateway | **81 de 81** controles: transporte, cabeceras, superficie, CORS, tamaños, límites, JWT alterados, IDOR y roles |
 | TLS | **7 de 7**: acepta TLS 1.3 y TLS 1.2 con ECDHE y AEAD; rechaza TLS 1.0, 1.1, CBC, 3DES y suites sin secreto perfecto hacia adelante |
-| Contratos inteligentes (Slither 0.11.6) | 1 hallazgo de impacto medio, **corregido**. Quedan 6 de impacto bajo y 2 informativos, revisados y aceptados |
+| Contratos inteligentes (Slither 0.11.6) | 1 hallazgo de impacto medio, **corregido**. Quedan 8 de impacto bajo y 2 informativos, revisados y aceptados (v0.15.0) |
 | Dependencias (OSV-Scanner 2.7.0) | 33 vulnerabilidades en 8 paquetes transitivos, **eliminadas**. 0 en `pnpm-lock.yaml` (600 paquetes) y `uv.lock` (114 paquetes) |
 | Secretos en el historial (Gitleaks 8.30.1) | **0** secretos. Un falso positivo, una dirección Ethereum pública en una prueba, queda excluido por regla |
 | DAST (OWASP ZAP) | Corre en CI contra la pila completa en cada PR (job «API Gateway y pruebas de seguridad»). La primera ejecución marcó 14 inyecciones SQL que eran **falsos positivos**: el límite de peticiones intercalaba respuestas 429 y ZAP las leyó como diferencias causadas por sus cargas. Ahora el análisis corre con límites de escáner autorizado, y los límites se prueban aparte. También pidió `Cross-Origin-Resource-Policy`, que se **agregó** |
@@ -137,7 +137,7 @@ Interpretación:
 | --- | --- | --- | --- |
 | Medio | `unused-return` | `OracleAttesterResolver._isOracle` ignoraba el retardo de ejecución que devuelve `AccessManager.hasRole` | **Corregido.** Un rol ORACLE concedido con retardo exige programar cada operación, y el resolver no puede comprobarlo. Ahora solo acepta el rol sin retardo. Lo cubre la prueba `test_ResolverRechazaOraculoConRetardoDeEjecucion` |
 | Bajo | `calls-loop` (3) | `_isOracle` en `multiAttest` y `multiRevoke` de EAS; `_verifyAttestations` del `LeaseManager` | Aceptado: son llamadas de lectura a contratos propios de la red permisionada, y un arriendo verifica dos atestaciones |
-| Bajo | `timestamp` (3) | Fin de plazo, plazo de gracia de la mora y vencimiento de la atestación | Aceptado: los plazos son de días, y en QBFT los validadores son conocidos y no pueden desplazar la marca de tiempo de un bloque más allá de segundos |
+| Bajo | `timestamp` (5) | Fin de plazo, plazo de gracia de la mora, vencimiento de la atestación y, desde la v0.15.0, el pago con fecha futura y los vencimientos que ya pasaron al terminar ([ADR 0026](../adr/0026-calendario-on-chain-y-canon-impago.md)) | Aceptado: los plazos son de días, y en QBFT los validadores son conocidos y no pueden desplazar la marca de tiempo de un bloque más allá de segundos |
 | Informativo | `assembly`, `naming-convention` | Código de OpenZeppelin y la constante `ACCESS_MANAGER` | Aceptado |
 
 El workflow «Seguridad» corre Slither en cada PR y falla con cualquier hallazgo de impacto medio o alto.

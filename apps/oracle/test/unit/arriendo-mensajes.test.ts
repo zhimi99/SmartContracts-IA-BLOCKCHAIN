@@ -156,7 +156,7 @@ describe("llamadas al LeaseManager", () => {
     });
   };
 
-  it("crear lleva los términos del struct Terms y las atestaciones", () => {
+  it("crear lleva los términos del struct Terms, el calendario y las atestaciones", () => {
     const { functionName, args } = decodificar(crear);
     expect(functionName).toBe("createLease");
     expect(args?.[0]).toMatchObject({
@@ -168,7 +168,8 @@ describe("llamadas al LeaseManager", () => {
       lateFeeBps: 500,
       policyVersion: 3,
     });
-    expect(args?.[1]).toEqual(crear.parametros.atestaciones);
+    expect(args?.[1]).toEqual(crear.parametros.calendario.map(BigInt));
+    expect(args?.[2]).toEqual(crear.parametros.atestaciones);
   });
 
   it("pagos y mora usan el vencimiento que resolvió el oráculo, no uno del mensaje", () => {

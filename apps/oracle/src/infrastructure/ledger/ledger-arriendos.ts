@@ -106,10 +106,11 @@ export function codificarLlamada({ instruccion, leaseId, venceEn }: DatosOperaci
       lateFeeBps: t.multaBps,
       policyVersion: t.versionPolitica,
     };
+    // El calendario queda fijado on-chain y las partes lo firman con los términos (ADR 0026).
     return encodeFunctionData({
       abi,
       functionName: "createLease",
-      args: [terminos, instruccion.atestaciones],
+      args: [terminos, instruccion.calendario.map(BigInt), instruccion.atestaciones],
     });
   }
 

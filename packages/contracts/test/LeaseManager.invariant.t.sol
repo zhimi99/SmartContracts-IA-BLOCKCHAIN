@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.29;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {CommonBase} from "forge-std/Base.sol";
 import {StdUtils} from "forge-std/StdUtils.sol";
 import {BaseTest} from "./Base.t.sol";
@@ -15,14 +16,20 @@ contract LeaseHandler is CommonBase, StdUtils {
     LeaseManager public immutable LEASES;
     address public immutable ORACLE;
     ILeaseFixture public immutable FIXTURE;
+    IERC20 public immutable GUARANTEE;
 
     uint256[] public leaseIds;
     uint256 public activatedDeposits;
+    /// @dev Multas que el handler calcula por su cuenta, por arriendo.
+    mapping(uint256 leaseId => uint256) public fees;
+    /// @dev Terminaciones en que el arrendador no recibió min(depósito, canon impago + multas) (ADR 0026).
+    uint256 public badSettlements;
 
-    constructor(LeaseManager leases, address oracle, ILeaseFixture fixture) {
+    constructor(LeaseManager leases, address oracle, ILeaseFixture fixture, IERC20 guarantee) {
         LEASES = leases;
         ORACLE = oracle;
         FIXTURE = fixture;
+        GUARANTEE = guarantee;
     }
 
     function openLease(uint128 deposit) external {
@@ -37,21 +44,46 @@ contract LeaseHandler is CommonBase, StdUtils {
         LeaseManager.Lease memory lease = LEASES.getLease(leaseId);
         if (!_open(lease.status) || lease.paidPeriods >= lease.terms.periods) return;
 
-        uint64 due = lease.terms.startsAt + uint64(lease.paidPeriods) * 30 days;
+        uint64 due = _due(lease, lease.paidPeriods);
+        uint64 paidAt = due + uint64(bound(lateDays, 0, 90)) * 1 days;
+        if (block.timestamp < paidAt) vm.warp(paidAt);
         vm.prank(ORACLE);
-        LEASES.recordPayment(leaseId, due, due + uint64(bound(lateDays, 0, 90)) * 1 days);
+        LEASES.recordPayment(leaseId, due, paidAt);
+        if (paidAt > uint256(due) + uint256(lease.terms.graceDays) * 1 days) {
+            fees[leaseId] += uint256(lease.terms.rent) * lease.terms.lateFeeBps / 10_000;
+        }
+    }
+
+    function wait(uint16 numDays) external {
+        vm.warp(block.timestamp + bound(numDays, 0, 60) * 1 days);
     }
 
     function terminate(uint256 seed) external {
         if (leaseIds.length == 0) return;
         uint256 leaseId = leaseIds[seed % leaseIds.length];
-        if (!_open(LEASES.getLease(leaseId).status)) return;
+        LeaseManager.Lease memory lease = LEASES.getLease(leaseId);
+        if (!_open(lease.status)) return;
+
+        uint256 overdue;
+        for (uint32 p = lease.paidPeriods; p < lease.terms.periods; ++p) {
+            if (_due(lease, p) <= block.timestamp) ++overdue;
+        }
+        uint256 owed = overdue * lease.terms.rent + fees[leaseId];
+        uint256 expected = owed < lease.terms.deposit ? owed : lease.terms.deposit;
+
+        uint256 before = GUARANTEE.balanceOf(lease.terms.landlord);
         vm.prank(ORACLE);
         LEASES.terminate(leaseId, LeaseManager.TerminationReason.MutualAgreement);
+        if (GUARANTEE.balanceOf(lease.terms.landlord) - before != expected) ++badSettlements;
     }
 
     function leaseCount() external view returns (uint256) {
         return leaseIds.length;
+    }
+
+    /// @dev El mismo calendario que fija el fixture: un vencimiento cada 30 días desde el inicio.
+    function _due(LeaseManager.Lease memory lease, uint32 period) private pure returns (uint64) {
+        return lease.terms.startsAt + uint64(period) * 30 days;
     }
 
     function _open(LeaseManager.Status status) private pure returns (bool) {
@@ -64,7 +96,9 @@ contract LeaseManagerInvariantTest is BaseTest {
 
     function setUp() public override {
         super.setUp();
-        handler = new LeaseHandler(d.leaseManager, oracle, ILeaseFixture(address(this)));
+        handler = new LeaseHandler(
+            d.leaseManager, oracle, ILeaseFixture(address(this)), IERC20(address(d.guaranteeToken))
+        );
         targetContract(address(handler));
     }
 
@@ -73,8 +107,15 @@ contract LeaseManagerInvariantTest is BaseTest {
         bytes32[] memory uids = _bothPartyAttestations();
         LeaseManager.Terms memory t = _terms();
         t.deposit = deposit;
+        // Los arriendos que se abren más tarde en la secuencia empiezan en el bloque actual.
+        t.startsAt = uint64(block.timestamp);
+        t.endsAt = t.startsAt + 365 days;
+        uint64[] memory schedule = new uint64[](t.periods);
+        for (uint32 p; p < t.periods; ++p) {
+            schedule[p] = t.startsAt + uint64(p) * 30 days;
+        }
         vm.prank(oracle);
-        leaseId = d.leaseManager.createLease(t, uids);
+        leaseId = d.leaseManager.createLease(t, schedule, uids);
         _signBoth(leaseId);
         vm.prank(oracle);
         d.leaseManager.activate(leaseId);
@@ -96,6 +137,11 @@ contract LeaseManagerInvariantTest is BaseTest {
     /// @notice Solo se emite token de garantía al activar: la oferta total es la suma de depósitos activados.
     function invariant_OfertaIgualADepositosActivados() public view {
         assertEq(d.guaranteeToken.totalSupply(), handler.activatedDeposits());
+    }
+
+    /// @notice Al terminar, el arrendador recibe exactamente min(depósito, canon impago + multas) (H-01).
+    function invariant_LiquidacionCubreCanonImpagoYMultas() public view {
+        assertEq(handler.badSettlements(), 0);
     }
 
     /// @notice Lo liquidado nunca sale del sistema: custodia + partes = oferta total.

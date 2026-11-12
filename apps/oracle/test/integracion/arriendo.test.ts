@@ -11,7 +11,9 @@ import {
   TRABAJO_ATESTAR,
   TRABAJO_OPERAR,
 } from "../../src/infrastructure/cola/mensajes.js";
+import { ABI_LEASE_MANAGER } from "../../src/infrastructure/ledger/abi-lease-manager.js";
 import {
+  clientePublico,
   configuracion,
   entorno,
   firmaArriendo,
@@ -117,7 +119,7 @@ describe("operaciones del arriendo", () => {
 
     const firmaArrendador = await operar({
       operacion: "FIRMAR",
-      firma: await firmaArriendo(arrendador, leaseId, t),
+      firma: await firmaArriendo(arrendador, leaseId, t, calendario),
     });
     expect(firmaArrendador).toMatchObject({
       efecto: { firmante: arrendador.address },
@@ -125,7 +127,7 @@ describe("operaciones del arriendo", () => {
     });
     const firmaArrendatario = await operar({
       operacion: "FIRMAR",
-      firma: await firmaArriendo(arrendatario, leaseId, t),
+      firma: await firmaArriendo(arrendatario, leaseId, t, calendario),
     });
     expect(firmaArrendatario).toMatchObject({ arriendo: { estado: "FIRMADO" } });
 
@@ -162,6 +164,30 @@ describe("operaciones del arriendo", () => {
     expect(await operar({ operacion: "TERMINAR", motivo: "MUTUO_ACUERDO" })).toMatchObject({
       efecto: { aArrendador: "0", aArrendatario: "90000" },
       arriendo: { estado: "TERMINADO" },
+    });
+  });
+
+  it("al terminar por incumplimiento cobra del depósito el canon vencido e impago (ADR 0026)", async () => {
+    const contratoId = randomUUID();
+    const { leaseId, terminos: t, calendario } = await crearArriendo(contratoId);
+    const operar = async (instruccion: Instruccion) =>
+      ejecutar(await solicitudOperacion(contratoId, instruccion, leaseId));
+    for (const parte of [arrendador, arrendatario]) {
+      await operar({ operacion: "FIRMAR", firma: await firmaArriendo(parte, leaseId, t, calendario) });
+    }
+    await operar({ operacion: "ACTIVAR" });
+
+    // Los períodos 0 y 1 vencieron sin pago: 2 × 450 = 900, todo el depósito, va al arrendador.
+    const fijado = await clientePublico().readContract({
+      address: entorno().leaseManager,
+      abi: ABI_LEASE_MANAGER,
+      functionName: "getSchedule",
+      args: [BigInt(leaseId)],
+    });
+    expect(fijado).toEqual(calendario.map(BigInt));
+    expect(await operar({ operacion: "TERMINAR", motivo: "INCUMPLIMIENTO" })).toMatchObject({
+      efecto: { aArrendador: "90000", aArrendatario: "0" },
+      arriendo: { estado: "TERMINADO", periodosPagados: 0, deuda: "0" },
     });
   });
 
