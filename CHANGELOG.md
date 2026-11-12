@@ -6,6 +6,16 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.15.1] - 2026-11-12
+
+### Añadido
+
+- Consola web, modo simulado: datos de prueba con historial. Al entrar se siembran seis expedientes que cubren los desenlaces del flujo (arriendo terminado, en mora con multa, activo, aprobado y listo para contratar, en revisión humana y con una cédula rechazada por la IA), tres contratos con sus pagos y diez hitos en la bitácora con fechas pasadas. Ningún listado supera los diez registros. Un navegador con los datos anteriores vuelve a sembrar.
+
+### Cambiado
+
+- Consola web, modo simulado: al terminar un contrato, la deuda queda con el saldo de canon impago y multas que el depósito no cubrió, como en el `LeaseManager` ([ADR 0026](docs/adr/0026-calendario-on-chain-y-canon-impago.md)).
+
 ## [0.15.0] - 2026-11-12
 
 ### Cambiado
@@ -424,7 +434,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...v0.13.0

@@ -28,7 +28,7 @@ El servidor de Vite reenvía `/api`, `/idp` y `/oraculo` a los puertos de la pil
 
 ## En modo simulado
 
-Sin la pila (o sin `VITE_SUPABASE_ANON_KEY`), elija **Simulado** en el ingreso. Un simulador de la API en el navegador responde con el mismo contrato y reproduce la IA, el oráculo, el contrato y la mora, con datos de ejemplo de dos inmuebles. El estado queda en `localStorage` y se reinicia desde el ingreso.
+Sin la pila (o sin `VITE_SUPABASE_ANON_KEY`), elija **Simulado** en el ingreso. Un simulador de la API en el navegador responde con el mismo contrato y reproduce la IA, el oráculo, el contrato y la mora, con datos de ejemplo de seis inmuebles y su historial (contratos, pagos y bitácora con fechas pasadas; ningún listado pasa de diez registros). El estado queda en `localStorage` y se reinicia desde el ingreso.
 
 El motor IA simulado decide por el nombre del archivo:
 

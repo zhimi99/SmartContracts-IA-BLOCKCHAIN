@@ -182,7 +182,7 @@ test("el motor IA simulado rechaza un documento adulterado y permite volver a su
 test("muestra la evidencia de la tesis y comprueba la bitácora en vivo", async ({ page }) => {
   await como(page, "Auditor");
   await page.getByRole("link", { name: "Evidencia de la tesis" }).click();
-  await expect(page.getByText(/eventos encadenados sin roturas/)).toBeVisible();
+  await expect(page.getByText(/10 eventos encadenados sin roturas, desde el primer evento/)).toBeVisible();
   for (const objetivo of ["Validación documental con IA", "Contratos inteligentes", "Oráculo, API Gateway"]) {
     await expect(page.getByRole("heading", { name: new RegExp(objetivo) })).toBeVisible();
   }
@@ -191,6 +191,38 @@ test("muestra la evidencia de la tesis y comprueba la bitácora en vivo", async 
   // Con un rol que solo ve sus propias acciones, la consola no afirma que la cadena esté completa.
   await como(page, "Arrendatario");
   await expect(page.getByText(/la cadena\s+completa no se puede comprobar/)).toBeVisible();
+});
+
+test("siembra un historial de prueba que no pasa de diez registros por listado", async ({ page }) => {
+  await como(page, "Administrador");
+  await page.getByRole("link", { name: "Expedientes" }).first().click();
+  const inmuebles = [
+    "bemani-casa-12",
+    "bemani-torre-b-204",
+    "bemani-torre-d-110",
+    "bemani-torre-a-101",
+    "bemani-torre-c-305",
+    "bemani-torre-a-402",
+  ];
+  for (const inmueble of inmuebles) await expect(page.getByText(inmueble)).toBeVisible();
+  await expect(page.getByText(/^bemani-/)).toHaveCount(inmuebles.length);
+
+  // El arriendo en mora: dos pagos al día, uno tardío con su multa y el último período sin pagar.
+  await page.getByText("bemani-torre-c-305").click();
+  await page
+    .getByRole("link", { name: /contrato/i })
+    .first()
+    .click();
+  await expect(page.getByText("En mora").first()).toBeVisible();
+  await expect(page.getByText("Registrado on-chain").first()).toBeVisible();
+  expect(await page.getByText("Registrado on-chain").count()).toBeLessThanOrEqual(10);
+  await expect(page.getByText("$19,00").first()).toBeVisible();
+
+  // La bitácora trae diez hitos con fechas pasadas, encadenados desde el primero.
+  await page.getByRole("link", { name: "Auditoría" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(10);
+  await expect(page.getByText("contrato.terminado")).toBeVisible();
+  await expect(page.getByLabel("No enlaza con el evento anterior")).toHaveCount(0);
 });
 
 test("monta el módulo dentro de una plataforma sin router y traduce los roles", async ({ page }) => {
