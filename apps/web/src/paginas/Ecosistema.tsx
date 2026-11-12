@@ -107,22 +107,26 @@ export function Ecosistema() {
           >
             Ir a los expedientes <ArrowRight className="size-4" />
           </Link>
-          <a
-            href={configuracion.exploradorUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/20 hover:bg-white/15"
-          >
-            Blockscout <ExternalLink className="size-4" />
-          </a>
-          <a
-            href={configuracion.supabaseStudioUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/20 hover:bg-white/15"
-          >
-            Supabase Studio <ExternalLink className="size-4" />
-          </a>
+          {modo !== "simulado" && (
+            <>
+              <a
+                href={configuracion.exploradorUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/20 hover:bg-white/15"
+              >
+                Blockscout <ExternalLink className="size-4" />
+              </a>
+              <a
+                href={configuracion.supabaseStudioUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/20 hover:bg-white/15"
+              >
+                Supabase Studio <ExternalLink className="size-4" />
+              </a>
+            </>
+          )}
         </div>
       </section>
 

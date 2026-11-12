@@ -35,8 +35,8 @@ const DIA_MS = 86_400_000;
 const MULTA_BPS = 500n;
 const LEASE_MANAGER = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 /** Cambia con el formato o con los datos sembrados: un navegador con datos anteriores vuelve a sembrar. */
-const CLAVE_ALMACEN = "gobernanza.simulador.v2";
-const CLAVES_ANTERIORES = ["gobernanza.simulador.v1"];
+const CLAVE_ALMACEN = "gobernanza.simulador.v3";
+const CLAVES_ANTERIORES = ["gobernanza.simulador.v1", "gobernanza.simulador.v2"];
 
 class Problema extends Error {
   constructor(
@@ -100,6 +100,7 @@ export class SimuladorApi {
   private estado: EstadoSimulador;
   private readonly retardoMs: number;
   private readonly persistir: boolean;
+  private siembra: Promise<void> | null = null;
 
   constructor(opciones: OpcionesSimulador = {}) {
     this.retardoMs = opciones.retardoMs ?? 1500;
@@ -140,7 +141,15 @@ export class SimuladorApi {
    * terminado, en mora, activo, listo para contratar, en revisión humana y con un documento rechazado), tres
    * contratos, sus pagos y diez hitos en la bitácora con fechas pasadas. Ningún listado supera los diez registros.
    */
-  async sembrar(): Promise<void> {
+  sembrar(): Promise<void> {
+    // Una sola siembra a la vez: el ingreso y la verificación pública pueden pedirla al mismo tiempo.
+    this.siembra ??= this.sembrarDatos().finally(() => {
+      this.siembra = null;
+    });
+    return this.siembra;
+  }
+
+  private async sembrarDatos(): Promise<void> {
     if (this.estado.expedientes.length > 0) return;
     const [admin, arrendador, arrendatario] = USUARIOS_SIMULADOS as [
       UsuarioSimulado,
@@ -308,7 +317,11 @@ export class SimuladorApi {
     const metodo = peticion.method;
     if (ruta === "/salud") return { datos: { estado: "ok", simulado: true } };
     const publica = /^\/v1\/verificar\/([^/]+)$/.exec(ruta);
-    if (metodo === "GET" && publica) return { datos: this.verificar(publica[1] ?? "") };
+    if (metodo === "GET" && publica) {
+      // Llega sin sesión, quizá desde otro dispositivo que leyó el QR: los datos de partida deben existir.
+      await this.sembrar();
+      return { datos: this.verificar(publica[1] ?? "") };
+    }
 
     const usuario = this.usuarioDe(peticion);
     const json = async () => (await peticion.json()) as Record<string, unknown>;
@@ -754,7 +767,9 @@ export class SimuladorApi {
   ): Promise<DocumentoSimulado | undefined> {
     const parte = e.partes.find((p) => p.rol === rol);
     if (!parte) return undefined;
-    const sha = await sha256(`${e.id}${tipo}${rol}`);
+    // Del inmueble y no del id aleatorio del expediente: los documentos sembrados tienen la misma huella en
+    // cualquier navegador, y su QR de verificación pública también funciona desde otro dispositivo.
+    const sha = await sha256(`${e.externalPropertyId}${tipo}${rol}`);
     const documento: DocumentoSimulado = {
       id: crypto.randomUUID(),
       expedienteId: e.id,

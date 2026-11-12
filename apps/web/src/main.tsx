@@ -6,7 +6,7 @@ import { configuracion } from "./configuracion";
 import { ProveedorSesion } from "./sesion/sesion";
 import "./estilos.css";
 
-const Enrutador = configuracion.demo ? MemoryRouter : BrowserRouter;
+const Enrutador = configuracion.enrutador === "memoria" ? MemoryRouter : BrowserRouter;
 const raiz = document.getElementById("raiz");
 if (!raiz) throw new Error("Falta el elemento #raiz");
 createRoot(raiz).render(

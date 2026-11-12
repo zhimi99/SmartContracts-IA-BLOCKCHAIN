@@ -20,10 +20,19 @@ export const configuracion = {
       ? "local"
       : "simulado") as Modo,
   /**
-   * Demo publicada sin la pila (VITE_DEMO=1): solo el modo simulado y rutas en memoria, para servirla como
-   * página estática en cualquier origen.
+   * Demo publicada sin la pila (VITE_DEMO=1): solo el modo simulado. Las rutas las decide `enrutador`.
    */
   demo: env.VITE_DEMO === "1",
+  /**
+   * Dónde viven las rutas. «navegador»: en la URL, con enlaces directos y el QR de verificación pública; el
+   * servidor debe devolver `index.html` en cualquier ruta. «memoria»: sin tocar la URL, para servir la consola
+   * como un solo archivo. Por omisión, «memoria» en la demo y «navegador» en el resto.
+   */
+  enrutador: (env.VITE_ENRUTADOR === "navegador" || env.VITE_ENRUTADOR === "memoria"
+    ? env.VITE_ENRUTADOR
+    : env.VITE_DEMO === "1"
+      ? "memoria"
+      : "navegador") as "navegador" | "memoria",
   /** Milisegundos por paso del simulador (IA y oráculo). */
   retardoSimuladorMs: Number(env.VITE_SIMULADOR_RETARDO_MS ?? 1500),
 };
