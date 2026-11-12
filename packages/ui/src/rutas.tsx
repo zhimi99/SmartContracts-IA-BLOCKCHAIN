@@ -6,6 +6,11 @@ export interface Rutas {
   readonly contrato: (id: string) => string;
   readonly verificar: (huella?: string) => string;
   readonly auditoria: (entidad?: string) => string;
+  readonly catalogo: string;
+  readonly inmueble: (id: string) => string;
+  readonly postulaciones: string;
+  readonly postulacion: (id: string) => string;
+  readonly verificacionManual: string;
 }
 
 export function crearRutas(base: string): Rutas {
@@ -16,6 +21,11 @@ export function crearRutas(base: string): Rutas {
     contrato: (id) => `${raiz}/contratos/${id}`,
     verificar: (huella) => `${raiz}/verificar${huella ? `/${huella}` : ""}`,
     auditoria: (entidad) => `${raiz}/auditoria${entidad ? `?entidad=${encodeURIComponent(entidad)}` : ""}`,
+    catalogo: `${raiz}/catalogo`,
+    inmueble: (id) => `${raiz}/catalogo/${id}`,
+    postulaciones: `${raiz}/postulaciones`,
+    postulacion: (id) => `${raiz}/postulaciones/${id}`,
+    verificacionManual: `${raiz}/verificacion-manual`,
   };
 }
 

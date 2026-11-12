@@ -1,6 +1,6 @@
 # @gobernanza/ui
 
-Módulo React del módulo de gobernanza, para montarlo en el frontend de la plataforma BEMANI ([ADR 0025](../../docs/adr/0025-modulo-react-montable-y-consola.md)). Trae las pantallas de cada rol: la bandeja de expedientes, el detalle con las partes, los documentos y el resultado de la IA, la revisión humana, el contrato on-chain con firmas, depósito y pagos, la verificación pública por huella con QR y la bitácora de auditoría.
+Módulo React del módulo de gobernanza, para montarlo en el frontend de la plataforma BEMANI ([ADR 0025](../../docs/adr/0025-modulo-react-montable-y-consola.md)). Trae las pantallas de cada rol: el catálogo de arriendos con las postulaciones y el puntaje BEMANI ([ADR 0028](../../docs/adr/0028-catalogo-postulaciones-y-puntaje-bemani.md)), la verificación manual del administrador, la bandeja de expedientes, el detalle con las partes, los documentos y el resultado de la IA, la revisión humana, el contrato on-chain con firmas, depósito y pagos, la verificación pública por huella con QR y la bitácora de auditoría.
 
 Habla con la API solo a través de [`@gobernanza/sdk`](../sdk/README.md), el cliente generado de `openapi.yaml`. La autorización la aplica la API: el módulo solo oculta las acciones que el rol no puede hacer.
 
@@ -45,7 +45,7 @@ Habla con la API solo a través de [`@gobernanza/sdk`](../sdk/README.md), el cli
    />;
    ```
 
-   Las rutas internas son `/gobernanza` (bandeja), `/gobernanza/expedientes/:id`, `/gobernanza/contratos/:id`, `/gobernanza/verificar/:huella` y `/gobernanza/auditoria`. `crearRutas("/gobernanza")` las arma para el menú de la plataforma.
+   Las rutas internas son `/gobernanza` (bandeja), `/gobernanza/catalogo`, `/gobernanza/catalogo/:id`, `/gobernanza/postulaciones`, `/gobernanza/postulaciones/:id`, `/gobernanza/verificacion-manual`, `/gobernanza/expedientes/:id`, `/gobernanza/contratos/:id`, `/gobernanza/verificar/:huella` y `/gobernanza/auditoria`. `crearRutas("/gobernanza")` las arma para el menú de la plataforma.
 
 3. Monte la verificación pública fuera de la sesión: es el destino del QR de cada documento atestado y `GET /v1/verificar/{hash}` no pide token.
 

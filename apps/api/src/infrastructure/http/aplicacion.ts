@@ -11,6 +11,7 @@ import { GuardiaAutenticacion } from "./autenticacion.js";
 import {
   CASOS,
   type CasosHttp,
+  ControladorCatalogo,
   ControladorContratos,
   ControladorDocumentos,
   ControladorExpedientes,
@@ -40,6 +41,7 @@ export async function crearAplicacionHttp(piezas: PiezasHttp): Promise<NestFasti
       ControladorExpedientes,
       ControladorDocumentos,
       ControladorContratos,
+      ControladorCatalogo,
       ControladorOauth,
       ControladorSalud,
     ],

@@ -65,3 +65,4 @@ pruebas/resultados/
 apps/web/test-results/
 apps/web/playwright-report/
 apps/web/dist-demo/
+dump.rdb

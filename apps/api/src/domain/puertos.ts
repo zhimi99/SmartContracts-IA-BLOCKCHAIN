@@ -1,3 +1,4 @@
+import type { AlcanceCatalogo, AlcancePostulaciones } from "./catalogo.js";
 import type { AlcanceListado } from "./expediente.js";
 import type {
   Contrato,
@@ -5,20 +6,26 @@ import type {
   Documento,
   EstadoDocumento,
   EstadoExpediente,
+  EstadoInmueble,
+  EstadoPostulacion,
   EventoAuditoria,
   EventoDominio,
   Expediente,
   Hallazgo,
   Hex,
+  HistorialArrendatario,
+  Inmueble,
   MensajeResultadoIdp,
   MotivoTerminacion,
   OperacionContrato,
   Parte,
+  Postulacion,
   RevisionHumana,
   Revocacion,
   SuscripcionWebhook,
   TipoDocumento,
   TipoEvento,
+  TipoInmueble,
   Validacion,
 } from "./modelos.js";
 
@@ -232,6 +239,55 @@ export interface RepositorioContratos {
   actualizar(contrato: Contrato): Promise<void>;
   /** Ids de los contratos ACTIVO, para la vigilancia de mora. */
   listarActivos(): Promise<string[]>;
+  /** Contratos en los que el usuario fue arrendatario, con sus pagos: insumo del puntaje BEMANI (ADR 0028). */
+  historialArrendatario(externalUserId: string, excluirExpedienteId?: string): Promise<HistorialArrendatario>;
+}
+
+export interface FiltroInmuebles {
+  readonly alcance: AlcanceCatalogo;
+  readonly tipo?: TipoInmueble;
+  readonly estado?: EstadoInmueble;
+  /** Centavos. */
+  readonly canonMaximo?: bigint;
+  readonly habitacionesMinimas?: number;
+  /** Posición del último inmueble de la página anterior, del más reciente al más antiguo. */
+  readonly antesDe?: { readonly creadoEn: Date; readonly id: string };
+  readonly limite: number;
+}
+
+/** Cuántas postulaciones tiene un inmueble y cuántas esperan la decisión. */
+export interface ConteoPostulaciones {
+  readonly total: number;
+  readonly pendientes: number;
+}
+
+export interface RepositorioInmuebles {
+  buscar(id: string): Promise<Inmueble | null>;
+  /** Como `buscar`, pero bloquea la fila: serializa postulaciones y decisiones sobre el inmueble. */
+  bloquear(id: string): Promise<Inmueble | null>;
+  listar(filtro: FiltroInmuebles): Promise<Inmueble[]>;
+  crear(inmueble: Inmueble): Promise<void>;
+  actualizarEstado(id: string, estado: EstadoInmueble, ahora: Date): Promise<void>;
+  contarPostulaciones(ids: readonly string[]): Promise<ReadonlyMap<string, ConteoPostulaciones>>;
+}
+
+export interface FiltroPostulaciones {
+  readonly alcance: AlcancePostulaciones;
+  readonly inmuebleId?: string;
+  readonly estado?: EstadoPostulacion;
+  readonly antesDe?: { readonly creadoEn: Date; readonly id: string };
+  readonly limite: number;
+}
+
+export interface RepositorioPostulaciones {
+  buscar(id: string): Promise<Postulacion | null>;
+  bloquear(id: string): Promise<Postulacion | null>;
+  listarPorInmueble(inmuebleId: string): Promise<Postulacion[]>;
+  /** De la más reciente a la más antigua, con el alcance de quien consulta ya aplicado. */
+  listar(filtro: FiltroPostulaciones): Promise<Postulacion[]>;
+  crear(postulacion: Postulacion): Promise<void>;
+  /** Guarda el estado, el motivo y la fecha de la decisión. */
+  actualizar(postulacion: Postulacion): Promise<void>;
 }
 
 export interface RepositorioOperaciones {
@@ -298,6 +354,8 @@ export interface Repositorios {
   readonly revocaciones: RepositorioRevocaciones;
   readonly contratos: RepositorioContratos;
   readonly operaciones: RepositorioOperaciones;
+  readonly inmuebles: RepositorioInmuebles;
+  readonly postulaciones: RepositorioPostulaciones;
   readonly suscripciones: RepositorioSuscripciones;
   readonly bitacora: Bitacora;
   readonly bandeja: Bandeja;

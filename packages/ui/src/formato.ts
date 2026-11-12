@@ -1,12 +1,18 @@
 import type {
+  CalidadArrendador,
+  ComponentePuntaje,
   Dinero,
   EstadoContrato,
   EstadoDocumento,
   EstadoExpediente,
+  EstadoInmueble,
+  EstadoPostulacion,
   MotivoTerminacion,
   Pago,
+  PuntajeBemani,
   RolParte,
   TipoDocumento,
+  TipoInmueble,
 } from "@gobernanza/sdk";
 import type { RolGobernanza } from "./tipos";
 
@@ -121,3 +127,52 @@ export function hoy(ahora = new Date()): string {
 export function esMonto(texto: string): boolean {
   return /^\d+(\.\d{1,2})?$/.test(texto.trim());
 }
+
+// --- Catálogo y postulaciones (ADR 0028) --------------------------------------------------------------------
+
+export const TIPOS_INMUEBLE: Readonly<Record<TipoInmueble, string>> = {
+  DEPARTAMENTO: "Departamento",
+  CASA: "Casa",
+  SUITE: "Suite",
+};
+
+export const CALIDADES_ARRENDADOR: Readonly<Record<CalidadArrendador, string>> = {
+  PROPIETARIO: "Propietario",
+  INMOBILIARIA: "Inmobiliaria",
+  ENCARGADO: "Encargado",
+};
+
+export const ESTADOS_INMUEBLE: Readonly<Record<EstadoInmueble, string>> = {
+  PUBLICADO: "Publicado",
+  PAUSADO: "Pausado",
+  RESERVADO: "Reservado",
+};
+
+export const ESTADOS_POSTULACION: Readonly<Record<EstadoPostulacion, string>> = {
+  ENVIADA: "En evaluación",
+  ACEPTADA: "Aceptada",
+  RECHAZADA: "No seleccionada",
+  RETIRADA: "Retirada",
+};
+
+export const NIVELES_PUNTAJE: Readonly<Record<PuntajeBemani["nivel"], string>> = {
+  ALTO: "Recomendado",
+  MEDIO: "Con garantías",
+  BAJO: "No recomendado",
+};
+
+export const VERIFICACIONES: Readonly<Record<PuntajeBemani["verificacion"], string>> = {
+  OBSERVADA: "Documento observado",
+  REQUIERE_REVISION: "Espera verificación manual",
+  PENDIENTE: "Sin documentos",
+  EN_CURSO: "Verificación en curso",
+  COMPLETA: "Documentos verificados",
+};
+
+export const COMPONENTES_PUNTAJE: Readonly<Record<ComponentePuntaje["clave"], string>> = {
+  documentos: "Documentos verificados",
+  capacidad: "Capacidad de pago",
+  historial: "Historial en BEMANI",
+  confianzaIa: "Confianza de la IA",
+  ajuste: "Ajuste al inmueble",
+};

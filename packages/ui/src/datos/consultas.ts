@@ -3,19 +3,26 @@ import {
   type ConfirmacionDeposito,
   type Contrato,
   type CrearExpediente,
+  type DecisionPostulacion,
   type DecisionRevision,
   type DecisionSolicitud,
   type EstadoExpediente,
+  type EstadoInmueble,
+  type EstadoPostulacion,
   type Expediente,
   exigir,
   type GenerarContrato,
   type MotivoTerminacion,
   nuevaClaveIdempotencia,
   type Pago,
+  type Postulacion,
+  type Postular,
+  type PublicarInmueble,
   type RegistrarPago,
   type RegistrarPagoMulta,
   type RevocacionAtestacion,
   type TipoDocumento,
+  type TipoInmueble,
 } from "@gobernanza/sdk";
 import {
   type QueryKey,
@@ -36,7 +43,24 @@ export const claves = {
   auditoria: (entidad: string) => ["gobernanza", "auditoria", entidad] as const,
   verificacion: (huella: string) => ["gobernanza", "verificacion", huella] as const,
   salud: () => ["gobernanza", "salud"] as const,
+  inmuebles: (filtros: FiltrosCatalogo) => ["gobernanza", "inmuebles", filtros] as const,
+  inmueble: (id: string) => ["gobernanza", "inmueble", id] as const,
+  postulaciones: (filtros: FiltrosPostulaciones) => ["gobernanza", "postulaciones", filtros] as const,
+  postulacion: (id: string) => ["gobernanza", "postulacion", id] as const,
 };
+
+export interface FiltrosCatalogo {
+  readonly propios?: boolean;
+  readonly tipo?: TipoInmueble;
+  readonly estado?: EstadoInmueble;
+  readonly canonMaximo?: string;
+  readonly habitacionesMinimas?: number;
+}
+
+export interface FiltrosPostulaciones {
+  readonly inmuebleId?: string;
+  readonly estado?: EstadoPostulacion;
+}
 
 export interface FiltrosBandeja {
   readonly estado?: EstadoExpediente;
@@ -383,5 +407,163 @@ export function useDecidirSolicitud(contratoId: string) {
           body: datos,
         }),
       ),
+  );
+}
+
+// --- Catálogo y postulaciones (ADR 0028) --------------------------------------------------------------------
+
+export function useInmuebles(filtros: FiltrosCatalogo) {
+  const { api } = useGobernanza();
+  return useInfiniteQuery({
+    queryKey: claves.inmuebles(filtros),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      exigir(
+        api.GET("/v1/inmuebles", {
+          params: {
+            query: {
+              limit: 24,
+              ...(filtros.propios ? { propios: true } : {}),
+              ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
+              ...(filtros.estado ? { estado: filtros.estado } : {}),
+              ...(filtros.canonMaximo ? { canonMaximo: filtros.canonMaximo } : {}),
+              ...(filtros.habitacionesMinimas !== undefined
+                ? { habitacionesMinimas: filtros.habitacionesMinimas }
+                : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (pagina) => pagina.nextCursor ?? undefined,
+  });
+}
+
+export function useInmueble(id: string) {
+  const { api } = useGobernanza();
+  return useQuery({
+    queryKey: claves.inmueble(id),
+    queryFn: () => exigir(api.GET("/v1/inmuebles/{inmuebleId}", { params: { path: { inmuebleId: id } } })),
+    enabled: id !== "",
+    retry: false,
+  });
+}
+
+/** Postulaciones cuyos documentos la IA o el oráculo todavía procesan: su puntaje puede cambiar. */
+const VERIFICACION_EN_CURSO = new Set(["EN_CURSO", "PENDIENTE"]);
+const postulacionEnCurso = (p: Postulacion) =>
+  p.estado === "ENVIADA" &&
+  (VERIFICACION_EN_CURSO.has(p.puntaje.verificacion) ||
+    p.documentos.some((d) => DOCUMENTO_EN_CURSO.has(d.estado)));
+
+export const postulacionesEnCurso = (dato: unknown) =>
+  ((dato as { pages?: { items: Postulacion[] }[] } | undefined)?.pages ?? []).some((pagina) =>
+    pagina.items.some(postulacionEnCurso),
+  );
+
+export function usePostulaciones(filtros: FiltrosPostulaciones, { habilitada = true } = {}) {
+  const { api } = useGobernanza();
+  const refetchInterval = useIntervalo(postulacionesEnCurso);
+  return useInfiniteQuery({
+    queryKey: claves.postulaciones(filtros),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      exigir(
+        api.GET("/v1/postulaciones", {
+          params: {
+            query: {
+              limit: 20,
+              ...(filtros.inmuebleId ? { inmuebleId: filtros.inmuebleId } : {}),
+              ...(filtros.estado ? { estado: filtros.estado } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (pagina) => pagina.nextCursor ?? undefined,
+    enabled: habilitada,
+    refetchInterval,
+  });
+}
+
+export function usePostulacion(id: string) {
+  const { api } = useGobernanza();
+  const refetchInterval = useIntervalo((dato) => !!dato && postulacionEnCurso(dato as Postulacion));
+  return useQuery({
+    queryKey: claves.postulacion(id),
+    queryFn: () =>
+      exigir(api.GET("/v1/postulaciones/{postulacionId}", { params: { path: { postulacionId: id } } })),
+    refetchInterval,
+  });
+}
+
+const CATALOGO: readonly QueryKey[] = [
+  ["gobernanza", "inmuebles"],
+  ["gobernanza", "inmueble"],
+  ["gobernanza", "postulaciones"],
+  ["gobernanza", "postulacion"],
+];
+
+export function usePublicarInmueble() {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (datos: PublicarInmueble, clave) =>
+      exigir(api.POST("/v1/inmuebles", { params: { header: idem(clave) }, body: datos })),
+    () => CATALOGO,
+  );
+}
+
+export function useCambiarEstadoInmueble(inmuebleId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (estado: "PUBLICADO" | "PAUSADO", clave) =>
+      exigir(
+        api.POST("/v1/inmuebles/{inmuebleId}/estado", {
+          params: { path: { inmuebleId }, header: idem(clave) },
+          body: { estado },
+        }),
+      ),
+    () => CATALOGO,
+  );
+}
+
+export function usePostular(inmuebleId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (datos: Postular, clave) =>
+      exigir(
+        api.POST("/v1/inmuebles/{inmuebleId}/postulaciones", {
+          params: { path: { inmuebleId }, header: idem(clave) },
+          body: datos,
+        }),
+      ),
+    () => CATALOGO,
+  );
+}
+
+export function useDecidirPostulacion(postulacionId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (datos: DecisionPostulacion, clave) =>
+      exigir(
+        api.POST("/v1/postulaciones/{postulacionId}/decision", {
+          params: { path: { postulacionId }, header: idem(clave) },
+          body: datos,
+        }),
+      ),
+    () => CATALOGO,
+  );
+}
+
+export function useRetirarPostulacion(postulacionId: string) {
+  const { api } = useGobernanza();
+  return useOperacion(
+    (_: undefined, clave) =>
+      exigir(
+        api.POST("/v1/postulaciones/{postulacionId}/retiro", {
+          params: { path: { postulacionId }, header: idem(clave) },
+        }),
+      ),
+    () => CATALOGO,
   );
 }

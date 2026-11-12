@@ -1,5 +1,7 @@
 import { ROLES_GOBERNANZA, type RolGobernanza } from "@gobernanza/ui";
 import {
+  Building2,
+  ClipboardList,
   FileChartColumn,
   FolderKanban,
   History,
@@ -8,30 +10,48 @@ import {
   Menu,
   Plug,
   ScanSearch,
+  UserCheck,
   X,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NavLink } from "react-router";
 import { useSesion } from "../sesion/sesion";
 
-const ENLACES = [
+interface Enlace {
+  readonly a: string;
+  readonly texto: string;
+  readonly icono: typeof Building2;
+  readonly fin: boolean;
+  readonly roles?: readonly RolGobernanza[];
+}
+
+const ENLACES: readonly Enlace[] = [
   { a: "/", texto: "Ecosistema", icono: LayoutDashboard, fin: true },
+  { a: "/gobernanza/catalogo", texto: "Catálogo de arriendos", icono: Building2, fin: false },
+  { a: "/gobernanza/postulaciones", texto: "Postulaciones", icono: ClipboardList, fin: false },
   {
-    a: "/gobernanza",
-    texto: "Expedientes",
-    icono: FolderKanban,
-    fin: false,
-    excluir: ["/gobernanza/verificar", "/gobernanza/auditoria"],
+    a: "/gobernanza/verificacion-manual",
+    texto: "Verificación manual",
+    icono: UserCheck,
+    fin: true,
+    roles: ["ADMIN"],
   },
+  { a: "/gobernanza", texto: "Expedientes", icono: FolderKanban, fin: false },
   { a: "/gobernanza/verificar", texto: "Verificación pública", icono: ScanSearch, fin: false },
   { a: "/gobernanza/auditoria", texto: "Auditoría", icono: History, fin: false },
   { a: "/evidencia", texto: "Evidencia de la tesis", icono: FileChartColumn, fin: true },
   { a: "/bemani", texto: "Así se monta en BEMANI", icono: Plug, fin: true },
 ];
 
+/** Rutas del módulo que no son la bandeja de expedientes, aunque cuelguen de `/gobernanza`. */
+const OTRAS_DEL_MODULO = /\/gobernanza\/(verificar|auditoria|catalogo|postulaciones|verificacion-manual)/;
+
 /** Marco de la consola: barra lateral con la marca, el usuario y el cambio rápido de rol. */
 export function Marco({ children }: { readonly children: ReactNode }) {
   const [menu, setMenu] = useState(false);
+  const { sesion } = useSesion();
+  const rol = sesion?.usuario.rol ?? null;
+  const enlaces = ENLACES.filter((e) => !e.roles || (rol !== null && e.roles.includes(rol)));
   return (
     <div className="min-h-dvh bg-slate-50">
       <aside
@@ -39,16 +59,14 @@ export function Marco({ children }: { readonly children: ReactNode }) {
       >
         <Marca />
         <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Principal">
-          {ENLACES.map(({ a, texto, icono: Icono, fin }) => (
+          {enlaces.map(({ a, texto, icono: Icono, fin }) => (
             <NavLink
               key={a}
               to={a}
               end={fin}
               onClick={() => setMenu(false)}
               className={({ isActive }) => {
-                const activo =
-                  isActive &&
-                  !(a === "/gobernanza" && /\/gobernanza\/(verificar|auditoria)/.test(location.pathname));
+                const activo = isActive && !(a === "/gobernanza" && OTRAS_DEL_MODULO.test(location.pathname));
                 return `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${activo ? "bg-sky-500/15 text-sky-300" : "text-slate-400 hover:bg-white/5 hover:text-white"}`;
               }}
             >

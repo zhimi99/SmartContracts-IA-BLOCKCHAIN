@@ -6,19 +6,25 @@ import type {
   Expediente,
   GenerarContrato,
   Hallazgo,
+  Inmueble,
   Parte,
+  PublicarInmueble,
   RolParte,
   TipoDocumento,
   Validacion,
   Vencimiento,
 } from "@gobernanza/sdk";
+import { vistaInmueble, vistaPostulacion } from "./catalogo";
 import {
   type ContratoSimulado,
   type DocumentoSimulado,
   type EstadoSimulador,
   type ExpedienteSimulado,
   estadoVacio,
+  type InmuebleSimulado,
   type PagoSimulado,
+  PERSONAS_SINTETICAS,
+  type PostulacionSimulada,
   type Tarea,
   USUARIOS_SIMULADOS,
   type UsuarioSimulado,
@@ -35,8 +41,8 @@ const DIA_MS = 86_400_000;
 const MULTA_BPS = 500n;
 const LEASE_MANAGER = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 /** Cambia con el formato o con los datos sembrados: un navegador con datos anteriores vuelve a sembrar. */
-const CLAVE_ALMACEN = "gobernanza.simulador.v3";
-const CLAVES_ANTERIORES = ["gobernanza.simulador.v1", "gobernanza.simulador.v2"];
+const CLAVE_ALMACEN = "gobernanza.simulador.v4";
+const CLAVES_ANTERIORES = ["gobernanza.simulador.v1", "gobernanza.simulador.v2", "gobernanza.simulador.v3"];
 
 class Problema extends Error {
   constructor(
@@ -301,6 +307,8 @@ export class SimuladorApi {
       });
     }
 
+    await this.sembrarCatalogo(arrendador, ahora);
+
     // La bitácora se rehace en orden cronológico: cada hito enlaza con el hash del anterior.
     this.estado.bitacora = [];
     for (const h of hitos.sort((x, y) => x.cuando.getTime() - y.cuando.getTime())) {
@@ -410,6 +418,46 @@ export class SimuladorApi {
         async (id) => ({ datos: await this.decidirSolicitud(usuario, id, await json()) }),
       ],
       ["GET", "/v1/auditoria", () => ({ datos: this.auditoria(usuario, url) })],
+      ["GET", "/v1/inmuebles", () => ({ datos: this.listarInmuebles(usuario, url) })],
+      [
+        "POST",
+        "/v1/inmuebles",
+        async () => ({
+          datos: await this.publicarInmueble(usuario, (await json()) as unknown as PublicarInmueble),
+          status: 201,
+        }),
+      ],
+      [
+        "GET",
+        "/v1/inmuebles/:id",
+        (id) => ({ datos: vistaInmueble(this.estado, this.inmuebleLegible(usuario, id), usuario) }),
+      ],
+      [
+        "POST",
+        "/v1/inmuebles/:id/estado",
+        async (id) => ({ datos: await this.cambiarEstadoInmueble(usuario, id, await json()) }),
+      ],
+      [
+        "POST",
+        "/v1/inmuebles/:id/postulaciones",
+        async (id) => ({ datos: await this.postular(usuario, id, await json()), status: 201 }),
+      ],
+      ["GET", "/v1/postulaciones", () => ({ datos: this.listarPostulaciones(usuario, url) })],
+      [
+        "GET",
+        "/v1/postulaciones/:id",
+        (id) => ({ datos: vistaPostulacion(this.estado, this.postulacionLegible(usuario, id), usuario) }),
+      ],
+      [
+        "POST",
+        "/v1/postulaciones/:id/decision",
+        async (id) => ({ datos: await this.decidirPostulacion(usuario, id, await json()) }),
+      ],
+      [
+        "POST",
+        "/v1/postulaciones/:id/retiro",
+        async (id) => ({ datos: await this.retirarPostulacion(usuario, id) }),
+      ],
     ];
     for (const [verbo, patron, manejar] of rutas) {
       const coincide = new RegExp(`^${patron.replace(":id", "([^/]+)")}$`).exec(ruta);
@@ -537,6 +585,9 @@ export class SimuladorApi {
     const e = this.expedienteLegible(usuario, expedienteId);
     const parte = e.partes.find((p) => p.externalUserId === usuario.id);
     if (!parte) throw new Problema(403, "Prohibido", "Solo las partes suben sus propios documentos");
+    if (!["ABIERTO", "EN_VALIDACION", "APROBADO"].includes(e.estado)) {
+      throw new Problema(409, "Conflicto", `El expediente está ${e.estado} y no admite cambios`);
+    }
     const tipo = formulario.get("tipo") as TipoDocumento;
     const archivo = formulario.get("archivo");
     if (!(archivo instanceof Blob)) throw new Problema(400, "Petición fuera de contrato", "Falta el archivo");
@@ -590,7 +641,12 @@ export class SimuladorApi {
     return "APROBADO";
   }
 
-  private validacion(documento: DocumentoSimulado, decision: Validacion["decision"]): Validacion {
+  /** `ingresoNeto` es lo que lee la IA en el rol de pagos; el puntaje BEMANI lo contrasta con lo declarado. */
+  private validacion(
+    documento: DocumentoSimulado,
+    decision: Validacion["decision"],
+    ingresoNeto = "1450.00",
+  ): Validacion {
     const hallazgos: Hallazgo[] =
       decision === "APROBADO"
         ? [
@@ -604,7 +660,7 @@ export class SimuladorApi {
         : decision === "REVISION_HUMANA"
           ? [
               {
-                campo: "ingresoMensual",
+                campo: "ingresoNeto",
                 severidad: "ADVERTENCIA",
                 mensaje: "El NER verificador no confirma el valor leído por el VLM",
                 confianza: 0.58,
@@ -641,7 +697,7 @@ export class SimuladorApi {
         predio: "BEMANI-TA-101",
         registro: "RP-2026-000123",
       },
-      ROL_DE_PAGOS: { empleador: "EMPRESA SINTÉTICA S.A.", ingresoMensual: "1450.00", periodo: "2026-10" },
+      ROL_DE_PAGOS: { empleador: "EMPRESA SINTÉTICA S.A.", ingresoNeto, periodo: "2026-10" },
       CONTRATO_ARRIENDO: { canonMensual: "450.00", inicio: "2026-11-01" },
       PLANILLA_SERVICIOS: { proveedor: "EMPRESA ELÉCTRICA SINTÉTICA", direccion: "BEMANI, TORRE A" },
     };
@@ -764,6 +820,7 @@ export class SimuladorApi {
     tipo: TipoDocumento,
     estado: "ATESTADO" | "REVISION_HUMANA" | "RECHAZADO",
     cuando: Date,
+    ingresoNeto?: string,
   ): Promise<DocumentoSimulado | undefined> {
     const parte = e.partes.find((p) => p.rol === rol);
     if (!parte) return undefined;
@@ -800,7 +857,9 @@ export class SimuladorApi {
         : {}),
     };
     this.estado.documentos.push(documento);
-    this.estado.validaciones.push(this.validacion(documento, estado === "ATESTADO" ? "APROBADO" : estado));
+    this.estado.validaciones.push(
+      this.validacion(documento, estado === "ATESTADO" ? "APROBADO" : estado, ingresoNeto),
+    );
     return documento;
   }
 
@@ -1041,6 +1100,464 @@ export class SimuladorApi {
       this.aplicarMulta(c, (solicitud.datos as { monto: Dinero }).monto);
     await this.registrar(usuario, `solicitud.${aprobada ? "aprobada" : "rechazada"}`, `contrato:${c.id}`);
     return this.vistaContrato(c);
+  }
+
+  // --- Catálogo y postulaciones (ADR 0028) ----------------------------------------------------------------
+
+  /**
+   * Siete inmuebles (cuatro del arrendador de la demo, tres de una inmobiliaria, un encargado y una propietaria
+   * sintéticos) y cuatro postulaciones con los cuatro desenlaces del puntaje: verificada y recomendada, a la espera
+   * de la verificación manual, con una cédula rechazada por la IA y aceptable con garantías. Con los seis
+   * expedientes del historial suman diez.
+   */
+  private async sembrarCatalogo(arrendador: UsuarioSimulado, ahora: number) {
+    const hace = (dias: number) => new Date(ahora - dias * DIA_MS);
+    const enDias = (dias: number) => dia(new Date(ahora + dias * DIA_MS));
+    const usd = (monto: string) => ({ monto, moneda: "USD" as const });
+    const base = {
+      ciudad: "Cuenca",
+      banos: 1,
+      amoblado: false,
+      admiteMascotas: false,
+      estado: "PUBLICADO" as const,
+    };
+    const inmuebles: InmuebleSimulado[] = [
+      {
+        ...base,
+        id: "b0000000-0000-4000-8000-000000000001",
+        arrendadorId: arrendador.id,
+        calidad: "PROPIETARIO",
+        titulo: "Departamento de dos habitaciones con balcón",
+        descripcion:
+          "Piso 6 con vista al parque central de BEMANI. Cocina abierta, lavandería y un parqueadero cubierto.",
+        tipo: "DEPARTAMENTO",
+        sector: "BEMANI · Torre A · piso 6",
+        canonMensual: usd("480.00"),
+        deposito: usd("960.00"),
+        habitaciones: 2,
+        areaM2: 78,
+        capacidad: 3,
+        disponibleDesde: enDias(10),
+        publicadoEn: hace(12).toISOString(),
+      },
+      {
+        ...base,
+        id: "b0000000-0000-4000-8000-000000000002",
+        arrendadorId: arrendador.id,
+        calidad: "PROPIETARIO",
+        titulo: "Suite amoblada junto al centro comercial",
+        descripcion:
+          "Suite de una habitación, amoblada y con internet incluido. Ideal para una persona o pareja.",
+        tipo: "SUITE",
+        sector: "BEMANI · Torre C · piso 2",
+        canonMensual: usd("320.00"),
+        deposito: usd("640.00"),
+        habitaciones: 1,
+        areaM2: 42,
+        capacidad: 2,
+        amoblado: true,
+        disponibleDesde: enDias(3),
+        publicadoEn: hace(8).toISOString(),
+      },
+      {
+        ...base,
+        id: "b0000000-0000-4000-8000-000000000003",
+        arrendadorId: arrendador.id,
+        calidad: "PROPIETARIO",
+        titulo: "Casa con patio y dos parqueaderos",
+        descripcion:
+          "Casa esquinera de tres habitaciones con patio cerrado. En pintura: se publica de nuevo pronto.",
+        tipo: "CASA",
+        sector: "BEMANI · Manzana 12",
+        canonMensual: usd("750.00"),
+        deposito: usd("1500.00"),
+        habitaciones: 3,
+        banos: 2,
+        areaM2: 140,
+        capacidad: 5,
+        admiteMascotas: true,
+        disponibleDesde: enDias(30),
+        estado: "PAUSADO",
+        publicadoEn: hace(20).toISOString(),
+      },
+      {
+        ...base,
+        id: "b0000000-0000-4000-8000-000000000004",
+        arrendadorId: PERSONAS_SINTETICAS.inmobiliaria,
+        calidad: "INMOBILIARIA",
+        anunciante: "Inmobiliaria Andes Sintética",
+        titulo: "Departamento familiar de tres habitaciones",
+        descripcion:
+          "Amplio departamento con dos baños, cuarto de estudio y área comunal con juegos infantiles.",
+        tipo: "DEPARTAMENTO",
+        sector: "BEMANI · Torre B · piso 3",
+        canonMensual: usd("620.00"),
+        deposito: usd("1240.00"),
+        habitaciones: 3,
+        banos: 2,
+        areaM2: 105,
+        capacidad: 5,
+        admiteMascotas: true,
+        disponibleDesde: enDias(5),
+        publicadoEn: hace(6).toISOString(),
+      },
+      {
+        ...base,
+        id: "b0000000-0000-4000-8000-000000000005",
+        arrendadorId: PERSONAS_SINTETICAS.inmobiliaria,
+        calidad: "INMOBILIARIA",
+        anunciante: "Inmobiliaria Andes Sintética",
+        titulo: "Suite ejecutiva con escritorio",
+        descripcion:
+          "Suite amoblada con escritorio, a dos cuadras del parque industrial. Incluye agua y gas.",
+        tipo: "SUITE",
+        sector: "BEMANI · Torre D · piso 7",
+        canonMensual: usd("380.00"),
+        deposito: usd("760.00"),
+        habitaciones: 1,
+        areaM2: 48,
+        capacidad: 2,
+        amoblado: true,
+        disponibleDesde: enDias(1),
+        publicadoEn: hace(4).toISOString(),
+      },
+      {
+        ...base,
+        id: "b0000000-0000-4000-8000-000000000006",
+        arrendadorId: PERSONAS_SINTETICAS.encargado,
+        calidad: "ENCARGADO",
+        anunciante: "Administración Edificio Mirador",
+        titulo: "Departamento de una habitación, planta baja",
+        descripcion:
+          "Acceso sin gradas, patio interior compartido y bodega. Lo muestra la administración del edificio.",
+        tipo: "DEPARTAMENTO",
+        sector: "BEMANI · Edificio Mirador · PB",
+        canonMensual: usd("350.00"),
+        deposito: usd("700.00"),
+        habitaciones: 1,
+        areaM2: 55,
+        capacidad: 2,
+        disponibleDesde: enDias(15),
+        publicadoEn: hace(3).toISOString(),
+      },
+      {
+        ...base,
+        id: "b0000000-0000-4000-8000-000000000007",
+        arrendadorId: PERSONAS_SINTETICAS.propietaria,
+        calidad: "PROPIETARIO",
+        titulo: "Casa de cuatro habitaciones con jardín",
+        descripcion: "Casa de dos pisos con jardín, chimenea y garaje para dos autos. Se aceptan mascotas.",
+        tipo: "CASA",
+        sector: "BEMANI · Manzana 4",
+        canonMensual: usd("900.00"),
+        deposito: usd("1800.00"),
+        habitaciones: 4,
+        banos: 3,
+        areaM2: 190,
+        capacidad: 6,
+        admiteMascotas: true,
+        disponibleDesde: enDias(20),
+        publicadoEn: hace(2).toISOString(),
+      },
+    ];
+    this.estado.inmuebles.push(...inmuebles);
+
+    const [principal, suite] = inmuebles as [InmuebleSimulado, InmuebleSimulado];
+    const postular = async (
+      inmueble: InmuebleSimulado,
+      postulanteId: string,
+      datos: { nombre: string; ingreso: string; ocupantes: number; mensaje: string },
+      cuando: Date,
+    ) => {
+      const e = await this.nuevoExpediente(
+        { id: postulanteId, rol: "ARRENDATARIO", correo: "" },
+        inmueble.id,
+        cuando,
+      );
+      this.parte(e, postulanteId, "ARRENDATARIO", cuando);
+      const p: PostulacionSimulada = {
+        id: crypto.randomUUID(),
+        inmuebleId: inmueble.id,
+        expedienteId: e.id,
+        postulanteId,
+        estado: "ENVIADA",
+        nombrePostulante: datos.nombre,
+        ingresoMensual: usd(datos.ingreso),
+        mensaje: datos.mensaje,
+        ocupantes: datos.ocupantes,
+        mascotas: false,
+        fechaIngreso: inmueble.disponibleDesde,
+        creadaEn: cuando.toISOString(),
+      };
+      this.estado.postulaciones.push(p);
+      return e;
+    };
+
+    // Verificada por la IA, con el canon al 25 % de su ingreso: recomendada.
+    const maria = await postular(
+      principal,
+      PERSONAS_SINTETICAS.maria,
+      {
+        nombre: "María Fernanda Ortiz (sintética)",
+        ingreso: "1900.00",
+        ocupantes: 2,
+        mensaje: "Somos una pareja de profesionales; trabajamos en el parque industrial.",
+      },
+      hace(5),
+    );
+    await this.documentoTerminado(maria, "ARRENDATARIO", "CEDULA", "ATESTADO", hace(5));
+    await this.documentoTerminado(maria, "ARRENDATARIO", "ROL_DE_PAGOS", "ATESTADO", hace(5), "1900.00");
+    maria.estado = "EN_VALIDACION";
+
+    // La IA no confirmó el rol de pagos: espera la verificación manual del administrador.
+    const jorge = await postular(
+      principal,
+      PERSONAS_SINTETICAS.jorge,
+      {
+        nombre: "Jorge Luis Paredes (sintético)",
+        ingreso: "1450.00",
+        ocupantes: 3,
+        mensaje: "Busco un lugar cerca del colegio de mis hijos.",
+      },
+      hace(3),
+    );
+    await this.documentoTerminado(jorge, "ARRENDATARIO", "CEDULA", "ATESTADO", hace(3));
+    await this.documentoTerminado(jorge, "ARRENDATARIO", "ROL_DE_PAGOS", "REVISION_HUMANA", hace(2));
+    jorge.estado = "EN_VALIDACION";
+
+    // Cédula rechazada por indicios de manipulación: el puntaje queda en BAJO.
+    const kevin = await postular(
+      principal,
+      PERSONAS_SINTETICAS.kevin,
+      {
+        nombre: "Kevin Andrés Mora (sintético)",
+        ingreso: "2400.00",
+        ocupantes: 1,
+        mensaje: "Puedo pagar por adelantado.",
+      },
+      hace(2),
+    );
+    await this.documentoTerminado(kevin, "ARRENDATARIO", "CEDULA", "RECHAZADO", hace(1));
+    kevin.estado = "EN_VALIDACION";
+
+    // Verificada, con el canon al 36 % de su ingreso: aceptable con garantías.
+    const daniela = await postular(
+      suite,
+      PERSONAS_SINTETICAS.daniela,
+      {
+        nombre: "Daniela Vásquez (sintética)",
+        ingreso: "890.00",
+        ocupantes: 1,
+        mensaje: "Estudio una maestría y trabajo medio tiempo.",
+      },
+      hace(4),
+    );
+    await this.documentoTerminado(daniela, "ARRENDATARIO", "CEDULA", "ATESTADO", hace(4));
+    await this.documentoTerminado(daniela, "ARRENDATARIO", "ROL_DE_PAGOS", "ATESTADO", hace(4), "890.00");
+    daniela.estado = "EN_VALIDACION";
+  }
+
+  private inmuebleLegible(usuario: UsuarioSimulado, id: string): InmuebleSimulado {
+    const i = this.estado.inmuebles.find((x) => x.id === id);
+    if (!i) throw new Problema(404, "No encontrado", "El inmueble no existe");
+    const supervisa = usuario.rol === "ADMIN" || usuario.rol === "AUDITOR";
+    if (i.estado !== "PUBLICADO" && !supervisa && i.arrendadorId !== usuario.id) {
+      throw new Problema(403, "Prohibido", "El inmueble no está publicado");
+    }
+    return i;
+  }
+
+  private listarInmuebles(usuario: UsuarioSimulado, url: URL) {
+    const q = url.searchParams;
+    const propios = q.get("propios") === "true";
+    const supervisa = usuario.rol === "ADMIN" || usuario.rol === "AUDITOR";
+    const estado = q.get("estado");
+    const tipo = q.get("tipo");
+    const canonMaximo = q.get("canonMaximo");
+    const habitaciones = q.get("habitacionesMinimas");
+    const items = this.estado.inmuebles
+      .filter((i) => (propios ? i.arrendadorId === usuario.id : supervisa || i.estado === "PUBLICADO"))
+      .filter((i) => !estado || !(propios || supervisa) || i.estado === estado)
+      .filter((i) => !tipo || i.tipo === tipo)
+      .filter((i) => !canonMaximo || Number(i.canonMensual.monto) <= Number(canonMaximo))
+      .filter((i) => !habitaciones || i.habitaciones >= Number(habitaciones))
+      .sort((a, b) => b.publicadoEn.localeCompare(a.publicadoEn))
+      .map((i) => vistaInmueble(this.estado, i, usuario));
+    return { items, nextCursor: null };
+  }
+
+  private async publicarInmueble(usuario: UsuarioSimulado, datos: PublicarInmueble): Promise<Inmueble> {
+    if (usuario.rol !== "ARRENDADOR") {
+      throw new Problema(403, "Prohibido", "Solo un arrendador puede publicar inmuebles");
+    }
+    if (!(Number(datos.canonMensual?.monto) > 0)) {
+      throw new Problema(400, "Solicitud inválida", "El canon mensual debe ser mayor que cero");
+    }
+    const inmueble: InmuebleSimulado = {
+      ...datos,
+      id: crypto.randomUUID(),
+      arrendadorId: usuario.id,
+      estado: "PUBLICADO",
+      publicadoEn: new Date().toISOString(),
+    };
+    this.estado.inmuebles.push(inmueble);
+    await this.registrar(usuario, "inmueble.publicado", `inmueble:${inmueble.id}`);
+    return vistaInmueble(this.estado, inmueble, usuario);
+  }
+
+  private async cambiarEstadoInmueble(usuario: UsuarioSimulado, id: string, datos: Record<string, unknown>) {
+    const i = this.inmuebleLegible(usuario, id);
+    if (i.arrendadorId !== usuario.id && usuario.rol !== "ADMIN") {
+      throw new Problema(
+        403,
+        "Prohibido",
+        "Solo el arrendador del inmueble o un administrador cambian su estado",
+      );
+    }
+    if (i.estado === "RESERVADO") {
+      throw new Problema(409, "Conflicto", "El inmueble está reservado para un postulante aceptado");
+    }
+    const nuevo = datos.estado === "PAUSADO" ? "PAUSADO" : "PUBLICADO";
+    if (nuevo !== i.estado) {
+      i.estado = nuevo;
+      await this.registrar(
+        usuario,
+        nuevo === "PAUSADO" ? "inmueble.pausado" : "inmueble.publicado",
+        `inmueble:${i.id}`,
+      );
+    }
+    return vistaInmueble(this.estado, i, usuario);
+  }
+
+  private async postular(usuario: UsuarioSimulado, inmuebleId: string, datos: Record<string, unknown>) {
+    const i = this.inmuebleLegible(usuario, inmuebleId);
+    if (usuario.rol !== "ARRENDATARIO")
+      throw new Problema(403, "Prohibido", "Solo un arrendatario puede postular");
+    if (i.estado !== "PUBLICADO") throw new Problema(409, "Conflicto", "El inmueble no recibe postulaciones");
+    const viva = this.estado.postulaciones.some(
+      (p) =>
+        p.inmuebleId === i.id &&
+        p.postulanteId === usuario.id &&
+        (p.estado === "ENVIADA" || p.estado === "ACEPTADA"),
+    );
+    if (viva) throw new Problema(409, "Conflicto", "Ya tiene una postulación vigente para este inmueble");
+    const e = await this.nuevoExpediente(usuario, i.id);
+    this.parte(e, usuario.id, "ARRENDATARIO");
+    const ahora = new Date().toISOString();
+    const p: PostulacionSimulada = {
+      id: crypto.randomUUID(),
+      inmuebleId: i.id,
+      expedienteId: e.id,
+      postulanteId: usuario.id,
+      estado: "ENVIADA",
+      nombrePostulante: String(datos.nombreDeclarado ?? "").trim(),
+      ingresoMensual: datos.ingresoMensual as PostulacionSimulada["ingresoMensual"],
+      ...(typeof datos.mensaje === "string" && datos.mensaje.trim() ? { mensaje: datos.mensaje.trim() } : {}),
+      ocupantes: Number(datos.ocupantes),
+      mascotas: datos.mascotas === true,
+      fechaIngreso: String(datos.fechaIngreso),
+      creadaEn: ahora,
+    };
+    this.estado.postulaciones.push(p);
+    await this.registrar(usuario, "postulacion.recibida", `postulacion:${p.id}`);
+    return vistaPostulacion(this.estado, p, usuario);
+  }
+
+  private postulacionLegible(usuario: UsuarioSimulado, id: string): PostulacionSimulada {
+    const p = this.estado.postulaciones.find((x) => x.id === id);
+    if (!p) throw new Problema(404, "No encontrado", "La postulación no existe");
+    const inmueble = this.estado.inmuebles.find((i) => i.id === p.inmuebleId);
+    const puede =
+      usuario.rol === "ADMIN" ||
+      usuario.rol === "AUDITOR" ||
+      p.postulanteId === usuario.id ||
+      inmueble?.arrendadorId === usuario.id;
+    if (!puede) throw new Problema(403, "Prohibido", "No participa en esta postulación");
+    return p;
+  }
+
+  private listarPostulaciones(usuario: UsuarioSimulado, url: URL) {
+    const inmuebleId = url.searchParams.get("inmuebleId");
+    const estado = url.searchParams.get("estado");
+    const propios = new Set(
+      this.estado.inmuebles.filter((i) => i.arrendadorId === usuario.id).map((i) => i.id),
+    );
+    const items = this.estado.postulaciones
+      .filter((p) =>
+        usuario.rol === "ADMIN" || usuario.rol === "AUDITOR"
+          ? true
+          : usuario.rol === "ARRENDADOR"
+            ? propios.has(p.inmuebleId)
+            : p.postulanteId === usuario.id,
+      )
+      .filter((p) => !inmuebleId || p.inmuebleId === inmuebleId)
+      .filter((p) => !estado || p.estado === estado)
+      .sort((a, b) => b.creadaEn.localeCompare(a.creadaEn))
+      .map((p) => vistaPostulacion(this.estado, p, usuario));
+    return { items, nextCursor: null };
+  }
+
+  private async decidirPostulacion(usuario: UsuarioSimulado, id: string, datos: Record<string, unknown>) {
+    const p = this.postulacionLegible(usuario, id);
+    const i = this.estado.inmuebles.find((x) => x.id === p.inmuebleId) as InmuebleSimulado;
+    if (i.arrendadorId !== usuario.id && usuario.rol !== "ADMIN") {
+      throw new Problema(
+        403,
+        "Prohibido",
+        "Solo el arrendador del inmueble o un administrador deciden la postulación",
+      );
+    }
+    if (p.estado !== "ENVIADA") throw new Problema(409, "Conflicto", `La postulación ya está ${p.estado}`);
+    const decision = datos.decision === "ACEPTADA" ? "ACEPTADA" : "RECHAZADA";
+    const ahora = new Date().toISOString();
+    const motivo = typeof datos.motivo === "string" ? datos.motivo.trim() : "";
+    const e = this.estado.expedientes.find((x) => x.id === p.expedienteId) as ExpedienteSimulado;
+    if (decision === "ACEPTADA") {
+      if (i.estado === "RESERVADO")
+        throw new Problema(409, "Conflicto", "El inmueble ya tiene un postulante aceptado");
+      if (vistaPostulacion(this.estado, p, usuario).puntaje.verificacion !== "COMPLETA") {
+        throw new Problema(
+          409,
+          "Conflicto",
+          "Los documentos obligatorios del postulante todavía no están verificados por la IA o por un administrador",
+        );
+      }
+      this.parte(e, i.arrendadorId, "ARRENDADOR");
+      i.estado = "RESERVADO";
+      for (const otra of this.estado.postulaciones) {
+        if (otra.inmuebleId !== i.id || otra.id === p.id || otra.estado !== "ENVIADA") continue;
+        otra.estado = "RECHAZADA";
+        otra.motivoDecision = "El inmueble se reservó para otro postulante";
+        otra.decididaEn = ahora;
+        const suya = this.estado.expedientes.find((x) => x.id === otra.expedienteId);
+        if (suya) suya.estado = "RECHAZADO";
+      }
+      this.recalcular(e.id);
+    } else {
+      e.estado = "RECHAZADO";
+    }
+    p.estado = decision;
+    p.decididaEn = ahora;
+    if (motivo) p.motivoDecision = motivo;
+    await this.registrar(
+      usuario,
+      decision === "ACEPTADA" ? "postulacion.aceptada" : "postulacion.rechazada",
+      `postulacion:${p.id}`,
+    );
+    return vistaPostulacion(this.estado, p, usuario);
+  }
+
+  private async retirarPostulacion(usuario: UsuarioSimulado, id: string) {
+    const p = this.postulacionLegible(usuario, id);
+    if (p.postulanteId !== usuario.id)
+      throw new Problema(403, "Prohibido", "Solo el postulante retira su postulación");
+    if (p.estado !== "ENVIADA") throw new Problema(409, "Conflicto", `La postulación ya está ${p.estado}`);
+    p.estado = "RETIRADA";
+    p.decididaEn = new Date().toISOString();
+    const e = this.estado.expedientes.find((x) => x.id === p.expedienteId);
+    if (e) e.estado = "CERRADO";
+    await this.registrar(usuario, "postulacion.retirada", `postulacion:${p.id}`);
+    return vistaPostulacion(this.estado, p, usuario);
   }
 
   // --- Bitácora -------------------------------------------------------------------------------------------

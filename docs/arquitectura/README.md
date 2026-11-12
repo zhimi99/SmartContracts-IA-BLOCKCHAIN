@@ -25,9 +25,16 @@ flowchart TB
 
 ## Flujo TO-BE de validación y contratación
 
+El flujo empieza en el catálogo ([ADR 0028](../adr/0028-catalogo-postulaciones-y-puntaje-bemani.md)): un dueño, una inmobiliaria o un encargado publica el inmueble y el arrendatario postula. La postulación abre el expediente; el expediente también se puede crear directamente, como antes.
+
 ```mermaid
 flowchart TD
-  a[Arrendador crea el expediente] --> b[Las partes suben sus documentos]
+  p0[Arrendador publica el inmueble en el catálogo] --> p1[Arrendatario postula con sus datos]
+  p1 --> a
+  p1 -. puntaje BEMANI y sugerencias .-> p2{Arrendador decide}
+  p2 -- "acepta (solo con verificación completa)" --> p3[Entra al expediente; el inmueble queda reservado]
+  p2 -- rechaza --> p4[Postulación y expediente rechazados]
+  a[Se abre el expediente] --> b[Las partes suben sus documentos]
   b --> c["Motor IA valida<br/>OpenCV, PaddleOCR, VLM, reglas + NER<br/>score firmado EIP-712"]
   c --> d{Score}
   d -- bajo --> r[Rechazado: nuevo documento]
@@ -68,6 +75,8 @@ Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-u
 
 | Entidad | Campos principales | Relación |
 | --- | --- | --- |
+| `Inmueble` | id, arrendadorId, calidad (propietario, inmobiliaria o encargado), tipo, sector, canon, depósito, características, disponibleDesde, estado | Catálogo; tiene Postulaciones ([ADR 0028](../adr/0028-catalogo-postulaciones-y-puntaje-bemani.md)) |
+| `Postulacion` | id, inmuebleId, postulanteId, estado, ocupantes, mascotas, fechaIngreso, nombre, ingreso y mensaje (cifrados) | Pertenece a un Inmueble; abre un Expediente (1 a 1). El puntaje BEMANI se calcula al leerla |
 | `Expediente` | id, externalPropertyId, estado, policyVersion, createdBy | Raíz; tiene Partes, Documentos y un Contrato |
 | `Parte` | id, externalUserId, rol, direccion (cuenta custodiada, ADR 0018), datos declarados (cifrados) | Pertenece a un Expediente |
 | `Documento` | id, tipo, storageKey, sha256, salt, huella = SHA-256(salt ‖ sha256), mime, estado | Pertenece a una Parte; on-chain solo llega la huella (ADR 0018) |

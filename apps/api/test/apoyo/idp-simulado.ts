@@ -132,7 +132,11 @@ async function firmar(chainId: number, tipo: TipoDocumento, decision: DecisionIa
       decision === "APROBADO"
         ? []
         : [{ campo: "nombre", severidad: "ADVERTENCIA", mensaje: "El nombre no coincide", confianza: 0.6 }],
-    camposExtraidos: { nombre: "Persona de Prueba", identificacion: null },
+    // El rol de pagos trae el ingreso neto con coma decimal, como lo leería el VLM: alimenta el puntaje BEMANI.
+    camposExtraidos:
+      tipo === "ROL_DE_PAGOS"
+        ? { nombre: "Persona de Prueba", identificacion: null, ingresoNeto: "1.500,00" }
+        : { nombre: "Persona de Prueba", identificacion: null },
     modelVersion: VERSION_MODELO,
     docHash,
     emitidoEn: new Date(emitidoEn * 1000).toISOString(),

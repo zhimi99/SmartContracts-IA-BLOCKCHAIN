@@ -10,10 +10,13 @@ import type {
   Expediente,
   Hallazgo,
   Hex,
+  HistorialArrendatario,
+  Inmueble,
   MensajeResultadoIdp,
   OperacionContrato,
   ParametrosOperacion,
   Parte,
+  Postulacion,
   RevisionHumana,
   Revocacion,
   SuscripcionWebhook,
@@ -24,14 +27,19 @@ import type {
 import type {
   Bandeja,
   Bitacora,
+  ConteoPostulaciones,
   EntradaAuditoria,
   FiltroAuditoria,
   FiltroExpedientes,
+  FiltroInmuebles,
+  FiltroPostulaciones,
   MensajeSaliente,
   RepositorioContratos,
   RepositorioDocumentos,
   RepositorioExpedientes,
+  RepositorioInmuebles,
   RepositorioOperaciones,
+  RepositorioPostulaciones,
   RepositorioRevocaciones,
   RepositorioSuscripciones,
   Repositorios,
@@ -62,6 +70,8 @@ export function repositorios(tx: Tx): Repositorios {
     revocaciones: new RevocacionesPrisma(tx),
     contratos: new ContratosPrisma(tx),
     operaciones: new OperacionesPrisma(tx),
+    inmuebles: new InmueblesPrisma(tx),
+    postulaciones: new PostulacionesPrisma(tx),
     suscripciones: new SuscripcionesPrisma(tx),
     bitacora: new BitacoraPrisma(tx),
     bandeja: new BandejaPrisma(tx),
@@ -497,6 +507,251 @@ class ContratosPrisma implements RepositorioContratos {
     });
     return filas.map((f) => f.id);
   }
+
+  async historialArrendatario(
+    externalUserId: string,
+    excluirExpedienteId?: string,
+  ): Promise<HistorialArrendatario> {
+    const filas = await this.tx.contrato.findMany({
+      where: {
+        expediente: { partes: { some: { externalUserId, rol: "ARRENDATARIO" } } },
+        ...(excluirExpedienteId ? { expedienteId: { not: excluirExpedienteId } } : {}),
+        // Solo cuentan los arriendos que llegaron a la cadena.
+        estado: { in: ["ACTIVO", "EN_MORA", "TERMINADO"] },
+      },
+      select: {
+        estado: true,
+        deuda: true,
+        operaciones: { where: { tipo: "REGISTRAR_PAGO", estado: "EJECUTADA" }, select: { efecto: true } },
+      },
+    });
+    let pagosConMulta = 0;
+    let pagosPuntuales = 0;
+    for (const f of filas) {
+      for (const o of f.operaciones) {
+        const multa = (o.efecto as { multa?: string } | null)?.multa;
+        if (multa && BigInt(multa) > 0n) pagosConMulta += 1;
+        else pagosPuntuales += 1;
+      }
+    }
+    return {
+      contratos: filas.length,
+      terminados: filas.filter((f) => f.estado === "TERMINADO").length,
+      enMora: filas.filter((f) => f.estado === "EN_MORA").length,
+      conDeuda: filas.filter((f) => f.deuda > 0n).length,
+      pagosPuntuales,
+      pagosConMulta,
+    };
+  }
+}
+
+class InmueblesPrisma implements RepositorioInmuebles {
+  constructor(private readonly tx: Tx) {}
+
+  async buscar(id: string): Promise<Inmueble | null> {
+    const fila = await this.tx.inmueble.findUnique({ where: { id } });
+    return fila && aInmueble(fila);
+  }
+
+  async bloquear(id: string): Promise<Inmueble | null> {
+    await this.tx.$queryRaw`SELECT id FROM "gobernanza"."inmueble" WHERE id = ${id}::uuid FOR UPDATE`;
+    return this.buscar(id);
+  }
+
+  async listar(filtro: FiltroInmuebles): Promise<Inmueble[]> {
+    const { alcance, antesDe } = filtro;
+    const condiciones: Prisma.InmuebleWhereInput[] = [];
+    if (alcance.tipo === "publicados") condiciones.push({ estado: "PUBLICADO" });
+    if (alcance.tipo === "delArrendador") condiciones.push({ arrendadorId: alcance.arrendadorId });
+    if (filtro.estado) condiciones.push({ estado: filtro.estado });
+    if (filtro.tipo) condiciones.push({ tipo: filtro.tipo });
+    if (filtro.canonMaximo !== undefined) condiciones.push({ canon: { lte: filtro.canonMaximo } });
+    if (filtro.habitacionesMinimas !== undefined) {
+      condiciones.push({ habitaciones: { gte: filtro.habitacionesMinimas } });
+    }
+    if (antesDe) {
+      condiciones.push({
+        OR: [{ creadoEn: { lt: antesDe.creadoEn } }, { creadoEn: antesDe.creadoEn, id: { lt: antesDe.id } }],
+      });
+    }
+    const filas = await this.tx.inmueble.findMany({
+      where: { AND: condiciones },
+      orderBy: [{ creadoEn: "desc" }, { id: "desc" }],
+      take: filtro.limite,
+    });
+    return filas.map(aInmueble);
+  }
+
+  async crear(i: Inmueble): Promise<void> {
+    await this.tx.inmueble.create({
+      data: {
+        id: i.id,
+        arrendadorId: i.arrendadorId,
+        calidad: i.calidad,
+        anunciante: i.anunciante ?? null,
+        titulo: i.titulo,
+        descripcion: i.descripcion,
+        tipo: i.tipo,
+        sector: i.sector,
+        ciudad: i.ciudad,
+        canon: i.canon,
+        deposito: i.deposito,
+        habitaciones: i.habitaciones,
+        banos: i.banos,
+        areaM2: i.areaM2,
+        capacidad: i.capacidad,
+        amoblado: i.amoblado,
+        admiteMascotas: i.admiteMascotas,
+        disponibleDesde: comoFecha(i.disponibleDesde),
+        estado: i.estado,
+        creadoEn: i.creadoEn,
+        actualizadoEn: i.actualizadoEn,
+      },
+    });
+  }
+
+  async actualizarEstado(id: string, estado: Inmueble["estado"], ahora: Date): Promise<void> {
+    await this.tx.inmueble.update({ where: { id }, data: { estado, actualizadoEn: ahora } });
+  }
+
+  async contarPostulaciones(ids: readonly string[]): Promise<ReadonlyMap<string, ConteoPostulaciones>> {
+    if (ids.length === 0) return new Map();
+    const conteos = await this.tx.postulacion.groupBy({
+      by: ["inmuebleId", "estado"],
+      where: { inmuebleId: { in: [...ids] } },
+      _count: { _all: true },
+    });
+    const resultado = new Map<string, ConteoPostulaciones>();
+    for (const c of conteos) {
+      const previo = resultado.get(c.inmuebleId) ?? { total: 0, pendientes: 0 };
+      resultado.set(c.inmuebleId, {
+        total: previo.total + c._count._all,
+        pendientes: previo.pendientes + (c.estado === "ENVIADA" ? c._count._all : 0),
+      });
+    }
+    return resultado;
+  }
+}
+
+function aInmueble(f: Prisma.InmuebleGetPayload<object>): Inmueble {
+  return {
+    id: f.id,
+    arrendadorId: f.arrendadorId,
+    calidad: f.calidad,
+    ...opcional("anunciante", f.anunciante),
+    titulo: f.titulo,
+    descripcion: f.descripcion,
+    tipo: f.tipo,
+    sector: f.sector,
+    ciudad: f.ciudad,
+    canon: f.canon,
+    deposito: f.deposito,
+    habitaciones: f.habitaciones,
+    banos: f.banos,
+    areaM2: f.areaM2,
+    capacidad: f.capacidad,
+    amoblado: f.amoblado,
+    admiteMascotas: f.admiteMascotas,
+    disponibleDesde: fecha(f.disponibleDesde),
+    estado: f.estado,
+    creadoEn: f.creadoEn,
+    actualizadoEn: f.actualizadoEn,
+  };
+}
+
+class PostulacionesPrisma implements RepositorioPostulaciones {
+  constructor(private readonly tx: Tx) {}
+
+  async buscar(id: string): Promise<Postulacion | null> {
+    const fila = await this.tx.postulacion.findUnique({ where: { id } });
+    return fila && aPostulacion(fila);
+  }
+
+  async bloquear(id: string): Promise<Postulacion | null> {
+    await this.tx.$queryRaw`SELECT id FROM "gobernanza"."postulacion" WHERE id = ${id}::uuid FOR UPDATE`;
+    return this.buscar(id);
+  }
+
+  async listarPorInmueble(inmuebleId: string): Promise<Postulacion[]> {
+    const filas = await this.tx.postulacion.findMany({ where: { inmuebleId }, orderBy: { creadaEn: "asc" } });
+    return filas.map(aPostulacion);
+  }
+
+  async listar(filtro: FiltroPostulaciones): Promise<Postulacion[]> {
+    const { alcance, antesDe } = filtro;
+    const condiciones: Prisma.PostulacionWhereInput[] = [];
+    if (alcance.tipo === "delPostulante") condiciones.push({ postulanteId: alcance.postulanteId });
+    if (alcance.tipo === "delArrendador")
+      condiciones.push({ inmueble: { arrendadorId: alcance.arrendadorId } });
+    if (filtro.inmuebleId) condiciones.push({ inmuebleId: filtro.inmuebleId });
+    if (filtro.estado) condiciones.push({ estado: filtro.estado });
+    if (antesDe) {
+      condiciones.push({
+        OR: [{ creadaEn: { lt: antesDe.creadoEn } }, { creadaEn: antesDe.creadoEn, id: { lt: antesDe.id } }],
+      });
+    }
+    const filas = await this.tx.postulacion.findMany({
+      where: { AND: condiciones },
+      orderBy: [{ creadaEn: "desc" }, { id: "desc" }],
+      take: filtro.limite,
+    });
+    return filas.map(aPostulacion);
+  }
+
+  async crear(p: Postulacion): Promise<void> {
+    try {
+      await this.tx.postulacion.create({
+        data: {
+          id: p.id,
+          inmuebleId: p.inmuebleId,
+          expedienteId: p.expedienteId,
+          postulanteId: p.postulanteId,
+          estado: p.estado,
+          ocupantes: p.ocupantes,
+          mascotas: p.mascotas,
+          fechaIngreso: comoFecha(p.fechaIngreso),
+          datosCifrados: bytes(p.datosCifrados),
+          creadaEn: p.creadaEn,
+          actualizadaEn: p.actualizadaEn,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new Conflicto("Ya tiene una postulación vigente para este inmueble");
+      }
+      throw error;
+    }
+  }
+
+  async actualizar(p: Postulacion): Promise<void> {
+    await this.tx.postulacion.update({
+      where: { id: p.id },
+      data: {
+        estado: p.estado,
+        motivoDecision: p.motivoDecision ?? null,
+        decididaEn: p.decididaEn ?? null,
+        actualizadaEn: p.actualizadaEn,
+      },
+    });
+  }
+}
+
+function aPostulacion(f: Prisma.PostulacionGetPayload<object>): Postulacion {
+  return {
+    id: f.id,
+    inmuebleId: f.inmuebleId,
+    expedienteId: f.expedienteId,
+    postulanteId: f.postulanteId,
+    estado: f.estado,
+    ocupantes: f.ocupantes,
+    mascotas: f.mascotas,
+    fechaIngreso: fecha(f.fechaIngreso),
+    datosCifrados: f.datosCifrados,
+    ...opcional("motivoDecision", f.motivoDecision),
+    ...opcional("decididaEn", f.decididaEn),
+    creadaEn: f.creadaEn,
+    actualizadaEn: f.actualizadaEn,
+  };
 }
 
 function datosContrato(c: Contrato) {

@@ -139,6 +139,71 @@ test("recorre el arriendo de punta a punta con cada rol", async ({ page }) => {
   await expect(page.getByLabel("Enlaza con el evento anterior").first()).toBeVisible();
 });
 
+test("publica un inmueble, recibe una postulación y decide con el puntaje BEMANI", async ({ page }) => {
+  const titulo = `Departamento E2E ${Date.now()}`;
+
+  // Arrendador (un encargado): publica el inmueble en el catálogo.
+  await como(page, "Arrendador");
+  await page.getByRole("link", { name: "Catálogo de arriendos" }).click();
+  await expect(page.getByRole("heading", { name: "Mis inmuebles publicados" })).toBeVisible();
+  await page.getByRole("button", { name: "Publicar inmueble" }).click();
+  const publicar = page.getByRole("dialog", { name: "Publicar inmueble" });
+  await publicar.getByLabel("Publica como").selectOption("ENCARGADO");
+  await publicar.getByLabel("Inmobiliaria o encargado").fill("Administración Torre E2E");
+  await publicar.getByLabel("Título").fill(titulo);
+  await publicar.getByLabel("Descripción").fill("Dos habitaciones, balcón y parqueadero cubierto.");
+  await publicar.getByLabel("Sector o torre").fill("BEMANI · Torre E2E");
+  await publicar.getByLabel("Canon mensual (USD)").fill("420.00");
+  await publicar.getByLabel("Depósito (USD)").fill("420.00");
+  await publicar.getByRole("button", { name: "Publicar" }).click();
+  await expect(page.getByRole("heading", { name: titulo })).toBeVisible();
+  const urlInmueble = page.url();
+
+  // Arrendatario: lo encuentra en el catálogo, postula y sube sus documentos; el rol de pagos queda en revisión.
+  await como(page, "Arrendatario");
+  await page.getByRole("link", { name: "Catálogo de arriendos" }).click();
+  await page.getByRole("link", { name: new RegExp(titulo) }).click();
+  await page.getByLabel("Nombre completo").fill("Arrendatario Demo");
+  await page.getByLabel("Cédula o RUC").fill("0102030405");
+  await page.getByLabel("Ingreso mensual neto (USD)").fill("1600.00");
+  await page.getByRole("button", { name: "Enviar postulación" }).click();
+  await expect(page.getByRole("heading", { name: "Mi postulación" })).toBeVisible();
+  const urlPostulacion = page.url();
+  await page.getByRole("button", { name: "Subir mis documentos" }).click();
+  await subir(page, "Documentos del arrendatario", "Cédula de identidad", "cedula.pdf");
+  await subir(page, "Documentos del arrendatario", "Rol de pagos", "rol-dudoso.pdf");
+  await expect(page.getByText("En revisión humana")).toBeVisible();
+
+  // Arrendador: ve al postulante con su puntaje, pero no puede aceptarlo sin documentos verificados.
+  await como(page, "Arrendador");
+  await page.goto(urlInmueble);
+  const postulantes = page.locator("section", { hasText: "Personas que quieren arrendar" });
+  await expect(postulantes.getByRole("meter", { name: "Puntaje BEMANI" })).toBeVisible();
+  await postulantes.getByRole("link").first().click();
+  await expect(page.getByText("Sugerencias para decidir")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aceptar postulante" })).toBeDisabled();
+
+  // Administrador: la IA no confirmó el rol de pagos; lo verifica a mano desde su cola.
+  await como(page, "Administrador");
+  await page.getByRole("link", { name: "Verificación manual" }).first().click();
+  await expect(page.getByRole("heading", { name: "Verificación manual" })).toBeVisible();
+  await page.getByRole("link", { name: new RegExp(titulo) }).click();
+  await page.getByRole("button", { name: "Resolver revisión" }).click();
+  const revision = page.getByRole("dialog", { name: "Resolver revisión humana" });
+  await revision.getByLabel("Motivo").fill("Ingreso confirmado con el empleador por teléfono");
+  await revision.getByRole("button", { name: "Aprobar y atestar" }).click();
+  await expect(page.getByText("Atestado on-chain")).toHaveCount(2);
+
+  // Arrendador: con la verificación completa, acepta; el inmueble queda reservado.
+  await como(page, "Arrendador");
+  await page.goto(urlPostulacion);
+  await expect(page.getByText("Verificado por un administrador")).toBeVisible();
+  await page.getByRole("button", { name: "Aceptar postulante" }).click();
+  await expect(page.getByText("Aceptada", { exact: true })).toBeVisible();
+  await page.goto(urlInmueble);
+  await expect(page.getByText(/Reservado para un postulante aceptado/)).toBeVisible();
+});
+
 test("verifica públicamente un documento atestado por su huella, sin sesión", async ({
   page,
   context,
