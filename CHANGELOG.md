@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.14.0] - 2026-11-12
+
 ### Añadido
 
 - Consola web: `VITE_DEMO=1` deja solo el modo simulado y las rutas en memoria, para publicar la demo como página estática.
@@ -404,7 +406,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.11.0...v0.12.0
