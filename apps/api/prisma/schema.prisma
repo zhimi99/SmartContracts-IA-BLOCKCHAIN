@@ -129,6 +129,7 @@ model Expediente {
   partes             Parte[]
   documentos         Documento[]
   contrato           Contrato?
+  postulacion        Postulacion?
 
   @@index([externalPropertyId])
   /// Bandeja de expedientes (GET /v1/expedientes): del más reciente al más antiguo.
@@ -397,5 +398,98 @@ model Idempotencia {
 
   @@id([principal, clave])
   @@map("idempotencia")
+  @@schema("gobernanza")
+}
+
+// --- Catálogo de inmuebles y postulaciones (ADR 0028) ---------------------------------------------------------
+
+enum TipoInmueble {
+  DEPARTAMENTO
+  CASA
+  SUITE
+
+  @@schema("gobernanza")
+}
+
+enum CalidadArrendador {
+  PROPIETARIO
+  INMOBILIARIA
+  ENCARGADO
+
+  @@schema("gobernanza")
+}
+
+enum EstadoInmueble {
+  PUBLICADO
+  PAUSADO
+  RESERVADO
+
+  @@schema("gobernanza")
+}
+
+enum EstadoPostulacion {
+  ENVIADA
+  ACEPTADA
+  RECHAZADA
+  RETIRADA
+
+  @@schema("gobernanza")
+}
+
+/// Inmueble del catálogo. Su id es el `external_property_id` de los expedientes de sus postulaciones. Montos en
+/// centavos de USD.
+model Inmueble {
+  id              String            @id @db.Uuid
+  arrendadorId    String            @map("arrendador_id")
+  calidad         CalidadArrendador
+  anunciante      String?
+  titulo          String
+  descripcion     String
+  tipo            TipoInmueble
+  sector          String
+  ciudad          String
+  canon           BigInt
+  deposito        BigInt
+  habitaciones    Int
+  banos           Int
+  areaM2          Int               @map("area_m2")
+  capacidad       Int
+  amoblado        Boolean
+  admiteMascotas  Boolean           @map("admite_mascotas")
+  disponibleDesde DateTime          @map("disponible_desde") @db.Date
+  estado          EstadoInmueble
+  creadoEn        DateTime          @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime          @map("actualizado_en") @db.Timestamptz(3)
+  postulaciones   Postulacion[]
+
+  @@index([arrendadorId])
+  /// Catálogo (GET /v1/inmuebles): publicados, del más reciente al más antiguo.
+  @@index([estado, creadoEn(sort: Desc), id(sort: Desc)])
+  @@map("inmueble")
+  @@schema("gobernanza")
+}
+
+/// Postulación de un arrendatario. El ingreso, el nombre y el mensaje van cifrados con la clave del expediente.
+/// A lo sumo una ENVIADA o ACEPTADA por postulante e inmueble (índice parcial en la migración).
+model Postulacion {
+  id             String            @id @db.Uuid
+  inmuebleId     String            @map("inmueble_id") @db.Uuid
+  expedienteId   String            @unique @map("expediente_id") @db.Uuid
+  postulanteId   String            @map("postulante_id")
+  estado         EstadoPostulacion
+  ocupantes      Int
+  mascotas       Boolean
+  fechaIngreso   DateTime          @map("fecha_ingreso") @db.Date
+  datosCifrados  Bytes             @map("datos_cifrados")
+  motivoDecision String?           @map("motivo_decision")
+  decididaEn     DateTime?         @map("decidida_en") @db.Timestamptz(3)
+  creadaEn       DateTime          @map("creada_en") @db.Timestamptz(3)
+  actualizadaEn  DateTime          @map("actualizada_en") @db.Timestamptz(3)
+  inmueble       Inmueble          @relation(fields: [inmuebleId], references: [id], onDelete: Cascade)
+  expediente     Expediente        @relation(fields: [expedienteId], references: [id], onDelete: Cascade)
+
+  @@index([inmuebleId, creadaEn])
+  @@index([postulanteId, creadaEn])
+  @@map("postulacion")
   @@schema("gobernanza")
 }

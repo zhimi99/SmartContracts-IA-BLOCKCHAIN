@@ -6,6 +6,24 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.17.0] - 2026-11-12
+
+### Añadido
+
+- **Catálogo de arriendos y postulaciones** ([ADR 0028](docs/adr/0028-catalogo-postulaciones-y-puntaje-bemani.md)):
+  - un dueño, una inmobiliaria o un encargado publica departamentos, casas o suites (`POST /v1/inmuebles`), los pausa y los vuelve a publicar;
+  - los arrendatarios ven el catálogo con filtros por tipo, canon y habitaciones, y postulan con sus datos (`POST /v1/inmuebles/{id}/postulaciones`). La postulación abre el expediente donde suben su cédula y su rol de pagos, que valida la IA;
+  - el arrendador ve la lista de postulantes de cada inmueble y decide (`POST /v1/postulaciones/{id}/decision`). Solo acepta con los documentos obligatorios verificados por la IA o por un administrador. Al aceptar, el inmueble queda reservado y las demás postulaciones se rechazan;
+  - el postulante puede retirar su postulación (`POST /v1/postulaciones/{id}/retiro`).
+- **Puntaje BEMANI `bemani-1`**: de 0 a 100, explicable, con cinco componentes (documentos, capacidad de pago, historial en BEMANI, confianza de la IA y ajuste al inmueble), un nivel y sugerencias para el arrendador. Es un apoyo a la decisión, no decide solo.
+- Módulo React: pantallas de catálogo, ficha del inmueble, postulaciones, detalle con el puntaje y **verificación manual**, la cola del administrador con los documentos que la IA no confirmó.
+- Consola web, modo simulado: siete inmuebles de cuatro arrendadores y cuatro postulaciones con desenlaces distintos. El simulador usa la misma función de puntaje que la API.
+
+### Cambiado
+
+- El nombre, el ingreso y el mensaje del postulante se guardan cifrados con la clave del expediente. El arrendador ve la relación canon/ingreso, no el ingreso.
+- Consola web, modo simulado: un navegador con los datos anteriores vuelve a sembrar (`gobernanza.simulador.v4`).
+
 ## [0.16.0] - 2026-11-12
 
 ### Añadido
@@ -449,7 +467,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.16.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.14.0...v0.15.0

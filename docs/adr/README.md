@@ -31,3 +31,4 @@ Cada decisión relevante se documenta con el formato: contexto, decisión, alter
 | [0025](0025-modulo-react-montable-y-consola.md) | Módulo React montable en la plataforma (`@gobernanza/ui`), consola de demostración con modo simulado y bandeja de expedientes en la API | Aceptada |
 | [0026](0026-calendario-on-chain-y-canon-impago.md) | Calendario on-chain firmado por las partes y cobro del canon impago contra el depósito | Aceptada |
 | [0027](0027-consola-en-linea.md) | Consola de demostración publicada en línea (Vercel) en modo simulado, con despliegue continuo desde `main` | Aceptada |
+| [0028](0028-catalogo-postulaciones-y-puntaje-bemani.md) | Catálogo de arriendos, postulaciones que abren el expediente y puntaje BEMANI explicable como apoyo a la decisión | Aceptada |

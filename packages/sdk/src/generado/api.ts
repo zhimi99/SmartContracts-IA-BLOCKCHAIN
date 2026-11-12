@@ -309,6 +309,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inmuebles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Navegar el catálogo de inmuebles en arriendo
+         * @description Roles permitidos - cualquier usuario con sesión. El catálogo muestra los inmuebles PUBLICADO; Admin y Auditor ven todos; con propios=true, el arrendador ve los suyos en cualquier estado. Del más reciente al más antiguo, con paginación por cursor (ADR 0028).
+         */
+        get: operations["listarInmuebles"];
+        put?: never;
+        /**
+         * Publicar un inmueble en arriendo
+         * @description Roles permitidos - Arrendador (dueño, inmobiliaria o encargado). El inmueble queda PUBLICADO y su id es el externalPropertyId de los expedientes de sus postulaciones.
+         */
+        post: operations["publicarInmueble"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inmuebles/{inmuebleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar un inmueble del catálogo
+         * @description Roles permitidos - cualquier usuario con sesión si está PUBLICADO; si no, su arrendador, Admin y Auditor.
+         */
+        get: operations["obtenerInmueble"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inmuebles/{inmuebleId}/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pausar o volver a publicar un inmueble
+         * @description Roles permitidos - Arrendador del inmueble, Admin. Un inmueble RESERVADO (con un postulante aceptado) no cambia por esta vía (409).
+         */
+        post: operations["cambiarEstadoInmueble"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inmuebles/{inmuebleId}/postulaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Postular a un inmueble publicado
+         * @description Roles permitidos - Arrendatario. Abre un expediente con el postulante como ARRENDATARIO; ahí sube sus documentos, que valida la IA y, si no los confirma, un administrador (ADR 0015). Una postulación viva por postulante e inmueble (409). El ingreso, el nombre y el mensaje se guardan cifrados y nunca llegan a la cadena (ADR 0005).
+         */
+        post: operations["postular"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/postulaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar postulaciones con su puntaje BEMANI
+         * @description Roles permitidos - el Arrendatario ve las suyas; el Arrendador, las de sus inmuebles; Admin y Auditor, todas. De la más reciente a la más antigua, con paginación por cursor.
+         */
+        get: operations["listarPostulaciones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/postulaciones/{postulacionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar una postulación con el desglose de su puntaje y las sugerencias
+         * @description Roles permitidos - Postulante, Arrendador del inmueble, Admin, Auditor.
+         */
+        get: operations["obtenerPostulacion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/postulaciones/{postulacionId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar o rechazar una postulación
+         * @description Roles permitidos - Arrendador del inmueble, Admin. Solo se acepta con los documentos obligatorios del postulante atestados (409). Al aceptar, el arrendador entra al expediente como ARRENDADOR, el inmueble queda RESERVADO y las demás postulaciones vivas se rechazan. El puntaje es un apoyo; la decisión es humana.
+         */
+        post: operations["decidirPostulacion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/postulaciones/{postulacionId}/retiro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retirar la postulación propia
+         * @description Roles permitidos - Postulante, mientras la postulación esté ENVIADA. Su expediente queda CERRADO.
+         */
+        post: operations["retirarPostulacion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verificar/{hash}": {
         parameters: {
             query?: never;
@@ -717,6 +881,174 @@ export interface components {
             /** @description Rechazo del administrador o del oráculo. */
             motivoRechazo?: string;
         };
+        /** @enum {string} */
+        TipoInmueble: "DEPARTAMENTO" | "CASA" | "SUITE";
+        /**
+         * @description En calidad de qué publica el arrendador - dueño, empresa inmobiliaria o encargado del inmueble.
+         * @enum {string}
+         */
+        CalidadArrendador: "PROPIETARIO" | "INMOBILIARIA" | "ENCARGADO";
+        /** @enum {string} */
+        EstadoInmueble: "PUBLICADO" | "PAUSADO" | "RESERVADO";
+        /** @enum {string} */
+        EstadoPostulacion: "ENVIADA" | "ACEPTADA" | "RECHAZADA" | "RETIRADA";
+        PublicarInmueble: {
+            calidad: components["schemas"]["CalidadArrendador"];
+            /** @description Nombre comercial de la inmobiliaria o del encargado. */
+            anunciante?: string;
+            titulo: string;
+            descripcion: string;
+            tipo: components["schemas"]["TipoInmueble"];
+            /** @description Torre, manzana o sector dentro de la ciudad satélite; sin datos de personas. */
+            sector: string;
+            ciudad: string;
+            canonMensual: components["schemas"]["Dinero"];
+            deposito: components["schemas"]["Dinero"];
+            habitaciones: number;
+            banos: number;
+            areaM2: number;
+            /** @description Ocupantes que admite. */
+            capacidad: number;
+            amoblado: boolean;
+            admiteMascotas: boolean;
+            /** Format: date */
+            disponibleDesde: string;
+        };
+        Inmueble: {
+            /** Format: uuid */
+            id: string;
+            calidad: components["schemas"]["CalidadArrendador"];
+            anunciante?: string;
+            titulo: string;
+            descripcion: string;
+            tipo: components["schemas"]["TipoInmueble"];
+            sector: string;
+            ciudad: string;
+            canonMensual: components["schemas"]["Dinero"];
+            deposito: components["schemas"]["Dinero"];
+            habitaciones: number;
+            banos: number;
+            areaM2: number;
+            capacidad: number;
+            amoblado: boolean;
+            admiteMascotas: boolean;
+            /** Format: date */
+            disponibleDesde: string;
+            estado: components["schemas"]["EstadoInmueble"];
+            /** Format: date-time */
+            publicadoEn: string;
+            /** @description Quien consulta es el arrendador que lo publicó. */
+            propio: boolean;
+            /** @description Solo para su arrendador, Admin y Auditor. */
+            postulaciones?: {
+                total: number;
+                /** @description Postulaciones ENVIADA que esperan la decisión. */
+                pendientes: number;
+            };
+            /**
+             * Format: uuid
+             * @description Solo para un arrendatario - su postulación viva a este inmueble.
+             */
+            miPostulacionId?: string | null;
+        };
+        CambioEstadoInmueble: {
+            /** @enum {string} */
+            estado: "PUBLICADO" | "PAUSADO";
+        };
+        Postular: {
+            /** @description El motor IA lo compara con la cédula; se guarda cifrado (ADR 0005). */
+            nombreDeclarado: string;
+            /** @description Cédula o RUC, con el mismo tratamiento que nombreDeclarado. */
+            identificacionDeclarada: string;
+            /** @description Ingreso neto mensual. El puntaje lo contrasta con el rol de pagos verificado. */
+            ingresoMensual: components["schemas"]["Dinero"];
+            ocupantes: number;
+            mascotas: boolean;
+            /** Format: date */
+            fechaIngreso: string;
+            /** @description Presentación para el arrendador. */
+            mensaje?: string;
+        };
+        ComponentePuntaje: {
+            /** @enum {string} */
+            clave: "documentos" | "capacidad" | "historial" | "confianzaIa" | "ajuste";
+            puntos: number;
+            maximo: number;
+            detalle: string;
+        };
+        /** @description Puntaje explicable de 0 a 100 (ADR 0028). Es un apoyo a la decisión del arrendador; no decide solo (LOPDP, art. 20). */
+        PuntajeBemani: {
+            /** @example bemani-1 */
+            version: string;
+            total: number;
+            /**
+             * @description ALTO desde 75, MEDIO desde 50. Un documento rechazado o revocado lo deja en BAJO.
+             * @enum {string}
+             */
+            nivel: "ALTO" | "MEDIO" | "BAJO";
+            /**
+             * @description Estado de los documentos obligatorios del postulante. REQUIERE_REVISION significa que la IA no los confirmó y espera al administrador.
+             * @enum {string}
+             */
+            verificacion: "OBSERVADA" | "REQUIERE_REVISION" | "PENDIENTE" | "EN_CURSO" | "COMPLETA";
+            /** @description Canon sobre ingreso (0,3 = 30 %). El arrendador ve esta relación y no el ingreso. */
+            relacionCanonIngreso: number | null;
+            componentes: components["schemas"]["ComponentePuntaje"][];
+            sugerencias: {
+                /** @enum {string} */
+                tipo: "RIESGO" | "ACCION" | "ADVERTENCIA" | "POSITIVA";
+                mensaje: string;
+            }[];
+        };
+        Postulacion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            inmuebleId: string;
+            inmueble: {
+                titulo: string;
+                sector: string;
+                canonMensual: components["schemas"]["Dinero"];
+            };
+            /**
+             * Format: uuid
+             * @description Expediente donde el postulante sube sus documentos.
+             */
+            expedienteId: string;
+            postulanteId: string;
+            estado: components["schemas"]["EstadoPostulacion"];
+            /** @description Solo para el postulante, el arrendador del inmueble y Admin. */
+            nombrePostulante?: string;
+            /** @description Solo para el postulante y Admin. */
+            ingresoMensual?: components["schemas"]["Dinero"];
+            mensaje?: string;
+            ocupantes: number;
+            mascotas: boolean;
+            /** Format: date */
+            fechaIngreso: string;
+            /** @description Documento vigente de cada tipo que subió el postulante, sin sus campos extraídos. */
+            documentos: {
+                /** Format: uuid */
+                id: string;
+                tipo: components["schemas"]["TipoDocumento"];
+                estado: components["schemas"]["EstadoDocumento"];
+                scoreIa?: number;
+                /** @description Un administrador lo aprobó en la revisión humana porque la IA no lo confirmó. */
+                revisadoPorHumano: boolean;
+            }[];
+            puntaje: components["schemas"]["PuntajeBemani"];
+            motivoDecision?: string;
+            /** Format: date-time */
+            creadaEn: string;
+            /** Format: date-time */
+            decididaEn?: string;
+        };
+        DecisionPostulacion: {
+            /** @enum {string} */
+            decision: "ACEPTADA" | "RECHAZADA";
+            /** @description Queda en la postulación; no debe contener datos personales. */
+            motivo?: string;
+        };
         Verificacion: {
             valido: boolean;
             tipo?: components["schemas"]["TipoDocumento"];
@@ -780,6 +1112,8 @@ export interface components {
         ExpedienteId: string;
         DocumentoId: string;
         ContratoId: string;
+        InmuebleId: string;
+        PostulacionId: string;
         Cursor: string;
         Limit: number;
     };
@@ -1343,6 +1677,294 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    listarInmuebles: {
+        parameters: {
+            query?: {
+                /** @description Solo los inmuebles que publicó quien consulta. */
+                propios?: boolean;
+                tipo?: components["schemas"]["TipoInmueble"];
+                /** @description Solo para Admin, Auditor y el arrendador con propios=true; el catálogo público siempre es PUBLICADO. */
+                estado?: components["schemas"]["EstadoInmueble"];
+                /** @description Canon mensual máximo en USD. */
+                canonMaximo?: string;
+                habitacionesMinimas?: number;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página del catálogo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Inmueble"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    publicarInmueble: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicarInmueble"];
+            };
+        };
+        responses: {
+            /** @description Inmueble publicado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inmueble"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    obtenerInmueble: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inmuebleId: components["parameters"]["InmuebleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inmueble */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inmueble"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    cambiarEstadoInmueble: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                inmuebleId: components["parameters"]["InmuebleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioEstadoInmueble"];
+            };
+        };
+        responses: {
+            /** @description Inmueble con su nuevo estado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inmueble"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    postular: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                inmuebleId: components["parameters"]["InmuebleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Postular"];
+            };
+        };
+        responses: {
+            /** @description Postulación enviada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postulacion"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    listarPostulaciones: {
+        parameters: {
+            query?: {
+                inmuebleId?: string;
+                estado?: components["schemas"]["EstadoPostulacion"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de postulaciones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Postulacion"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    obtenerPostulacion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postulacionId: components["parameters"]["PostulacionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Postulación */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postulacion"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    decidirPostulacion: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                postulacionId: components["parameters"]["PostulacionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionPostulacion"];
+            };
+        };
+        responses: {
+            /** @description Postulación decidida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postulacion"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    retirarPostulacion: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                postulacionId: components["parameters"]["PostulacionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Postulación retirada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postulacion"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];

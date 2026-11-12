@@ -23,10 +23,10 @@ export function apiFalsa(rutas: Record<string, Respuesta>) {
     const url = new URL(peticion.url);
     const tipo = peticion.headers.get("content-type") ?? "";
     const formulario = (peticion as Request & { [FORMULARIO]?: FormData })[FORMULARIO];
-    const cuerpo =
-      peticion.method === "GET"
-        ? undefined
-        : (formulario ?? (tipo.includes("json") ? await peticion.json() : await peticion.formData()));
+    const vacio = peticion.method === "GET" || (!formulario && peticion.body === null);
+    const cuerpo = vacio
+      ? undefined
+      : (formulario ?? (tipo.includes("json") ? await peticion.json() : await peticion.formData()));
     const registrada = {
       metodo: peticion.method,
       ruta: url.pathname + url.search,

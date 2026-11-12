@@ -137,11 +137,12 @@ export class ListarExpedientes {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function escribirCursor(expediente: Expediente): string {
-  return Buffer.from(`${expediente.creadoEn.toISOString()}|${expediente.id}`).toString("base64url");
+/** Cursor opaco de las listas del más reciente al más antiguo; también lo usan el catálogo y las postulaciones. */
+export function escribirCursor(ultimo: { readonly creadoEn: Date; readonly id: string }): string {
+  return Buffer.from(`${ultimo.creadoEn.toISOString()}|${ultimo.id}`).toString("base64url");
 }
 
-function leerCursor(cursor: string): { creadoEn: Date; id: string } {
+export function leerCursor(cursor: string): { creadoEn: Date; id: string } {
   const [fecha, id, ...resto] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
   const creadoEn = new Date(fecha ?? "");
   if (resto.length > 0 || !id || !UUID.test(id) || Number.isNaN(creadoEn.getTime())) {

@@ -7,6 +7,12 @@ import { AplicarResultadoOperacion } from "./application/aplicar-resultado-opera
 import { AplicarResultadoOraculo } from "./application/aplicar-resultado-oraculo.js";
 import { ListarAuditoria } from "./application/auditoria.js";
 import {
+  CambiarEstadoInmueble,
+  ListarInmuebles,
+  ObtenerInmueble,
+  PublicarInmueble,
+} from "./application/catalogo.js";
+import {
   ActivarContrato,
   DecidirSolicitud,
   FirmarContrato,
@@ -24,6 +30,13 @@ import {
   ListarExpedientes,
   ObtenerExpediente,
 } from "./application/expedientes.js";
+import {
+  DecidirPostulacion,
+  ListarPostulaciones,
+  ObtenerPostulacion,
+  Postular,
+  RetirarPostulacion,
+} from "./application/postulaciones.js";
 import { DecidirRevision, ObtenerValidacion } from "./application/revision.js";
 import { RevocarAtestacion } from "./application/revocar-atestacion.js";
 import { SubirDocumento } from "./application/subir-documento.js";
@@ -137,6 +150,15 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
       registrarPagoMulta: new RegistrarPagoMulta(d),
       terminarContrato: new TerminarContrato(d),
       decidirSolicitud: new DecidirSolicitud(d),
+      publicarInmueble: new PublicarInmueble(d),
+      listarInmuebles: new ListarInmuebles(d),
+      obtenerInmueble: new ObtenerInmueble(d),
+      cambiarEstadoInmueble: new CambiarEstadoInmueble(d),
+      postular: new Postular(d),
+      listarPostulaciones: new ListarPostulaciones(d),
+      obtenerPostulacion: new ObtenerPostulacion(d),
+      decidirPostulacion: new DecidirPostulacion(d),
+      retirarPostulacion: new RetirarPostulacion(d),
     },
     tokens,
     idempotencia: new RepositorioIdempotencia(prisma),

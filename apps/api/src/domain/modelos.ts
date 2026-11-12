@@ -379,3 +379,85 @@ export interface EventoAuditoria {
   readonly hash: Hex;
   readonly prevHash: Hex | null;
 }
+
+// --- Catálogo de inmuebles y postulaciones (ADR 0028) ------------------------------------------------------
+
+export type TipoInmueble = "DEPARTAMENTO" | "CASA" | "SUITE";
+
+/** En calidad de qué publica el arrendador: dueño, empresa inmobiliaria o encargado del inmueble. */
+export type CalidadArrendador = "PROPIETARIO" | "INMOBILIARIA" | "ENCARGADO";
+
+/** PUBLICADO acepta postulaciones; PAUSADO lo oculta del catálogo; RESERVADO ya tiene un postulante aceptado. */
+export type EstadoInmueble = "PUBLICADO" | "PAUSADO" | "RESERVADO";
+
+/** Inmueble publicado en el catálogo. Su id es el `externalPropertyId` de los expedientes de sus postulaciones. */
+export interface Inmueble {
+  readonly id: string;
+  /** `sub` del arrendador que lo publicó. */
+  readonly arrendadorId: string;
+  readonly calidad: CalidadArrendador;
+  /** Nombre comercial de la inmobiliaria o del encargado; nunca llega a la cadena. */
+  readonly anunciante?: string;
+  readonly titulo: string;
+  readonly descripcion: string;
+  readonly tipo: TipoInmueble;
+  readonly sector: string;
+  readonly ciudad: string;
+  /** Centavos de USD. */
+  readonly canon: bigint;
+  readonly deposito: bigint;
+  readonly habitaciones: number;
+  readonly banos: number;
+  readonly areaM2: number;
+  readonly capacidad: number;
+  readonly amoblado: boolean;
+  readonly admiteMascotas: boolean;
+  readonly disponibleDesde: Fecha;
+  readonly estado: EstadoInmueble;
+  readonly creadoEn: Date;
+  readonly actualizadoEn: Date;
+}
+
+/**
+ * ENVIADA espera la verificación de documentos y la decisión del arrendador; ACEPTADA lleva el expediente a la
+ * contratación; RECHAZADA y RETIRADA son finales.
+ */
+export type EstadoPostulacion = "ENVIADA" | "ACEPTADA" | "RECHAZADA" | "RETIRADA";
+
+/** Postulación de un arrendatario a un inmueble; sus documentos viven en su expediente. */
+export interface Postulacion {
+  readonly id: string;
+  readonly inmuebleId: string;
+  readonly expedienteId: string;
+  /** `sub` del arrendatario. */
+  readonly postulanteId: string;
+  readonly estado: EstadoPostulacion;
+  readonly ocupantes: number;
+  readonly mascotas: boolean;
+  readonly fechaIngreso: Fecha;
+  /** Ingreso mensual, nombre declarado y mensaje: cifrados con la clave del expediente (ADR 0005 y 0018). */
+  readonly datosCifrados: Uint8Array;
+  readonly motivoDecision?: string;
+  readonly decididaEn?: Date;
+  readonly creadaEn: Date;
+  readonly actualizadaEn: Date;
+}
+
+/** Lo que el postulante declara y se guarda cifrado. */
+export interface DatosPostulante {
+  readonly nombreDeclarado: string;
+  /** Centavos de USD. */
+  readonly ingresoMensual: bigint;
+  readonly mensaje?: string;
+}
+
+/** Comportamiento del arrendatario en contratos anteriores del módulo: insumo del puntaje BEMANI. */
+export interface HistorialArrendatario {
+  readonly contratos: number;
+  readonly terminados: number;
+  readonly enMora: number;
+  /** Contratos con deuda (multas o canon impago) sin saldar. */
+  readonly conDeuda: number;
+  readonly pagosPuntuales: number;
+  readonly pagosConMulta: number;
+}

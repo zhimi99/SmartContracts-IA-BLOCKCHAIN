@@ -15,6 +15,13 @@ import {
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ListarAuditoria } from "../../application/auditoria.js";
 import type {
+  CambiarEstadoInmueble,
+  ListarInmuebles,
+  ObtenerInmueble,
+  PublicacionInmueble,
+  PublicarInmueble,
+} from "../../application/catalogo.js";
+import type {
   ActivarContrato,
   DecidirSolicitud,
   FirmarContrato,
@@ -31,6 +38,14 @@ import type {
   ListarExpedientes,
   ObtenerExpediente,
 } from "../../application/expedientes.js";
+import type {
+  DatosPostulacion,
+  DecidirPostulacion,
+  ListarPostulaciones,
+  ObtenerPostulacion,
+  Postular,
+  RetirarPostulacion,
+} from "../../application/postulaciones.js";
 import type { DecidirRevision, ObtenerValidacion } from "../../application/revision.js";
 import type { RevocarAtestacion } from "../../application/revocar-atestacion.js";
 import type { SubirDocumento } from "../../application/subir-documento.js";
@@ -40,11 +55,14 @@ import { SolicitudInvalida, TipoDeArchivoNoSoportado } from "../../domain/errore
 import type {
   DecisionHumana,
   EstadoExpediente,
+  EstadoInmueble,
+  EstadoPostulacion,
   Hex,
   MotivoTerminacion,
   RolParte,
   TipoDocumento,
   TipoEvento,
+  TipoInmueble,
 } from "../../domain/modelos.js";
 import type { Principal } from "../../domain/principal.js";
 import { ErrorOauth, ServicioTokens } from "../auth/tokens.js";
@@ -77,6 +95,15 @@ export interface CasosHttp {
   readonly registrarPagoMulta: RegistrarPagoMulta;
   readonly terminarContrato: TerminarContrato;
   readonly decidirSolicitud: DecidirSolicitud;
+  readonly publicarInmueble: PublicarInmueble;
+  readonly listarInmuebles: ListarInmuebles;
+  readonly obtenerInmueble: ObtenerInmueble;
+  readonly cambiarEstadoInmueble: CambiarEstadoInmueble;
+  readonly postular: Postular;
+  readonly listarPostulaciones: ListarPostulaciones;
+  readonly obtenerPostulacion: ObtenerPostulacion;
+  readonly decidirPostulacion: DecidirPostulacion;
+  readonly retirarPostulacion: RetirarPostulacion;
 }
 
 interface Dinero {
@@ -471,4 +498,167 @@ async function leerFormulario(
     }
   }
   return archivo ? { campos, archivo } : { campos };
+}
+
+/** Filtro de consulta opcional que debe cumplir un esquema del contrato. */
+function segunEsquema<T extends string>(
+  esquema: string,
+  nombre: string,
+  valor: string | undefined,
+): T | undefined {
+  if (valor === undefined) return undefined;
+  if (!validarEsquema(esquema, valor).valido) throw new SolicitudInvalida(`${nombre} no es un ${esquema}`);
+  return valor as T;
+}
+
+/** Catálogo de inmuebles y postulaciones (ADR 0028). */
+@Controller("v1")
+export class ControladorCatalogo {
+  constructor(
+    @Inject(CASOS) private readonly casos: CasosHttp,
+    @Inject(Idempotencia) private readonly idempotencia: Idempotencia,
+  ) {}
+
+  @Get("inmuebles")
+  listarInmuebles(
+    @PrincipalActual() principal: Principal,
+    @Query("propios") propios?: string,
+    @Query("tipo") tipo?: string,
+    @Query("estado") estado?: string,
+    @Query("canonMaximo") canonMaximo?: string,
+    @Query("habitacionesMinimas") habitacionesMinimas?: string,
+    @Query("cursor") cursor?: string,
+    @Query("limit") limit?: string,
+  ) {
+    if (propios !== undefined && propios !== "true" && propios !== "false") {
+      throw new SolicitudInvalida("propios debe ser true o false");
+    }
+    if (canonMaximo !== undefined && !/^\d+(\.\d{1,2})?$/.test(canonMaximo)) {
+      throw new SolicitudInvalida("canonMaximo debe ser un monto en USD");
+    }
+    const habitaciones = habitacionesMinimas === undefined ? undefined : Number(habitacionesMinimas);
+    if (
+      habitaciones !== undefined &&
+      (!Number.isInteger(habitaciones) || habitaciones < 0 || habitaciones > 10)
+    ) {
+      throw new SolicitudInvalida("habitacionesMinimas debe ser un entero entre 0 y 10");
+    }
+    const tipoValido = segunEsquema<TipoInmueble>("TipoInmueble", "tipo", tipo);
+    const estadoValido = segunEsquema<EstadoInmueble>("EstadoInmueble", "estado", estado);
+    return this.casos.listarInmuebles.ejecutar(principal, {
+      propios: propios === "true",
+      ...(tipoValido ? { tipo: tipoValido } : {}),
+      ...(estadoValido ? { estado: estadoValido } : {}),
+      ...(canonMaximo ? { canonMaximo } : {}),
+      ...(habitaciones !== undefined ? { habitacionesMinimas: habitaciones } : {}),
+      ...(cursor ? { cursor } : {}),
+      limit: limite(limit),
+    });
+  }
+
+  @Post("inmuebles")
+  publicar(
+    @PrincipalActual() principal: Principal,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<PublicacionInmueble>("publicarInmueble", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
+      this.casos.publicarInmueble.ejecutar(principal, datos),
+    );
+  }
+
+  @Get("inmuebles/:inmuebleId")
+  obtenerInmueble(@PrincipalActual() principal: Principal, @Param("inmuebleId", uuid) inmuebleId: string) {
+    return this.casos.obtenerInmueble.ejecutar(principal, inmuebleId);
+  }
+
+  @Post("inmuebles/:inmuebleId/estado")
+  cambiarEstado(
+    @PrincipalActual() principal: Principal,
+    @Param("inmuebleId", uuid) inmuebleId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ estado: EstadoInmueble }>("cambiarEstadoInmueble", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 200, () =>
+      this.casos.cambiarEstadoInmueble.ejecutar(principal, inmuebleId, datos.estado),
+    );
+  }
+
+  @Post("inmuebles/:inmuebleId/postulaciones")
+  postular(
+    @PrincipalActual() principal: Principal,
+    @Param("inmuebleId", uuid) inmuebleId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<DatosPostulacion>("postular", cuerpo);
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 201, () =>
+      this.casos.postular.ejecutar(principal, inmuebleId, datos),
+    );
+  }
+
+  @Get("postulaciones")
+  listarPostulaciones(
+    @PrincipalActual() principal: Principal,
+    @Query("inmuebleId") inmuebleId?: string,
+    @Query("estado") estado?: string,
+    @Query("cursor") cursor?: string,
+    @Query("limit") limit?: string,
+  ) {
+    if (
+      inmuebleId !== undefined &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(inmuebleId)
+    ) {
+      throw new SolicitudInvalida("inmuebleId debe ser un UUID");
+    }
+    const estadoValido = segunEsquema<EstadoPostulacion>("EstadoPostulacion", "estado", estado);
+    return this.casos.listarPostulaciones.ejecutar(principal, {
+      ...(inmuebleId ? { inmuebleId } : {}),
+      ...(estadoValido ? { estado: estadoValido } : {}),
+      ...(cursor ? { cursor } : {}),
+      limit: limite(limit),
+    });
+  }
+
+  @Get("postulaciones/:postulacionId")
+  obtenerPostulacion(
+    @PrincipalActual() principal: Principal,
+    @Param("postulacionId", uuid) postulacionId: string,
+  ) {
+    return this.casos.obtenerPostulacion.ejecutar(principal, postulacionId);
+  }
+
+  @Post("postulaciones/:postulacionId/decision")
+  decidir(
+    @PrincipalActual() principal: Principal,
+    @Param("postulacionId", uuid) postulacionId: string,
+    @Body() cuerpo: unknown,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const datos = segunContrato<{ decision: "ACEPTADA" | "RECHAZADA"; motivo?: string }>(
+      "decidirPostulacion",
+      cuerpo,
+    );
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(datos), 200, () =>
+      this.casos.decidirPostulacion.ejecutar(principal, postulacionId, datos),
+    );
+  }
+
+  @Post("postulaciones/:postulacionId/retiro")
+  retirar(
+    @PrincipalActual() principal: Principal,
+    @Param("postulacionId", uuid) postulacionId: string,
+    @Req() peticion: FastifyRequest,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    return this.idempotencia.ejecutar(principal, peticion, respuesta, huellaJson(null), 200, () =>
+      this.casos.retirarPostulacion.ejecutar(principal, postulacionId),
+    );
+  }
 }

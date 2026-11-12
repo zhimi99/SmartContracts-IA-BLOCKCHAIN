@@ -31,6 +31,10 @@ tags:
     description: Revisión humana de casos con score intermedio.
   - name: Contratos
     description: Contrato inteligente de arriendo, firmas, pagos y terminación.
+  - name: Catalogo
+    description: Inmuebles que publican los arrendadores y navegan los arrendatarios (ADR 0028).
+  - name: Postulaciones
+    description: Postulaciones de arrendatarios con su puntaje BEMANI y la decisión del arrendador.
   - name: Verificacion
     description: Verificación pública de autenticidad por hash.
   - name: Auditoria
@@ -638,6 +642,318 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/inmuebles:
+    get:
+      tags: [Catalogo]
+      operationId: listarInmuebles
+      summary: Navegar el catálogo de inmuebles en arriendo
+      description: Roles permitidos - cualquier usuario con sesión. El catálogo muestra los inmuebles PUBLICADO; Admin y Auditor ven todos; con propios=true, el arrendador ve los suyos en cualquier estado. Del más reciente al más antiguo, con paginación por cursor (ADR 0028).
+      parameters:
+        - name: propios
+          in: query
+          description: Solo los inmuebles que publicó quien consulta.
+          schema:
+            type: boolean
+            default: false
+        - name: tipo
+          in: query
+          schema:
+            $ref: '#/components/schemas/TipoInmueble'
+        - name: estado
+          in: query
+          description: Solo para Admin, Auditor y el arrendador con propios=true; el catálogo público siempre es PUBLICADO.
+          schema:
+            $ref: '#/components/schemas/EstadoInmueble'
+        - name: canonMaximo
+          in: query
+          description: Canon mensual máximo en USD.
+          schema:
+            type: string
+            pattern: '^\d+(\.\d{1,2})?$'
+        - name: habitacionesMinimas
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Página del catálogo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Inmueble'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+    post:
+      tags: [Catalogo]
+      operationId: publicarInmueble
+      summary: Publicar un inmueble en arriendo
+      description: Roles permitidos - Arrendador (dueño, inmobiliaria o encargado). El inmueble queda PUBLICADO y su id es el externalPropertyId de los expedientes de sus postulaciones.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicarInmueble'
+      responses:
+        '201':
+          description: Inmueble publicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Inmueble'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/inmuebles/{inmuebleId}:
+    get:
+      tags: [Catalogo]
+      operationId: obtenerInmueble
+      summary: Consultar un inmueble del catálogo
+      description: Roles permitidos - cualquier usuario con sesión si está PUBLICADO; si no, su arrendador, Admin y Auditor.
+      parameters:
+        - $ref: '#/components/parameters/InmuebleId'
+      responses:
+        '200':
+          description: Inmueble
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Inmueble'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/inmuebles/{inmuebleId}/estado:
+    post:
+      tags: [Catalogo]
+      operationId: cambiarEstadoInmueble
+      summary: Pausar o volver a publicar un inmueble
+      description: Roles permitidos - Arrendador del inmueble, Admin. Un inmueble RESERVADO (con un postulante aceptado) no cambia por esta vía (409).
+      parameters:
+        - $ref: '#/components/parameters/InmuebleId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioEstadoInmueble'
+      responses:
+        '200':
+          description: Inmueble con su nuevo estado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Inmueble'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/inmuebles/{inmuebleId}/postulaciones:
+    post:
+      tags: [Postulaciones]
+      operationId: postular
+      summary: Postular a un inmueble publicado
+      description: Roles permitidos - Arrendatario. Abre un expediente con el postulante como ARRENDATARIO; ahí sube sus documentos, que valida la IA y, si no los confirma, un administrador (ADR 0015). Una postulación viva por postulante e inmueble (409). El ingreso, el nombre y el mensaje se guardan cifrados y nunca llegan a la cadena (ADR 0005).
+      parameters:
+        - $ref: '#/components/parameters/InmuebleId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Postular'
+      responses:
+        '201':
+          description: Postulación enviada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Postulacion'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/postulaciones:
+    get:
+      tags: [Postulaciones]
+      operationId: listarPostulaciones
+      summary: Listar postulaciones con su puntaje BEMANI
+      description: Roles permitidos - el Arrendatario ve las suyas; el Arrendador, las de sus inmuebles; Admin y Auditor, todas. De la más reciente a la más antigua, con paginación por cursor.
+      parameters:
+        - name: inmuebleId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: estado
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstadoPostulacion'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Página de postulaciones
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Postulacion'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/postulaciones/{postulacionId}:
+    get:
+      tags: [Postulaciones]
+      operationId: obtenerPostulacion
+      summary: Consultar una postulación con el desglose de su puntaje y las sugerencias
+      description: Roles permitidos - Postulante, Arrendador del inmueble, Admin, Auditor.
+      parameters:
+        - $ref: '#/components/parameters/PostulacionId'
+      responses:
+        '200':
+          description: Postulación
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Postulacion'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/postulaciones/{postulacionId}/decision:
+    post:
+      tags: [Postulaciones]
+      operationId: decidirPostulacion
+      summary: Aceptar o rechazar una postulación
+      description: Roles permitidos - Arrendador del inmueble, Admin. Solo se acepta con los documentos obligatorios del postulante atestados (409). Al aceptar, el arrendador entra al expediente como ARRENDADOR, el inmueble queda RESERVADO y las demás postulaciones vivas se rechazan. El puntaje es un apoyo; la decisión es humana.
+      parameters:
+        - $ref: '#/components/parameters/PostulacionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionPostulacion'
+      responses:
+        '200':
+          description: Postulación decidida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Postulacion'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/postulaciones/{postulacionId}/retiro:
+    post:
+      tags: [Postulaciones]
+      operationId: retirarPostulacion
+      summary: Retirar la postulación propia
+      description: Roles permitidos - Postulante, mientras la postulación esté ENVIADA. Su expediente queda CERRADO.
+      parameters:
+        - $ref: '#/components/parameters/PostulacionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Postulación retirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Postulacion'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
   /v1/verificar/{hash}:
     get:
       tags: [Verificacion]
@@ -890,6 +1206,20 @@ components:
         format: uuid
     ContratoId:
       name: contratoId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InmuebleId:
+      name: inmuebleId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PostulacionId:
+      name: postulacionId
       in: path
       required: true
       schema:
@@ -1448,6 +1778,320 @@ components:
         motivoRechazo:
           type: string
           description: Rechazo del administrador o del oráculo.
+    TipoInmueble:
+      type: string
+      enum: [DEPARTAMENTO, CASA, SUITE]
+    CalidadArrendador:
+      type: string
+      enum: [PROPIETARIO, INMOBILIARIA, ENCARGADO]
+      description: En calidad de qué publica el arrendador - dueño, empresa inmobiliaria o encargado del inmueble.
+    EstadoInmueble:
+      type: string
+      enum: [PUBLICADO, PAUSADO, RESERVADO]
+    EstadoPostulacion:
+      type: string
+      enum: [ENVIADA, ACEPTADA, RECHAZADA, RETIRADA]
+    PublicarInmueble:
+      type: object
+      required: [calidad, titulo, descripcion, tipo, sector, ciudad, canonMensual, deposito, habitaciones, banos, areaM2, capacidad, amoblado, admiteMascotas, disponibleDesde]
+      additionalProperties: false
+      properties:
+        calidad:
+          $ref: '#/components/schemas/CalidadArrendador'
+        anunciante:
+          type: string
+          maxLength: 120
+          description: Nombre comercial de la inmobiliaria o del encargado.
+        titulo:
+          type: string
+          minLength: 5
+          maxLength: 120
+        descripcion:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        tipo:
+          $ref: '#/components/schemas/TipoInmueble'
+        sector:
+          type: string
+          minLength: 2
+          maxLength: 120
+          description: Torre, manzana o sector dentro de la ciudad satélite; sin datos de personas.
+        ciudad:
+          type: string
+          minLength: 2
+          maxLength: 80
+        canonMensual:
+          $ref: '#/components/schemas/Dinero'
+        deposito:
+          $ref: '#/components/schemas/Dinero'
+        habitaciones:
+          type: integer
+          minimum: 0
+          maximum: 10
+        banos:
+          type: integer
+          minimum: 1
+          maximum: 10
+        areaM2:
+          type: integer
+          minimum: 10
+          maximum: 2000
+        capacidad:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: Ocupantes que admite.
+        amoblado:
+          type: boolean
+        admiteMascotas:
+          type: boolean
+        disponibleDesde:
+          type: string
+          format: date
+    Inmueble:
+      type: object
+      required: [id, calidad, titulo, descripcion, tipo, sector, ciudad, canonMensual, deposito, habitaciones, banos, areaM2, capacidad, amoblado, admiteMascotas, disponibleDesde, estado, publicadoEn, propio]
+      properties:
+        id:
+          type: string
+          format: uuid
+        calidad:
+          $ref: '#/components/schemas/CalidadArrendador'
+        anunciante:
+          type: string
+        titulo:
+          type: string
+        descripcion:
+          type: string
+        tipo:
+          $ref: '#/components/schemas/TipoInmueble'
+        sector:
+          type: string
+        ciudad:
+          type: string
+        canonMensual:
+          $ref: '#/components/schemas/Dinero'
+        deposito:
+          $ref: '#/components/schemas/Dinero'
+        habitaciones:
+          type: integer
+        banos:
+          type: integer
+        areaM2:
+          type: integer
+        capacidad:
+          type: integer
+        amoblado:
+          type: boolean
+        admiteMascotas:
+          type: boolean
+        disponibleDesde:
+          type: string
+          format: date
+        estado:
+          $ref: '#/components/schemas/EstadoInmueble'
+        publicadoEn:
+          type: string
+          format: date-time
+        propio:
+          type: boolean
+          description: Quien consulta es el arrendador que lo publicó.
+        postulaciones:
+          type: object
+          description: Solo para su arrendador, Admin y Auditor.
+          required: [total, pendientes]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            pendientes:
+              type: integer
+              minimum: 0
+              description: Postulaciones ENVIADA que esperan la decisión.
+        miPostulacionId:
+          type: [string, 'null']
+          format: uuid
+          description: Solo para un arrendatario - su postulación viva a este inmueble.
+    CambioEstadoInmueble:
+      type: object
+      required: [estado]
+      additionalProperties: false
+      properties:
+        estado:
+          type: string
+          enum: [PUBLICADO, PAUSADO]
+    Postular:
+      type: object
+      required: [nombreDeclarado, identificacionDeclarada, ingresoMensual, ocupantes, mascotas, fechaIngreso]
+      additionalProperties: false
+      properties:
+        nombreDeclarado:
+          type: string
+          minLength: 3
+          maxLength: 200
+          description: El motor IA lo compara con la cédula; se guarda cifrado (ADR 0005).
+        identificacionDeclarada:
+          type: string
+          minLength: 10
+          maxLength: 13
+          pattern: '^\d{10}(\d{3})?$'
+          description: Cédula o RUC, con el mismo tratamiento que nombreDeclarado.
+        ingresoMensual:
+          $ref: '#/components/schemas/Dinero'
+          description: Ingreso neto mensual. El puntaje lo contrasta con el rol de pagos verificado.
+        ocupantes:
+          type: integer
+          minimum: 1
+          maximum: 20
+        mascotas:
+          type: boolean
+        fechaIngreso:
+          type: string
+          format: date
+        mensaje:
+          type: string
+          maxLength: 500
+          description: Presentación para el arrendador.
+    ComponentePuntaje:
+      type: object
+      required: [clave, puntos, maximo, detalle]
+      properties:
+        clave:
+          type: string
+          enum: [documentos, capacidad, historial, confianzaIa, ajuste]
+        puntos:
+          type: number
+          minimum: 0
+        maximo:
+          type: number
+        detalle:
+          type: string
+    PuntajeBemani:
+      type: object
+      description: Puntaje explicable de 0 a 100 (ADR 0028). Es un apoyo a la decisión del arrendador; no decide solo (LOPDP, art. 20).
+      required: [version, total, nivel, verificacion, relacionCanonIngreso, componentes, sugerencias]
+      properties:
+        version:
+          type: string
+          examples: [bemani-1]
+        total:
+          type: integer
+          minimum: 0
+          maximum: 100
+        nivel:
+          type: string
+          enum: [ALTO, MEDIO, BAJO]
+          description: ALTO desde 75, MEDIO desde 50. Un documento rechazado o revocado lo deja en BAJO.
+        verificacion:
+          type: string
+          enum: [OBSERVADA, REQUIERE_REVISION, PENDIENTE, EN_CURSO, COMPLETA]
+          description: Estado de los documentos obligatorios del postulante. REQUIERE_REVISION significa que la IA no los confirmó y espera al administrador.
+        relacionCanonIngreso:
+          type: [number, 'null']
+          minimum: 0
+          description: Canon sobre ingreso (0,3 = 30 %). El arrendador ve esta relación y no el ingreso.
+        componentes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentePuntaje'
+        sugerencias:
+          type: array
+          items:
+            type: object
+            required: [tipo, mensaje]
+            properties:
+              tipo:
+                type: string
+                enum: [RIESGO, ACCION, ADVERTENCIA, POSITIVA]
+              mensaje:
+                type: string
+    Postulacion:
+      type: object
+      required: [id, inmuebleId, inmueble, expedienteId, postulanteId, estado, ocupantes, mascotas, fechaIngreso, documentos, puntaje, creadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        inmuebleId:
+          type: string
+          format: uuid
+        inmueble:
+          type: object
+          required: [titulo, sector, canonMensual]
+          properties:
+            titulo:
+              type: string
+            sector:
+              type: string
+            canonMensual:
+              $ref: '#/components/schemas/Dinero'
+        expedienteId:
+          type: string
+          format: uuid
+          description: Expediente donde el postulante sube sus documentos.
+        postulanteId:
+          type: string
+        estado:
+          $ref: '#/components/schemas/EstadoPostulacion'
+        nombrePostulante:
+          type: string
+          description: Solo para el postulante, el arrendador del inmueble y Admin.
+        ingresoMensual:
+          $ref: '#/components/schemas/Dinero'
+          description: Solo para el postulante y Admin.
+        mensaje:
+          type: string
+        ocupantes:
+          type: integer
+        mascotas:
+          type: boolean
+        fechaIngreso:
+          type: string
+          format: date
+        documentos:
+          type: array
+          description: Documento vigente de cada tipo que subió el postulante, sin sus campos extraídos.
+          items:
+            type: object
+            required: [id, tipo, estado, revisadoPorHumano]
+            properties:
+              id:
+                type: string
+                format: uuid
+              tipo:
+                $ref: '#/components/schemas/TipoDocumento'
+              estado:
+                $ref: '#/components/schemas/EstadoDocumento'
+              scoreIa:
+                type: number
+                minimum: 0
+                maximum: 1
+              revisadoPorHumano:
+                type: boolean
+                description: Un administrador lo aprobó en la revisión humana porque la IA no lo confirmó.
+        puntaje:
+          $ref: '#/components/schemas/PuntajeBemani'
+        motivoDecision:
+          type: string
+        creadaEn:
+          type: string
+          format: date-time
+        decididaEn:
+          type: string
+          format: date-time
+    DecisionPostulacion:
+      type: object
+      required: [decision]
+      additionalProperties: false
+      properties:
+        decision:
+          type: string
+          enum: [ACEPTADA, RECHAZADA]
+        motivo:
+          type: string
+          maxLength: 500
+          description: Queda en la postulación; no debe contener datos personales.
     Verificacion:
       type: object
       required: [valido]
