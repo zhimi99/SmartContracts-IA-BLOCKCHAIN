@@ -667,6 +667,11 @@ class PostulacionesPrisma implements RepositorioPostulaciones {
     return fila && aPostulacion(fila);
   }
 
+  async buscarPorExpediente(expedienteId: string): Promise<Postulacion | null> {
+    const fila = await this.tx.postulacion.findUnique({ where: { expedienteId } });
+    return fila && aPostulacion(fila);
+  }
+
   async bloquear(id: string): Promise<Postulacion | null> {
     await this.tx.$queryRaw`SELECT id FROM "gobernanza"."postulacion" WHERE id = ${id}::uuid FOR UPDATE`;
     return this.buscar(id);

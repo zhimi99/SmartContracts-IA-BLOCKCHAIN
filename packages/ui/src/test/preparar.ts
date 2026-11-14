@@ -19,3 +19,8 @@ globalThis.Request = class extends RequestNode {
     if (formulario) this[FORMULARIO] = formulario;
   }
 } as typeof Request;
+
+/** jsdom no implementa las URL `blob:`; el visor de documentos solo necesita crearlas y liberarlas. */
+let siguienteBlob = 0;
+URL.createObjectURL ??= () => `blob:prueba/${++siguienteBlob}`;
+URL.revokeObjectURL ??= () => undefined;

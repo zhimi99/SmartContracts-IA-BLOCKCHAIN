@@ -141,6 +141,19 @@ export class EntornoApi {
     return { codigo: r.statusCode, cuerpo, cabeceras: r.headers };
   }
 
+  /** GET de una respuesta binaria, como el archivo de un documento: el cuerpo no es JSON. */
+  async descargar(
+    ruta: string,
+    token: string,
+  ): Promise<{ codigo: number; datos: Buffer; cabeceras: Record<string, unknown> }> {
+    const r = await this.api.http.inject({
+      method: "GET",
+      url: ruta,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    return { codigo: r.statusCode, datos: r.rawPayload, cabeceras: r.headers };
+  }
+
   async cerrar(): Promise<void> {
     await this.oraculo.cerrar();
     await this.api.detener();

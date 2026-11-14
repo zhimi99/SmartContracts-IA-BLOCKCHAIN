@@ -253,6 +253,49 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/DemasiadasPeticiones'
+  /v1/documentos/{documentoId}/archivo:
+    get:
+      tags: [Documentos]
+      operationId: obtenerArchivoDocumento
+      summary: Ver el archivo original de un documento
+      description: |
+        Devuelve el archivo descifrado para verlo antes de decidir (ADR 0029). Roles permitidos - Admin, el titular
+        del documento, el arrendador del expediente y el arrendador del inmueble mientras la postulación siga
+        enviada o aceptada; estos dos últimos solo ven los documentos del arrendatario. El auditor no ve archivos.
+        Cada consulta queda en la bitácora (`documento.consultado`). La respuesta no se guarda en caché.
+      parameters:
+        - $ref: '#/components/parameters/DocumentoId'
+      responses:
+        '200':
+          description: Archivo original, con el mismo SHA-256 registrado al subirlo
+          headers:
+            Content-Disposition:
+              description: '`inline` con un nombre de archivo sin datos personales.'
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store, private
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
   /v1/documentos/{documentoId}/revocacion:
     post:
       tags: [Documentos]

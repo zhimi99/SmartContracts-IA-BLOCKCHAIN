@@ -14,6 +14,7 @@ export interface PeticionRegistrada {
 
 type Respuesta =
   | { status?: number; json: unknown }
+  | { status?: number; archivo: string; tipo: string }
   | ((p: PeticionRegistrada) => { status?: number; json: unknown });
 
 /** API falsa: responde según `"<MÉTODO> <ruta>"` y guarda las peticiones para comprobarlas. */
@@ -41,6 +42,13 @@ export function apiFalsa(rutas: Record<string, Respuesta>) {
         { type: "about:blank", title: "No encontrado", status: 404, detail: clave },
         { status: 404 },
       );
+    }
+    if (typeof definida !== "function" && "archivo" in definida) {
+      // Un Blob de jsdom no sirve como cuerpo de la Response de Node: se responde con el texto.
+      return new Response(definida.archivo, {
+        status: definida.status ?? 200,
+        headers: { "content-type": definida.tipo },
+      });
     }
     const { status = 200, json } = typeof definida === "function" ? definida(registrada) : definida;
     return Response.json(json, {

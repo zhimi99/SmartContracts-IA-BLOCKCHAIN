@@ -5,6 +5,7 @@ import { createRemoteJWKSet } from "jose";
 import { type Logger, pino } from "pino";
 import { AplicarResultadoOperacion } from "./application/aplicar-resultado-operacion.js";
 import { AplicarResultadoOraculo } from "./application/aplicar-resultado-oraculo.js";
+import { ObtenerArchivoDocumento } from "./application/archivo-documento.js";
 import { ListarAuditoria } from "./application/auditoria.js";
 import {
   CambiarEstadoInmueble,
@@ -136,6 +137,7 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
       agregarParte: new AgregarParte(d),
       subirDocumento: new SubirDocumento(d),
       obtenerValidacion: new ObtenerValidacion(d),
+      obtenerArchivo: new ObtenerArchivoDocumento(d),
       decidirRevision: new DecidirRevision(d),
       revocarAtestacion: new RevocarAtestacion(d),
       verificarDocumento: new VerificarDocumento(d),

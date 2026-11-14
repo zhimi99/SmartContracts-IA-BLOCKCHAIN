@@ -360,6 +360,57 @@ describe("detalle de la postulación", () => {
     montar(<DetallePostulacion />, { fetch: api.fetch, usuario: ARRENDADOR, ruta, patron });
     expect(await screen.findByText("Motivo: Se eligió a otro postulante.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aceptar postulante" })).not.toBeInTheDocument();
+    // Con la postulación rechazada, el dueño ya no abre sus documentos (ADR 0029).
+    expect(screen.queryByRole("button", { name: /^Ver documento/ })).not.toBeInTheDocument();
+  });
+
+  it("deja al dueño del inmueble abrir los documentos del postulante", async () => {
+    const api = apiFalsa({
+      ...base,
+      "GET /v1/documentos/d-2/archivo": { archivo: "%PDF-1.7", tipo: "application/pdf" },
+      "GET /v1/documentos/d-1/archivo": { archivo: "png", tipo: "image/png" },
+    });
+    montar(<DetallePostulacion />, { fetch: api.fetch, usuario: ARRENDADOR, ruta, patron });
+    await userEvent.click(await screen.findByRole("button", { name: "Ver documento: Rol de pagos" }));
+    const visor = screen.getByRole("dialog", { name: "Rol de pagos" });
+    expect(await within(visor).findByTitle("Archivo: Rol de pagos")).toHaveAttribute(
+      "src",
+      expect.stringMatching(/^blob:/),
+    );
+    expect(within(visor).getByRole("link", { name: "Descargar" })).toHaveAttribute(
+      "download",
+      "rol_de_pagos.pdf",
+    );
+    await userEvent.click(within(visor).getByRole("button", { name: "Cerrar" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Ver documento: Cédula de identidad" }));
+    expect(await screen.findByRole("img", { name: "Archivo: Cédula de identidad" })).toBeInTheDocument();
+    expect(api.peticiones.filter((p) => p.ruta.endsWith("/archivo")).map((p) => p.ruta)).toEqual([
+      "/v1/documentos/d-2/archivo",
+      "/v1/documentos/d-1/archivo",
+    ]);
+  });
+
+  it("explica por qué no se puede abrir un documento", async () => {
+    const api = apiFalsa(base);
+    montar(<DetallePostulacion />, { fetch: api.fetch, usuario: ARRENDADOR, ruta, patron });
+    await userEvent.click(await screen.findByRole("button", { name: "Ver documento: Rol de pagos" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("no muestra los archivos al auditor", async () => {
+    const api = apiFalsa({
+      ...base,
+      [`GET /v1/inmuebles/${INMUEBLE.id}`]: { json: INMUEBLE },
+    });
+    montar(<DetallePostulacion />, {
+      fetch: api.fetch,
+      usuario: { id: "u-auditor", rol: "AUDITOR" },
+      ruta,
+      patron,
+    });
+    expect(await screen.findByText("Documentos del postulante")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ver documento/ })).not.toBeInTheDocument();
   });
 });
 

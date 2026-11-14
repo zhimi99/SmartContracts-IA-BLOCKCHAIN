@@ -11,6 +11,7 @@ import {
   Sugerencias,
 } from "../componentes/Puntaje";
 import { AvisoError, Boton, Campo, Cargando, Dato, Dialogo, Insignia, Tarjeta } from "../componentes/ui";
+import { BotonVerDocumento } from "../componentes/VisorDocumento";
 import { useGobernanza } from "../contexto";
 import {
   useDecidirPostulacion,
@@ -40,6 +41,11 @@ export function DetallePostulacion() {
   const decide = (inmueble.data?.propio ?? false) || usuario.rol === "ADMIN";
   const veExpediente =
     esPostulante || usuario.rol === "ADMIN" || usuario.rol === "AUDITOR" || p.estado === "ACEPTADA";
+  // El dueño del inmueble ve los archivos mientras la postulación siga viva (ADR 0029); el auditor, nunca.
+  const veArchivos =
+    esPostulante ||
+    usuario.rol === "ADMIN" ||
+    ((inmueble.data?.propio ?? false) && (p.estado === "ENVIADA" || p.estado === "ACEPTADA"));
 
   return (
     <div className="space-y-6">
@@ -97,7 +103,11 @@ export function DetallePostulacion() {
           </Tarjeta>
           <Tarjeta
             titulo="Documentos del postulante"
-            descripcion="Los valida la IA; si no los confirma, un administrador los verifica manualmente."
+            descripcion={
+              veArchivos && !esPostulante
+                ? "Ábralos y compárelos con los datos declarados. Los valida la IA; si no los confirma, un administrador los verifica manualmente."
+                : "Los valida la IA; si no los confirma, un administrador los verifica manualmente."
+            }
             icono={<FileText className="size-5" />}
           >
             {p.documentos.length === 0 ? (
@@ -119,6 +129,7 @@ export function DetallePostulacion() {
                         <Insignia tono="marca">Verificado por un administrador</Insignia>
                       )}
                       <EstadoDocumentoInsignia estado={d.estado} />
+                      {veArchivos && <BotonVerDocumento documentoId={d.id} tipo={d.tipo} />}
                     </span>
                   </li>
                 ))}

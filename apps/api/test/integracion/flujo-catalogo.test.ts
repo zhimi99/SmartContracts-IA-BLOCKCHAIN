@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { InmuebleVista } from "../../src/application/catalogo.js";
 import type { PostulacionVista } from "../../src/application/postulaciones.js";
@@ -251,6 +251,8 @@ describe("postulación, puntaje BEMANI y decisión del arrendador", () => {
   let inmueble: InmuebleVista;
   let deAna: PostulacionVista;
   let deBeto: PostulacionVista;
+  let cedulaDeBeto: DocumentoVista;
+  let deAnaRol: string;
 
   beforeAll(async () => {
     inmueble = (await publicar(arrendador.token, { titulo: "Suite amoblada junto al parque", tipo: "SUITE" }))
@@ -331,8 +333,37 @@ describe("postulación, puntaje BEMANI y decisión del arrendador", () => {
 
     const cedula = await subir(deAna.expedienteId, ana.token, "CEDULA");
     const rol = await subir(deAna.expedienteId, ana.token, "ROL_DE_PAGOS", MARCA.revision);
+    deAnaRol = rol.id;
     await documentoEn(deAna.expedienteId, cedula.id, ana.token, "ATESTADO");
     await documentoEn(deAna.expedienteId, rol.id, ana.token, "REVISION_HUMANA");
+
+    // El archivo lo ven el titular, el administrador y el dueño del inmueble postulado (ADR 0029).
+    const archivo = (token: string, id = rol.id) => e.descargar(`/v1/documentos/${id}/archivo`, token);
+    for (const quien of [ana, admin, arrendador]) {
+      const r = await archivo(quien.token);
+      expect(r.codigo).toBe(200);
+      expect(r.cabeceras["content-type"]).toBe("application/pdf");
+      expect(r.cabeceras["cache-control"]).toBe("no-store, private");
+      expect(r.cabeceras["content-disposition"]).toMatch(
+        /^inline; filename="rol_de_pagos-[0-9a-f]{8}\.pdf"$/,
+      );
+      expect(`0x${createHash("sha256").update(r.datos).digest("hex")}`).toBe(rol.sha256);
+    }
+    for (const quien of [otroArrendador, beto, auditor])
+      expect((await archivo(quien.token)).codigo).toBe(403);
+    expect((await archivo(admin.token, randomUUID())).codigo).toBe(404);
+    const consultas = await e.llamar<{ items: { accion: string; actor: string }[] }>({
+      metodo: "GET",
+      ruta: `/v1/auditoria?entidad=documento:${rol.id}`,
+      token: auditor.token,
+      operacion: "listarAuditoria",
+    });
+    expect(
+      consultas.cuerpo.items.filter((i) => i.accion === "documento.consultado").map((i) => i.actor),
+    ).toEqual(expect.arrayContaining([ana, admin, arrendador].map((u) => `usuario:${u.id}`)));
+    // Beto también sube su cédula: el dueño la ve mientras su postulación siga en evaluación.
+    cedulaDeBeto = await subir(deBeto.expedienteId, beto.token, "CEDULA");
+    expect((await archivo(arrendador.token, cedulaDeBeto.id)).codigo).toBe(200);
 
     const enRevision = (await postulacion(deAna.id, arrendador.token)).cuerpo;
     expect(enRevision.puntaje.verificacion).toBe("REQUIERE_REVISION");
@@ -404,6 +435,13 @@ describe("postulación, puntaje BEMANI y decisión del arrendador", () => {
       motivoDecision: "El inmueble se reservó para otro postulante",
     });
     expect((await expediente(deBeto.expedienteId, beto.token)).cuerpo.estado).toBe("RECHAZADO");
+    // Con la postulación rechazada, el dueño ya no ve sus documentos; el titular y el administrador sí.
+    const deBetoArchivo = (token: string) => e.descargar(`/v1/documentos/${cedulaDeBeto.id}/archivo`, token);
+    expect((await deBetoArchivo(arrendador.token)).codigo).toBe(403);
+    expect((await deBetoArchivo(beto.token)).codigo).toBe(200);
+    expect((await deBetoArchivo(admin.token)).codigo).toBe(200);
+    // Al aceptar, el arrendador es parte del expediente de Ana y sigue viendo sus documentos.
+    expect((await e.descargar(`/v1/documentos/${deAnaRol}/archivo`, arrendador.token)).codigo).toBe(200);
     // Con el expediente rechazado, ya no se suben documentos.
     const tarde = await e.llamar({
       metodo: "POST",
