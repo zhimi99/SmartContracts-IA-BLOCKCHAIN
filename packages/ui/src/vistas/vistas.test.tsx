@@ -75,6 +75,9 @@ describe("detalle del expediente", () => {
     expect(within(propia).getByRole("button", { name: "Subir documento" })).toBeInTheDocument();
     expect(within(ajena).queryByRole("button", { name: "Subir documento" })).not.toBeInTheDocument();
     expect(within(ajena).getByText("Atestado on-chain")).toBeInTheDocument();
+    // Cada uno abre sus archivos; el arrendatario no abre los del arrendador.
+    expect(within(propia).getByRole("button", { name: "Ver documento: Rol de pagos" })).toBeInTheDocument();
+    expect(within(ajena).queryByRole("button", { name: /^Ver documento/ })).not.toBeInTheDocument();
     expect(within(ajena).getAllByRole("link", { name: /Blockscout/ })[0]).toHaveAttribute(
       "href",
       `https://explorador.prueba/tx/0x${"4".repeat(64)}`,
@@ -85,6 +88,7 @@ describe("detalle del expediente", () => {
   it("muestra al administrador el resultado de la IA y registra su decisión firmada", async () => {
     const api = apiFalsa({
       ...rutas,
+      "GET /v1/documentos/d-2/archivo": { archivo: "%PDF-1.7", tipo: "application/pdf" },
       "POST /v1/validaciones/v-2/decision": {
         json: {
           ...VALIDACION_REVISION,
@@ -100,6 +104,8 @@ describe("detalle del expediente", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Resolver revisión" }));
     const dialogo = screen.getByRole("dialog", { name: "Resolver revisión humana" });
+    // El administrador ve el archivo original junto a su decisión (ADR 0029).
+    expect(await within(dialogo).findByTitle("Archivo: Rol de pagos")).toBeInTheDocument();
     const aprobar = within(dialogo).getByRole("button", { name: "Aprobar y atestar" });
     expect(aprobar).toBeDisabled();
     await userEvent.type(within(dialogo).getByLabelText("Motivo"), "Ingreso confirmado con el empleador");
@@ -110,6 +116,19 @@ describe("detalle del expediente", () => {
         motivo: "Ingreso confirmado con el empleador",
       }),
     );
+  });
+
+  it("deja al arrendador del expediente abrir los documentos de su arrendatario", async () => {
+    const api = apiFalsa({
+      ...rutas,
+      "GET /v1/documentos/d-2/archivo": { archivo: "%PDF-1.7", tipo: "application/pdf" },
+    });
+    montar(<DetalleExpediente expedienteId={EXPEDIENTE.id} />, { fetch: api.fetch, usuario: ARRENDADOR });
+    const inquilino = (await screen.findByText("Documentos del arrendatario")).closest(
+      "section",
+    ) as HTMLElement;
+    await userEvent.click(within(inquilino).getByRole("button", { name: "Ver documento: Rol de pagos" }));
+    expect(await screen.findByTitle("Archivo: Rol de pagos")).toBeInTheDocument();
   });
 
   it("invita una parte desde el directorio de la plataforma", async () => {

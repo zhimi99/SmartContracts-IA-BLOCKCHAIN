@@ -14,6 +14,7 @@ import type {
   Validacion,
   Vencimiento,
 } from "@gobernanza/sdk";
+import { AlmacenArchivos, type ArchivoSimulado, pdfSintetico } from "./archivos";
 import { vistaInmueble, vistaPostulacion } from "./catalogo";
 import {
   type ContratoSimulado,
@@ -107,10 +108,12 @@ export class SimuladorApi {
   private readonly retardoMs: number;
   private readonly persistir: boolean;
   private siembra: Promise<void> | null = null;
+  private readonly archivos: AlmacenArchivos;
 
   constructor(opciones: OpcionesSimulador = {}) {
     this.retardoMs = opciones.retardoMs ?? 1500;
     this.persistir = opciones.persistir ?? true;
+    this.archivos = new AlmacenArchivos(this.persistir);
     this.estado = { ...estadoVacio(), ...this.cargar() };
     for (const tarea of this.estado.tareas) this.agendar(tarea);
   }
@@ -119,6 +122,11 @@ export class SimuladorApi {
     try {
       const cuerpo = await this.atender(peticion);
       this.guardar();
+      if (cuerpo.archivo) {
+        return new Response(new Uint8Array(cuerpo.archivo.datos), {
+          headers: { "content-type": cuerpo.archivo.tipo, "cache-control": "no-store, private" },
+        });
+      }
       const status = peticion.method === "POST" ? (cuerpo.status ?? 200) : 200;
       return Response.json(cuerpo.datos, { status });
     } catch (error) {
@@ -139,6 +147,7 @@ export class SimuladorApi {
 
   reiniciar(): void {
     this.estado = estadoVacio();
+    this.archivos.vaciar();
     this.guardar();
   }
 
@@ -319,7 +328,9 @@ export class SimuladorApi {
 
   // --- Enrutamiento ------------------------------------------------------------------------------------------
 
-  private async atender(peticion: Request): Promise<{ datos: unknown; status?: number }> {
+  private async atender(
+    peticion: Request,
+  ): Promise<{ datos: unknown; status?: number; archivo?: ArchivoSimulado }> {
     const url = new URL(peticion.url);
     const ruta = url.pathname.replace(/^.*?(\/v1\/|\/salud$)/, "$1");
     const metodo = peticion.method;
@@ -332,6 +343,9 @@ export class SimuladorApi {
     }
 
     const usuario = this.usuarioDe(peticion);
+    const archivo = /^\/v1\/documentos\/([^/]+)\/archivo$/.exec(ruta);
+    if (metodo === "GET" && archivo)
+      return { datos: null, archivo: await this.archivoDe(usuario, archivo[1] ?? "") };
     const json = async () => (await peticion.json()) as Record<string, unknown>;
     type Manejador = (
       id: string,
@@ -597,8 +611,13 @@ export class SimuladorApi {
     if (vigente) throw new Problema(409, "Conflicto", "Ya tiene un documento vigente de ese tipo");
     const contenido = await archivo.arrayBuffer();
     const sha = await sha256(contenido);
+    const idDocumento = crypto.randomUUID();
+    this.archivos.guardar(idDocumento, {
+      datos: new Uint8Array(contenido),
+      tipo: archivo.type || "application/pdf",
+    });
     const documento: DocumentoSimulado = {
-      id: crypto.randomUUID(),
+      id: idDocumento,
       expedienteId,
       parteId: parte.id,
       tipo,
@@ -741,6 +760,68 @@ export class SimuladorApi {
     const nuevo: EstadoExpediente = completo ? "APROBADO" : docs.length === 0 ? "ABIERTO" : "EN_VALIDACION";
     e.estado = nuevo;
     e.actualizadoEn = new Date().toISOString();
+  }
+
+  /**
+   * Archivo de un documento con la misma regla que la API (ADR 0029): el administrador, el titular, el arrendador
+   * del expediente y el del inmueble postulado mientras la postulación siga viva. La consulta va a la bitácora.
+   */
+  private async archivoDe(usuario: UsuarioSimulado, documentoId: string): Promise<ArchivoSimulado> {
+    const documento = this.estado.documentos.find((d) => d.id === documentoId);
+    const e = documento && this.estado.expedientes.find((x) => x.id === documento.expedienteId);
+    if (!documento || !e) throw new Problema(404, "No encontrado", "El documento no existe");
+    const titular = e.partes.find((p) => p.id === documento.parteId);
+    const postulacion = this.estado.postulaciones.find((p) => p.expedienteId === e.id);
+    const inmueble = postulacion && this.estado.inmuebles.find((i) => i.id === postulacion.inmuebleId);
+    const deArrendatario = titular?.rol === "ARRENDATARIO";
+    const permitido =
+      usuario.rol === "ADMIN" ||
+      titular?.externalUserId === usuario.id ||
+      (deArrendatario && e.partes.some((p) => p.rol === "ARRENDADOR" && p.externalUserId === usuario.id)) ||
+      (deArrendatario &&
+        inmueble?.arrendadorId === usuario.id &&
+        (postulacion?.estado === "ENVIADA" || postulacion?.estado === "ACEPTADA"));
+    if (!permitido) {
+      throw new Problema(
+        403,
+        "Prohibido",
+        "Solo el titular, el arrendador del expediente o del inmueble postulado y el administrador ven el archivo",
+      );
+    }
+    await this.registrar(usuario, "documento.consultado", `documento:${documento.id}`);
+    return (
+      this.archivos.leer(documento.id) ?? {
+        datos: this.especimen(documento, postulacion?.nombrePostulante),
+        tipo: "application/pdf",
+      }
+    );
+  }
+
+  /** Espécimen PDF de un documento sembrado, con los datos sintéticos que la IA simulada «extrajo». */
+  private especimen(documento: DocumentoSimulado, nombre?: string): Uint8Array {
+    const campos = this.estado.validaciones
+      .filter((v) => v.documentoId === documento.id)
+      .at(-1)?.camposExtraidos;
+    const titular = `Titular: ${nombre ?? "persona sintética de la demo"}`;
+    const numero = `Número: 17${documento.id.replace(/\D/g, "").padEnd(8, "0").slice(0, 8)}`;
+    switch (documento.tipo) {
+      case "CEDULA":
+        return pdfSintetico("Cédula de identidad", [
+          titular,
+          numero,
+          "Nacionalidad: ecuatoriana",
+          "Lugar: Cuenca",
+        ]);
+      case "ROL_DE_PAGOS":
+        return pdfSintetico("Rol de pagos", [
+          "Empleador: Empresa Sintética S.A.",
+          titular,
+          "Período: octubre de 2026",
+          `Ingreso neto: USD ${String(campos?.ingresoNeto ?? "1450.00")}`,
+        ]);
+      default:
+        return pdfSintetico(documento.tipo.replace(/_/g, " ").toLowerCase(), [titular, numero]);
+    }
   }
 
   private validacionDe(usuario: UsuarioSimulado, documentoId: string): Validacion {

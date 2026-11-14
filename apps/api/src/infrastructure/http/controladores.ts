@@ -13,6 +13,7 @@ import {
   Res,
 } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import type { ObtenerArchivoDocumento } from "../../application/archivo-documento.js";
 import type { ListarAuditoria } from "../../application/auditoria.js";
 import type {
   CambiarEstadoInmueble,
@@ -81,6 +82,7 @@ export interface CasosHttp {
   readonly agregarParte: AgregarParte;
   readonly subirDocumento: SubirDocumento;
   readonly obtenerValidacion: ObtenerValidacion;
+  readonly obtenerArchivo: ObtenerArchivoDocumento;
   readonly decidirRevision: DecidirRevision;
   readonly revocarAtestacion: RevocarAtestacion;
   readonly verificarDocumento: VerificarDocumento;
@@ -230,6 +232,22 @@ export class ControladorDocumentos {
   @Get("documentos/:documentoId/validacion")
   validacion(@PrincipalActual() principal: Principal, @Param("documentoId", uuid) documentoId: string) {
     return this.casos.obtenerValidacion.ejecutar(principal, documentoId);
+  }
+
+  /** Archivo original para verlo en el navegador (ADR 0029): sin caché y sin que el navegador adivine el tipo. */
+  @Get("documentos/:documentoId/archivo")
+  async archivo(
+    @PrincipalActual() principal: Principal,
+    @Param("documentoId", uuid) documentoId: string,
+    @Res({ passthrough: true }) respuesta: FastifyReply,
+  ) {
+    const archivo = await this.casos.obtenerArchivo.ejecutar(principal, documentoId);
+    void respuesta
+      .header("content-type", archivo.mime)
+      .header("content-disposition", `inline; filename="${archivo.nombre}"`)
+      .header("cache-control", "no-store, private")
+      .header("x-content-type-options", "nosniff");
+    return Buffer.from(archivo.datos);
   }
 
   @Post("documentos/:documentoId/revocacion")

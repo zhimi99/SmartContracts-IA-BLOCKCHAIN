@@ -281,6 +281,8 @@ export interface FiltroPostulaciones {
 
 export interface RepositorioPostulaciones {
   buscar(id: string): Promise<Postulacion | null>;
+  /** La postulación que abrió el expediente, si la hay (relación 1 a 1). */
+  buscarPorExpediente(expedienteId: string): Promise<Postulacion | null>;
   bloquear(id: string): Promise<Postulacion | null>;
   listarPorInmueble(inmuebleId: string): Promise<Postulacion[]>;
   /** De la más reciente a la más antigua, con el alcance de quien consulta ya aplicado. */

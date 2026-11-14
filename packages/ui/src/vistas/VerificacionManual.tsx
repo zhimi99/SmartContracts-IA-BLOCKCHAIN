@@ -30,8 +30,9 @@ export function VerificacionManual() {
       <div>
         <h1 className="text-xl font-semibold text-slate-900">Verificación manual</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Documentos que la IA no pudo confirmar. Revise el resultado de la IA en el expediente y apruebe o
-          rechace con su firma: la decisión queda en la bitácora y la atestación llega a la blockchain.
+          Documentos que la IA no pudo confirmar. En el expediente, abra el archivo original, compárelo con el
+          resultado de la IA y apruebe o rechace con su firma: la decisión queda en la bitácora y la
+          atestación llega a la blockchain.
         </p>
       </div>
       <AvisoError error={expedientes.error ?? postulaciones.error} />

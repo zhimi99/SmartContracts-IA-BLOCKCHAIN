@@ -30,6 +30,7 @@ import {
   Tarjeta,
   Vacio,
 } from "../componentes/ui";
+import { BotonVerDocumento, VistaArchivo } from "../componentes/VisorDocumento";
 import { useGobernanza } from "../contexto";
 import {
   useAgregarParte,
@@ -427,6 +428,12 @@ function FilaDocumento({
   const procesado = !["RECIBIDO", "PROCESANDO"].includes(documento.estado);
   const validacion = useValidacion(documento.id, verIa && procesado && (esMio || esAdmin));
   const { atestacion } = documento;
+  // El arrendador del expediente ve los archivos de su arrendatario (ADR 0029).
+  const titular = expediente.partes.find((p) => p.id === documento.parteId);
+  const esArrendadorDelExpediente = expediente.partes.some(
+    (p) => p.rol === "ARRENDADOR" && p.externalUserId === usuario.id,
+  );
+  const puedeVerArchivo = esMio || esAdmin || (titular?.rol === "ARRENDATARIO" && esArrendadorDelExpediente);
 
   return (
     <li className="rounded-lg border border-slate-200 p-4">
@@ -439,6 +446,7 @@ function FilaDocumento({
           <p className="mt-0.5 text-xs text-slate-500">Recibido {formatearFechaHora(documento.creadoEn)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
+          {puedeVerArchivo && <BotonVerDocumento documentoId={documento.id} tipo={documento.tipo} />}
           {procesado && (esMio || esAdmin) && (
             <Boton
               tamano="sm"
@@ -521,6 +529,7 @@ function FilaDocumento({
         <DialogoRevision
           expedienteId={expediente.id}
           documentoId={documento.id}
+          tipo={documento.tipo}
           validacionId={validacion.data.id}
           alCerrar={() => setRevisando(false)}
         />
@@ -647,11 +656,13 @@ function CampoMotivo({
 function DialogoRevision({
   expedienteId,
   documentoId,
+  tipo,
   validacionId,
   alCerrar,
 }: {
   readonly expedienteId: string;
   readonly documentoId: string;
+  readonly tipo: Documento["tipo"];
   readonly validacionId: string;
   readonly alCerrar: () => void;
 }) {
@@ -665,9 +676,11 @@ function DialogoRevision({
       abierto
       alCerrar={alCerrar}
       titulo="Resolver revisión humana"
-      descripcion="La aprobación se firma con EIP-712 (DecisionRevision) con su cuenta custodiada y el oráculo atesta el documento on-chain."
+      descripcion="Revise el archivo original. La aprobación se firma con EIP-712 (DecisionRevision) con su cuenta custodiada y el oráculo atesta el documento on-chain."
+      ancho="amplio"
     >
       <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+        <VistaArchivo documentoId={documentoId} tipo={tipo} alto="h-[50vh]" />
         <CampoMotivo valor={motivo} alCambiar={setMotivo} />
         <AvisoError error={decidir.error} />
         <div className="flex justify-end gap-2">

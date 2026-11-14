@@ -105,6 +105,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documentos/{documentoId}/archivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver el archivo original de un documento
+         * @description Devuelve el archivo descifrado para verlo antes de decidir (ADR 0029). Roles permitidos - Admin, el titular
+         *     del documento, el arrendador del expediente y el arrendador del inmueble mientras la postulación siga
+         *     enviada o aceptada; estos dos últimos solo ven los documentos del arrendatario. El auditor no ve archivos.
+         *     Cada consulta queda en la bitácora (`documento.consultado`). La respuesta no se guarda en caché.
+         */
+        get: operations["obtenerArchivoDocumento"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documentos/{documentoId}/revocacion": {
         parameters: {
             query?: never;
@@ -1307,6 +1330,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Validacion"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["DemasiadasPeticiones"];
+        };
+    };
+    obtenerArchivoDocumento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentoId: components["parameters"]["DocumentoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archivo original, con el mismo SHA-256 registrado al subirlo */
+            200: {
+                headers: {
+                    /** @description `inline` con un nombre de archivo sin datos personales. */
+                    "Content-Disposition"?: string;
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
                 };
             };
             403: components["responses"]["Problem"];

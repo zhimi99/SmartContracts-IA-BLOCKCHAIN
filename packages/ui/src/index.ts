@@ -16,6 +16,7 @@ export {
 } from "./componentes/Puntaje";
 export { QrHuella } from "./componentes/QrHuella";
 export { ResultadoIa } from "./componentes/ResultadoIa";
+export { BotonVerDocumento, VistaArchivo } from "./componentes/VisorDocumento";
 export { type PropiedadesProveedor, ProveedorGobernanza, useGobernanza } from "./contexto";
 export * from "./datos/consultas";
 export { mensajeDeError } from "./datos/errores";

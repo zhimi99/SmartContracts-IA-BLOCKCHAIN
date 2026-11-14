@@ -182,6 +182,12 @@ test("publica un inmueble, recibe una postulación y decide con el puntaje BEMAN
   await postulantes.getByRole("link").first().click();
   await expect(page.getByText("Sugerencias para decidir")).toBeVisible();
   await expect(page.getByRole("button", { name: "Aceptar postulante" })).toBeDisabled();
+  // El dueño abre el rol de pagos que subió el postulante (ADR 0029).
+  await page.getByRole("button", { name: "Ver documento: Rol de pagos" }).click();
+  const visor = page.getByRole("dialog", { name: "Rol de pagos" });
+  // El PDF de prueba es mínimo: si pdf.js no lo dibuja, se abre con el visor del navegador.
+  await expect(visor.locator('canvas, iframe[title="Archivo: Rol de pagos"]').first()).toBeVisible();
+  await visor.getByRole("button", { name: "Cerrar" }).click();
 
   // Administrador: la IA no confirmó el rol de pagos; lo verifica a mano desde su cola.
   await como(page, "Administrador");
@@ -190,6 +196,8 @@ test("publica un inmueble, recibe una postulación y decide con el puntaje BEMAN
   await page.getByRole("link", { name: new RegExp(titulo) }).click();
   await page.getByRole("button", { name: "Resolver revisión" }).click();
   const revision = page.getByRole("dialog", { name: "Resolver revisión humana" });
+  // El administrador ve el archivo original junto a su decisión.
+  await expect(revision.locator('canvas, iframe[title="Archivo: Rol de pagos"]').first()).toBeVisible();
   await revision.getByLabel("Motivo").fill("Ingreso confirmado con el empleador por teléfono");
   await revision.getByRole("button", { name: "Aprobar y atestar" }).click();
   await expect(page.getByText("Atestado on-chain")).toHaveCount(2);
@@ -202,6 +210,33 @@ test("publica un inmueble, recibe una postulación y decide con el puntaje BEMAN
   await expect(page.getByText("Aceptada", { exact: true })).toBeVisible();
   await page.goto(urlInmueble);
   await expect(page.getByText(/Reservado para un postulante aceptado/)).toBeVisible();
+});
+
+test("el dueño del inmueble y el administrador ven los documentos del postulante", async ({ page }) => {
+  await como(page, "Arrendador");
+  await page.getByRole("link", { name: "Catálogo de arriendos" }).click();
+  await page.getByText("Departamento de dos habitaciones con balcón").first().click();
+  const postulantes = page.locator("section", { hasText: "Personas que quieren arrendar" });
+  await postulantes.getByRole("link", { name: /Jorge/ }).click();
+  await page.getByRole("button", { name: "Ver documento: Rol de pagos" }).click();
+  // El espécimen sembrado es un PDF válido: pdf.js lo dibuja en un lienzo.
+  const visor = page.getByRole("dialog", { name: "Rol de pagos" });
+  await expect(visor.getByRole("img", { name: "Rol de pagos, página 1 de 1" })).toBeVisible();
+  await visor.getByRole("button", { name: "Cerrar" }).click();
+
+  // El auditor ve la postulación sin datos personales y sin abrir archivos.
+  await como(page, "Auditor");
+  await page.reload();
+  await expect(page.getByText("Documentos del postulante")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Ver documento/ })).toHaveCount(0);
+
+  // Administrador: desde la verificación manual, el archivo aparece junto a su decisión.
+  await como(page, "Administrador");
+  await page.getByRole("link", { name: "Verificación manual" }).first().click();
+  await page.getByRole("link", { name: /Jorge/ }).click();
+  await page.getByRole("button", { name: "Resolver revisión" }).click();
+  const revision = page.getByRole("dialog", { name: "Resolver revisión humana" });
+  await expect(revision.getByRole("img", { name: "Rol de pagos, página 1 de 1" })).toBeVisible();
 });
 
 test("verifica públicamente un documento atestado por su huella, sin sesión", async ({

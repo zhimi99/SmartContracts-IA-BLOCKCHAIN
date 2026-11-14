@@ -262,12 +262,15 @@ export function Dialogo({
   alCerrar,
   titulo,
   descripcion,
+  ancho = "normal",
   children,
 }: {
   readonly abierto: boolean;
   readonly alCerrar: () => void;
   readonly titulo: string;
   readonly descripcion?: ReactNode;
+  /** «amplio» para mostrar un documento junto a la decisión. */
+  readonly ancho?: "normal" | "amplio";
   readonly children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -288,7 +291,10 @@ export function Dialogo({
       onClose={alCerrar}
       onCancel={alCerrar}
       aria-label={titulo}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl bg-white p-0 shadow-2xl backdrop:bg-slate-900/50"
+      className={cx(
+        "m-auto rounded-xl bg-white p-0 shadow-2xl backdrop:bg-slate-900/50",
+        ancho === "amplio" ? "w-[min(64rem,calc(100vw-2rem))]" : "w-[min(32rem,calc(100vw-2rem))]",
+      )}
     >
       {abierto && (
         <div>

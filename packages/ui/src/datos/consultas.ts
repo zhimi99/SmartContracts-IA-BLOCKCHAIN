@@ -153,6 +153,29 @@ export function useValidacion(documentoId: string, habilitada = true) {
   });
 }
 
+/**
+ * Archivo original de un documento (ADR 0029). Trae datos personales en claro: no se guarda en la caché al cerrar
+ * el visor (`gcTime: 0`) ni se vuelve a pedir solo, y cada consulta queda en la bitácora de la API.
+ */
+export function useArchivoDocumento(documentoId: string, habilitada = true) {
+  const { api } = useGobernanza();
+  return useQuery({
+    queryKey: ["archivo-documento", documentoId],
+    queryFn: () =>
+      exigir(
+        api.GET("/v1/documentos/{documentoId}/archivo", {
+          params: { path: { documentoId } },
+          parseAs: "blob",
+        }),
+      ) as Promise<Blob>,
+    enabled: habilitada,
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
 /** Un contrato BORRADOR sin motivo de rechazo espera que el oráculo lo registre on-chain. */
 export const contratoEnCurso = (dato: unknown) => {
   const contrato = dato as Contrato | undefined;

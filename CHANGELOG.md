@@ -6,6 +6,21 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.18.0] - 2026-11-14
+
+### Añadido
+
+- **Ver los documentos para verificarlos** ([ADR 0029](docs/adr/0029-visor-de-documentos.md)):
+  - API: `GET /v1/documentos/{documentoId}/archivo` descifra el archivo original, comprueba su SHA-256 y lo entrega sin caché;
+  - lo ven el administrador, el titular, el arrendador del expediente y el dueño del inmueble mientras la postulación siga enviada o aceptada. El auditor no ve archivos;
+  - cada consulta queda en la bitácora como `documento.consultado`, con su motivo.
+- Módulo React: botón «Ver documento» en el expediente y en la postulación, y el archivo dentro del diálogo «Resolver revisión humana», junto a la decisión del administrador. Los PDF se dibujan con pdf.js, así que también se ven en Chrome para Android.
+- Consola web, modo simulado: guarda los archivos que se suben y muestra un espécimen PDF sintético para los documentos sembrados.
+
+### Cambiado
+
+- Consola publicada: la CSP admite URL `blob:` locales para mostrar el documento.
+
 ## [0.17.0] - 2026-11-12
 
 ### Añadido
@@ -467,7 +482,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.17.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.0...v0.15.1
