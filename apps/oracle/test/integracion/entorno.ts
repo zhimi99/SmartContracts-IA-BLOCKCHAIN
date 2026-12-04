@@ -64,7 +64,13 @@ export default async function preparar(project: TestProject) {
     {
       cwd: CONTRATOS,
       stdio: "ignore",
-      env: { ...process.env, BEMANI_ADMIN: cuentaAnvil(2).address, ORACLE_ADDRESS: cuentaAnvil(1).address },
+      env: {
+        ...process.env,
+        BEMANI_ADMIN: cuentaAnvil(2).address,
+        ORACLE_ADDRESS: cuentaAnvil(1).address,
+        // Las pruebas recorren el módulo de pagos (ADR 0030); el registro sin pagos se prueba en Foundry.
+        PAGOS_HABILITADOS: "true",
+      },
     },
   );
   const despliegue = JSON.parse(readFileSync(`${CONTRATOS}deployments/31337.json`, "utf8"));

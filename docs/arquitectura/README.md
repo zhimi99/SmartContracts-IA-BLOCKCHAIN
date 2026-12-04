@@ -17,8 +17,8 @@ flowchart TB
   subgraph besu ["Hyperledger Besu (QBFT, 4 nodos)"]
     gov["AccessManager<br/>roles de gobernanza"]
     eas["EAS + OracleAttesterResolver<br/>atestaciones DocumentoValidado"]
-    lease["LeaseManager (UUPS, ERC-5192)<br/>estados, firmas, depósito, mora"]
-    token["GuaranteeToken<br/>ERC-20 de garantía"]
+    lease["LeaseManager (UUPS, ERC-5192)<br/>registro de contratos: estados y firmas"]
+    token["GuaranteeToken<br/>ERC-20 de garantía<br/>(solo con el módulo de pagos)"]
   end
   api -- "webhooks HMAC" --> app
 ```
@@ -45,8 +45,10 @@ flowchart TD
   d -- alto --> e
   e -- fraude detectado después --> v["Admin revoca (firma EIP-712)<br/>Oráculo revoca en EAS"]
   e -- todos los documentos aprobados --> f["Oráculo registra el contrato on-chain<br/>con su calendario; las partes lo firman (EIP-712)"]
-  f -- "Admin confirma el depósito (firma EIP-712)" --> g["Contrato activo on-chain<br/>LeaseManager + depósito en custodia"]
+  f -- "Admin confirma la entrada en vigencia (firma EIP-712)" --> g["Contrato activo on-chain<br/>registro inmutable en el LeaseManager"]
 ```
+
+Desde la v0.19.0 la cadena es el registro inmutable de los documentos validados y de cada contrato aprobado. El módulo de pagos (depósito en custodia, pagos, mora, multas y liquidación) está implementado pero apagado por defecto, como trabajo futuro ([ADR 0030](../adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). En los diagramas siguientes, los estados y transiciones de dinero aplican solo con el módulo encendido.
 
 ## Máquina de estados del contrato
 
@@ -55,10 +57,10 @@ stateDiagram-v2
   [*] --> Borrador
   Borrador --> Validado: el oráculo registra el arriendo con las atestaciones de ambas partes
   Validado --> Firmado: ambas partes firman
-  Firmado --> Activo: Admin confirma el depósito, en custodia del LeaseManager
-  Activo --> EnMora: vence el plazo de gracia (vigilante de mora)
+  Firmado --> Activo: Admin confirma la entrada en vigencia (con pagos, el depósito en custodia)
+  Activo --> EnMora: solo con pagos, vence el plazo de gracia (vigilante de mora)
   EnMora --> Activo: paga + multa
-  Activo --> Terminado: fin de plazo o terminación
+  Activo --> Terminado: fin de plazo o terminación (sin pagos, solo se registra el motivo)
   EnMora --> Terminado: liquida con depósito
   Terminado --> [*]
 ```
@@ -67,7 +69,7 @@ Esta máquina vive en `LeaseManager` (ver [ADR 0011](../adr/0011-lease-manager-u
 
 - **Quién mueve los estados.** Solo el oráculo los mueve on-chain. Cada transición con efecto económico (activar, pagos, pagos de multas y terminación) exige la decisión firmada de un administrador ([ADR 0016](../adr/0016-operaciones-del-arriendo.md)).
 - **Solicitudes de las partes.** Cuando una parte pide un pago o la terminación, la solicitud espera la aprobación del administrador en la API ([ADR 0019](../adr/0019-contratos-y-pagos-en-la-api.md)).
-- **Mora.** El vigilante de mora de la API pide marcarla cuando termina el plazo de gracia.
+- **Mora.** Solo con el módulo de pagos: el vigilante de mora de la API pide marcarla cuando termina el plazo de gracia ([ADR 0030](../adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)).
 - **Política y vencimientos.** La mora y la multa usan la versión de política vigente al generar el contrato, y los vencimientos salen del calendario fijado al registrarlo on-chain.
 - **Estado en la API.** La API refleja el estado que informa el oráculo después de cada transacción.
 

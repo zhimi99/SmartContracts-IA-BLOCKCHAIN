@@ -4,7 +4,7 @@ Puente entre el motor de IA y la blockchain (OE4). Es el único componente con e
 
 - **Atesta en EAS** los documentos aprobados por el motor IDP, o por un administrador si estaban en revisión humana ([ADR 0014](../../docs/adr/0014-oraculo-idempotente.md) y [ADR 0015](../../docs/adr/0015-revision-humana-y-revocacion.md)).
 - **Revoca la atestación** cuando un administrador lo decide ([ADR 0015](../../docs/adr/0015-revision-humana-y-revocacion.md)).
-- **Opera el arriendo en el `LeaseManager`**: lo crea, registra las firmas de las partes, lo activa, registra pagos, mora y pagos de multas, y lo termina ([ADR 0016](../../docs/adr/0016-operaciones-del-arriendo.md)).
+- **Opera el arriendo en el `LeaseManager`**: lo crea, registra las firmas de las partes, lo activa y lo termina ([ADR 0016](../../docs/adr/0016-operaciones-del-arriendo.md)). Con el módulo de pagos (`ORACULO_PAGOS_HABILITADOS=true`) también registra pagos, mora y pagos de multas; apagado, que es el valor por defecto, los rechaza con `PAGOS_DESHABILITADOS` sin firmar nada ([ADR 0030](../../docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)).
 
 ```mermaid
 sequenceDiagram
@@ -75,9 +75,9 @@ sequenceDiagram
 | `CREAR` | `createLease` | el contrato no tiene arriendo y el calendario trae un vencimiento por período, creciente y dentro del plazo; el contrato exige atestaciones vigentes de ambas partes |
 | `FIRMAR` | `sign` | el arriendo existe; el contrato verifica la firma EIP-712 `LeaseSignature` de la parte, que cubre los términos y el calendario |
 | `ACTIVAR` | `activate` | trae la decisión de un administrador autorizado para esa operación y ese arriendo |
-| `REGISTRAR_PAGO` | `recordPayment` | además, el período es el pendiente on-chain y la fecha de pago no es futura |
-| `MARCAR_MORA` | `markDelinquent` | el período es el pendiente on-chain; el contrato verifica el plazo de gracia |
-| `LIQUIDAR_DEUDA` | `settleDebt` | trae la decisión de un administrador; el contrato limita el monto a la deuda |
+| `REGISTRAR_PAGO` | `recordPayment` | solo con el módulo de pagos; además, el período es el pendiente on-chain y la fecha de pago no es futura |
+| `MARCAR_MORA` | `markDelinquent` | solo con el módulo de pagos; el período es el pendiente on-chain; el contrato verifica el plazo de gracia |
+| `LIQUIDAR_DEUDA` | `settleDebt` | solo con el módulo de pagos; trae la decisión de un administrador; el contrato limita el monto a la deuda |
 | `TERMINAR` | `terminate` | trae la decisión de un administrador |
 
 La decisión del administrador es la firma EIP-712 `DecisionArriendo` sobre el `operacionId`, el `leaseId`, la operación y el hash de sus parámetros on-chain, con la misma lista y frescura que la revisión humana.
@@ -112,6 +112,7 @@ El `dueAt` de pagos y mora sale del calendario que fijó `CREAR`, nunca del mens
 | `ORACULO_ANTIGUEDAD_MAXIMA_S` | Por defecto 86400. Vale para resultados aprobados y para decisiones del administrador. |
 | `ORACULO_PLAZO_REVISION_S` | Antigüedad máxima de un resultado en revisión humana. Por defecto 2592000 (30 días). |
 | `ORACULO_TOLERANCIA_FUTURO_S` | Por defecto 120. |
+| `ORACULO_PAGOS_HABILITADOS` | Módulo de pagos ([ADR 0030](../../docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). Por defecto `false`: rechaza pagos, mora y multas con `PAGOS_DESHABILITADOS`. Debe coincidir con el despliegue del `LeaseManager`. |
 | `ORACULO_ESPERA_CONFIRMACION_MS` | Por defecto 30000. |
 | `ORACULO_VIGENCIA_DIAS` | JSON por código de tipo, por ejemplo `{"3": 30}`. `0` = sin vencimiento. |
 | `DATABASE_URL`, `REDIS_URL` | PostgreSQL y Redis de `infra/docker-compose.yml`. |
@@ -128,7 +129,7 @@ pnpm --filter @gobernanza/oracle test:cobertura    # todas, con umbral del 90 % 
 docker build -f apps/oracle/Dockerfile -t gobernanza-oraculo .
 ```
 
-Las pruebas de integración levantan anvil, despliegan `DeployGobernanza.s.sol` y crean la base `oraculo_pruebas`. `test/integracion/arriendo.test.ts` recorre el ciclo de vida completo de un arriendo a través de las colas: atestaciones de ambas partes, creación, dos firmas, activación, pago al día, mora, pago con multa, pago de la multa y terminación. Necesitan `anvil` y `forge`, `pnpm infra:up` (o un PostgreSQL y un Redis locales). Sin acceso a la red, usa `FORGE_FLAGS="--use ~/.solc/solc-0.8.29 --offline"`.
+Las pruebas de integración levantan anvil, despliegan `DeployGobernanza.s.sol` con el módulo de pagos (`PAGOS_HABILITADOS=true`) y crean la base `oraculo_pruebas`. `test/integracion/arriendo.test.ts` recorre el ciclo de vida completo de un arriendo a través de las colas: atestaciones de ambas partes, creación, dos firmas, activación, pago al día, mora, pago con multa, pago de la multa y terminación. Necesitan `anvil` y `forge`, `pnpm infra:up` (o un PostgreSQL y un Redis locales). Sin acceso a la red, usa `FORGE_FLAGS="--use ~/.solc/solc-0.8.29 --offline"`.
 
 `test/integracion/vault.test.ts` corre con `ORACULO_PRUEBAS_VAULT_ADDR`, sobre un Vault preparado con [`infra/vault/vault.sh`](../../infra/vault/README.md). Comprueba las políticas de privilegio mínimo y una atestación de punta a punta firmada por Vault.
 

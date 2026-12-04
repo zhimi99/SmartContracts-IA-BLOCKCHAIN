@@ -103,6 +103,8 @@ export interface ContratoVista {
   readonly diaDePago: number;
   readonly politicaVersion: number;
   readonly calendario: readonly Vencimiento[];
+  /** Si el módulo acepta pagos, mora y multas de este contrato (ADR 0030). */
+  readonly pagosHabilitados: boolean;
   readonly motivoRechazo?: string;
   readonly onChain: {
     readonly leaseAddress?: Hex;
@@ -131,6 +133,8 @@ export interface PagoVista {
 /** Datos del despliegue que completan la vista on-chain del contrato. */
 export interface ContextoCadena {
   readonly leaseManager?: Hex;
+  /** Módulo de pagos encendido (ADR 0030). */
+  readonly pagosHabilitados: boolean;
   /** Explorador de bloques (Blockscout): `<url>/tx/<hash>`. */
   readonly exploradorUrl?: string;
 }
@@ -228,6 +232,7 @@ export function vistaContrato(
     diaDePago: contrato.diaDePago,
     politicaVersion: contrato.politicaVersion,
     calendario: contrato.calendario,
+    pagosHabilitados: cadena.pagosHabilitados,
     ...(contrato.motivoRechazo ? { motivoRechazo: contrato.motivoRechazo } : {}),
     onChain: arriendo
       ? {

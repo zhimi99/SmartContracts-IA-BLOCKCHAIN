@@ -1,14 +1,14 @@
 # @gobernanza/ui
 
-Módulo React del módulo de gobernanza, para montarlo en el frontend de la plataforma BEMANI ([ADR 0025](../../docs/adr/0025-modulo-react-montable-y-consola.md)). Trae las pantallas de cada rol: el catálogo de arriendos con las postulaciones y el puntaje BEMANI ([ADR 0028](../../docs/adr/0028-catalogo-postulaciones-y-puntaje-bemani.md)), la verificación manual del administrador, la bandeja de expedientes, el detalle con las partes, los documentos y el resultado de la IA, la revisión humana, el contrato on-chain con firmas, depósito y pagos, la verificación pública por huella con QR y la bitácora de auditoría.
+Módulo React del módulo de gobernanza, para montarlo en el frontend de la plataforma BEMANI ([ADR 0025](../../docs/adr/0025-modulo-react-montable-y-consola.md)). Trae las pantallas de cada rol: el catálogo de arriendos con las postulaciones y el puntaje BEMANI ([ADR 0028](../../docs/adr/0028-catalogo-postulaciones-y-puntaje-bemani.md)), la verificación manual del administrador, la bandeja de expedientes, el detalle con las partes, los documentos y el resultado de la IA, la revisión humana, el contrato on-chain con sus firmas (y depósito y pagos solo si la API tiene el módulo de pagos, [ADR 0030](../../docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)), la verificación pública por huella con QR y la bitácora de auditoría.
 
 Habla con la API solo a través de [`@gobernanza/sdk`](../sdk/README.md), el cliente generado de `openapi.yaml`. La autorización la aplica la API: el módulo solo oculta las acciones que el rol no puede hacer.
 
 | Rol | Qué ve y qué puede hacer |
 | --- | --- |
-| `ADMIN` | Todos los expedientes. Crea expedientes, invita partes, resuelve las revisiones humanas, revoca atestaciones, confirma el depósito, registra pagos, decide solicitudes y termina contratos. |
-| `ARRENDADOR` | Sus expedientes. Crea expedientes, invita partes, sube sus documentos, genera y firma el contrato, informa pagos y pide la terminación. |
-| `ARRENDATARIO` | Los expedientes en que es parte. Sube sus documentos, firma, informa pagos y pide la terminación. |
+| `ADMIN` | Todos los expedientes. Crea expedientes, invita partes, resuelve las revisiones humanas, revoca atestaciones, activa contratos, decide solicitudes y termina contratos; con el módulo de pagos, también confirma el depósito y registra pagos. |
+| `ARRENDADOR` | Sus expedientes. Crea expedientes, invita partes, sube sus documentos, genera y firma el contrato y pide la terminación; con el módulo de pagos, informa pagos. |
+| `ARRENDATARIO` | Los expedientes en que es parte. Sube sus documentos, firma y pide la terminación; con el módulo de pagos, informa pagos. |
 | `AUDITOR` | Todos los expedientes y la bitácora con su cadena de hashes, en solo lectura. |
 
 ## Montarlo en la plataforma

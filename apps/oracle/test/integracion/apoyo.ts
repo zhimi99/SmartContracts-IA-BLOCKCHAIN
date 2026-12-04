@@ -111,6 +111,8 @@ export function configuracion(cambios: Partial<Configuracion> = {}): Configuraci
     plazoRevisionSegundos: 30 * 86_400,
     esperaConfirmacionMs: 10_000,
     vigenciaDias: {},
+    // El ciclo de vida completo recorre pagos, mora y multas: el despliegue de pruebas incluye el módulo.
+    pagosHabilitados: true,
     databaseUrl: e.databaseUrl,
     redisUrl: e.redisUrl,
     puerto: 18_081,

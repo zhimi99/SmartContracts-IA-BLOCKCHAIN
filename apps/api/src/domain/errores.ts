@@ -24,6 +24,15 @@ export class Conflicto extends ErrorDominio {
   override readonly name = "Conflicto";
 }
 
+/** El módulo está desplegado como registro, sin pagos, mora ni multas (ADR 0030). */
+export class PagosDeshabilitados extends Conflicto {
+  constructor() {
+    super(
+      "El módulo de pagos está deshabilitado: la cadena registra solo los contratos aprobados y su ciclo de vida",
+    );
+  }
+}
+
 /** La petición cumple el contrato pero viola una regla del dominio. */
 export class SolicitudInvalida extends ErrorDominio {
   override readonly name = "SolicitudInvalida";

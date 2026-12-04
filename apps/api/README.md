@@ -4,7 +4,7 @@ Puerta de entrada de la plataforma BEMANI al módulo (OE4). Hace cuatro cosas:
 
 - recibe expedientes y documentos, y los hace validar por el motor IDP;
 - pide al oráculo que los ateste en EAS;
-- lleva el contrato de arriendo on-chain: firmas, activación, pagos, multas, mora y terminación;
+- lleva el contrato de arriendo on-chain: firmas, activación y terminación; pagos, multas y mora solo con el módulo de pagos (`API_PAGOS_HABILITADOS`, apagado por defecto, [ADR 0030](../../docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md));
 - avisa a la plataforma por webhooks firmados.
 
 Decisiones:
@@ -127,6 +127,7 @@ Reglas del contrato:
   - Hay un período por mes desde `inicio`.
   - Cada período vence el día `diaDePago`: del mismo mes, o del siguiente si el contrato empieza después de ese día.
   - Las fechas son a las 00:00 UTC, y ningún vencimiento puede pasar de `fin`.
+- **Módulo de pagos** ([ADR 0030](../../docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). Apagado por defecto: `registrarPago` y `registrarPagoMulta` responden 409 con el problema `pagos-deshabilitados`, un administrador puede rechazar una solicitud de pago pero no aprobarla, la vigilancia de mora no corre y cada contrato informa `pagosHabilitados: false`. Se enciende con `API_PAGOS_HABILITADOS=true`, junto con `ORACULO_PAGOS_HABILITADOS` y un `LeaseManager` desplegado con `PAGOS_HABILITADOS=true`. Lo que sigue en pagos, solicitudes de pago y mora aplica solo con el módulo encendido.
 - **Pagos.**
   - Se registran por el canon completo, en orden de períodos y con una fecha que no puede ser futura.
   - La multa (política v1: 5 % del canon después de 5 días de gracia) la calcula el `LeaseManager` y llega en el pago.
@@ -176,7 +177,8 @@ Las variables están en [`.env.example`](../../.env.example).
 | `API_WEBHOOKS_HTTP` | `true` para aceptar webhooks `http` (solo desarrollo). |
 | `API_LEASE_MANAGER` | Dirección del `LeaseManager` (`packages/contracts/deployments/<chainId>.json`), la misma que `ORACULO_LEASE_MANAGER`: dominio de la firma `LeaseSignature` de las partes. Sin ella, firmar responde 409. |
 | `API_EXPLORADOR_URL` | Opcional: URL base del explorador de bloques para el enlace `explorerUrl` de cada transacción. |
-| `API_VIGILANCIA_MORA_S` | Intervalo de la vigilancia de mora; por defecto 3600, y `0` la desactiva. Con varias réplicas, activarla en una sola. |
+| `API_PAGOS_HABILITADOS` | Módulo de pagos, mora y multas ([ADR 0030](../../docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). Por defecto `false`. Debe coincidir con `ORACULO_PAGOS_HABILITADOS` y con el despliegue del `LeaseManager`. |
+| `API_VIGILANCIA_MORA_S` | Intervalo de la vigilancia de mora, solo con el módulo de pagos; por defecto 3600, y `0` la desactiva. Con varias réplicas, activarla en una sola. |
 | `API_PUERTO`, `API_NIVEL_REGISTRO` | Por defecto 3000 e `info`. |
 
 Las direcciones de los administradores van en `ORACULO_ADMINISTRADORES`. Se obtienen con:
@@ -203,7 +205,8 @@ docker build -f apps/api/Dockerfile -t gobernanza-api .
 Las pruebas de integración crean una base nueva en el servidor de `DATABASE_URL_PRUEBAS` (por omisión `postgresql://gobernanza:gobernanza@localhost:5432/postgres`, con un rol que pueda crear bases), aplican las migraciones y usan la base 15 de `REDIS_URL_PRUEBAS`. Simulan el IDP (con la firma EIP-712 del vector de prueba), Supabase Auth (JWKS ES256), el oráculo (verifica las firmas como `apps/oracle`) y la plataforma que recibe los webhooks:
 
 - `test/integracion/flujo-documentos.test.ts` recorre un expediente completo: tokens, idempotencia, permisos, documentos aprobados, en revisión humana y rechazados, aprobación del expediente, revocación, verificación pública y bitácora encadenada;
-- `test/integracion/flujo-contratos.test.ts` recorre el contrato: generación y regeneración tras un rechazo, firmas, activación, pagos a tiempo y con multa, solicitudes aprobadas y rechazadas, vigilancia de mora, pago de multas, terminación con reparto del depósito y decisiones que el oráculo rechaza. El oráculo simulado reproduce las reglas del `LeaseManager`;
+- `test/integracion/flujo-registro.test.ts` recorre el contrato con la configuración por defecto, sin pagos: registro, firmas, activación y terminación, el 409 de pagos y multas, y la vigilancia de mora apagada;
+- `test/integracion/flujo-contratos.test.ts` recorre el contrato con el módulo de pagos encendido: generación y regeneración tras un rechazo, firmas, activación, pagos a tiempo y con multa, solicitudes aprobadas y rechazadas, vigilancia de mora, pago de multas, terminación con reparto del depósito y decisiones que el oráculo rechaza. El oráculo simulado reproduce las reglas del `LeaseManager`;
 - `test/integracion/colas.test.ts` cubre el IDP caído, los mensajes inválidos, el outbox, los reintentos de webhooks y el segundo factor del administrador.
 
 En la imagen, las migraciones se aplican con `docker run --rm --env-file .env gobernanza-api npm run migrar`.

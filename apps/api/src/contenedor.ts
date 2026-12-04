@@ -112,11 +112,18 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
       webhooksHttp: config.webhooksHttp,
       ...(config.leaseManager ? { leaseManager: config.leaseManager } : {}),
       ...(config.exploradorUrl ? { exploradorUrl: config.exploradorUrl } : {}),
+      pagosHabilitados: config.pagosHabilitados,
     },
   };
   if (!config.leaseManager) {
     registro.warn("Sin API_LEASE_MANAGER: las partes no podrán firmar contratos hasta configurarlo");
   }
+  registro.info(
+    { pagosHabilitados: config.pagosHabilitados },
+    config.pagosHabilitados
+      ? "Módulo de pagos encendido: pagos, mora y multas (API_PAGOS_HABILITADOS)"
+      : "Módulo de pagos apagado: la cadena registra solo los contratos aprobados (ADR 0030)",
+  );
 
   const tokens = new ServicioTokens({
     claveSupabase: config.supabase.jwksUrl
@@ -174,7 +181,8 @@ export async function crearApi(config: Configuracion, reemplazos: Reemplazos = {
   const vigilarMora = new VigilarMora(d);
   const vigilanteMora = new TareaPeriodica(
     "vigilancia-mora",
-    config.vigilanciaMoraMs,
+    // La mora es parte del módulo de pagos (ADR 0030).
+    config.pagosHabilitados ? config.vigilanciaMoraMs : 0,
     () => vigilarMora.ejecutar(),
     registro,
   );

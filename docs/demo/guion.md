@@ -8,7 +8,7 @@ Guion para mostrar el módulo de gobernanza en la defensa de la tesis con la con
 | --- | --- |
 | Dónde | La consola en línea, <https://gobernanza-bemani.vercel.app> (modo simulado, [ADR 0027](../adr/0027-consola-en-linea.md)), o en el equipo con `pnpm --filter @gobernanza/web dev` |
 | Modo | **Simulado** para una demo sin riesgos (no depende de la red ni de la pila). **Pila local** si se quiere mostrar Besu, Blockscout y el motor IDP reales ([`infra/local`](../../infra/local/README.md)) |
-| Estado limpio | En el ingreso, «Reiniciar los datos simulados». Al entrar, la consola siembra el catálogo (siete inmuebles de cuatro arrendadores y cuatro postulaciones: una recomendada, una con el rol de pagos en revisión humana, una con la cédula rechazada y una con el canon sobre la mitad del ingreso) y seis expedientes con historial: `bemani-torre-a-101` (arriendo activo con un pago), `bemani-torre-b-204` (rol de pagos en revisión humana), `bemani-torre-c-305` (arriendo en mora, con una multa), `bemani-torre-a-402` (arriendo terminado), `bemani-torre-d-110` (aprobado, listo para generar el contrato) y `bemani-casa-12` (una cédula rechazada por la IA). La bitácora trae diez hitos con fechas pasadas |
+| Estado limpio | En el ingreso, «Reiniciar los datos simulados». Al entrar, la consola siembra el catálogo (siete inmuebles de cuatro arrendadores y cuatro postulaciones: una recomendada, una con el rol de pagos en revisión humana, una con la cédula rechazada y una con el canon sobre la mitad del ingreso) y seis expedientes con historial: `bemani-torre-a-101` (arriendo activo), `bemani-torre-b-204` (rol de pagos en revisión humana), `bemani-torre-c-305` (arriendo activo; en mora y con una multa solo con el módulo de pagos encendido, ADR 0030), `bemani-torre-a-402` (arriendo terminado), `bemani-torre-d-110` (aprobado, listo para generar el contrato) y `bemani-casa-12` (una cédula rechazada por la IA). La bitácora trae diez hitos con fechas pasadas |
 | Archivos | Tres PDF cualesquiera, renombrados `rol-de-pagos.pdf`, `cedula-borrosa.pdf` y `cedula-alterada.pdf`. En modo simulado la IA decide por el nombre: `alterad`, `fraude` o `rechazo` → rechazo; `borroso`, `dudoso` o `revision` → revisión humana; el resto → aprobado |
 | Pantalla | Navegador a 1440 px de ancho, con la barra lateral visible |
 
@@ -26,11 +26,11 @@ Guion para mostrar el módulo de gobernanza en la defensa de la tesis con la con
 | 2:45 | Arrendatario | Volver a subir la cédula con el nombre `cedula-borrosa.pdf` | Caso **dudoso**: la IA no decide sola y lo manda a revisión humana |
 | 3:15 | Administrador | **Resolver revisión → Aprobar y atestar** con un motivo de al menos 10 caracteres, sin datos personales | La decisión humana se firma con EIP-712 y el oráculo la atesta en EAS. El motivo queda en la bitácora; on-chain solo su hash |
 | 3:45 | Arrendador | Con el expediente aprobado, **Generar contrato**; firmar | El oráculo registra el contrato en el `LeaseManager` |
-| 4:15 | Arrendatario, luego Administrador | **Firmar contrato**; el administrador **Confirmar depósito y activar** | Ambas firmas con cuentas custodiadas; el arriendo queda ACTIVO on-chain |
+| 4:15 | Arrendatario, luego Administrador | **Firmar contrato**; el administrador **Confirmar y activar** | Ambas firmas con cuentas custodiadas; el arriendo queda ACTIVO on-chain. La cadena es el registro inmutable del contrato aprobado: no mueve dinero (ADR 0030) |
 | 4:45 | Cualquiera | En un documento, **QR → Abrir la verificación** | Cualquier tercero (un guardia, un banco) verifica el documento por su huella sin ver datos personales |
 | 5:15 | Auditor | **Evidencia de la tesis** | La bitácora se comprueba en vivo. Luego, las cifras medidas por objetivo, con su fuente, incluida la limitación reconocida: el 69,2 % de fraudes detectados de punta a punta |
 | 6:00 | Administrador | **Así se monta en BEMANI → Arriendos con IA**; cambiar el usuario a «Guardia de seguridad» y a «Arrendatario» | Integrabilidad: la plataforma real no usa rutas con URL y el módulo entra como una pantalla más. Cada rol de BEMANI se traduce a un rol de gobernanza; el guardia no tiene acceso |
-| 6:45 | | Cierre | Trabajo futuro: piloto con documentos reales, hosting del módulo e integración con el backend de BEMANI por API y webhooks |
+| 6:45 | | Cierre | Trabajo futuro: piloto con documentos reales, hosting del módulo, integración con el backend de BEMANI por API y webhooks, y encender el módulo de pagos con token de garantía (ya implementado y probado, apagado por la ADR 0030) |
 
 ## Si algo falla
 

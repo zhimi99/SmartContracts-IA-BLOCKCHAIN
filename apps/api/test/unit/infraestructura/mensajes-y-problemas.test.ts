@@ -58,6 +58,7 @@ import {
   ArchivoDemasiadoGrande,
   DocumentoNoProcesable,
   NoEncontrado,
+  PagosDeshabilitados,
   TipoDeArchivoNoSoportado,
 } from "../../../src/domain/errores.js";
 import type { MensajeSaliente } from "../../../src/domain/puertos.js";
@@ -205,6 +206,7 @@ describe("problemas RFC 9457", () => {
     [new ArchivoDemasiadoGrande("x"), 413, "archivo-demasiado-grande"],
     [new TipoDeArchivoNoSoportado("x"), 415, "tipo-no-soportado"],
     [new DocumentoNoProcesable("x"), 422, "documento-no-procesable"],
+    [new PagosDeshabilitados(), 409, "pagos-deshabilitados"],
   ])("traduce %s por su clase", (error, status, slug) => {
     expect(aProblema(error)).toMatchObject({
       status,

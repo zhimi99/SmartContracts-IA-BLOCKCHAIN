@@ -11,7 +11,13 @@ import {
   segundosDe,
   validarEnvio,
 } from "../domain/contrato.js";
-import { Conflicto, NoEncontrado, Prohibido, SolicitudInvalida } from "../domain/errores.js";
+import {
+  Conflicto,
+  NoEncontrado,
+  PagosDeshabilitados,
+  Prohibido,
+  SolicitudInvalida,
+} from "../domain/errores.js";
 import { autorizarLectura } from "../domain/expediente.js";
 import {
   CODIGO_OPERACION,
@@ -48,13 +54,33 @@ const ACCIONES: Readonly<Record<ParametrosOperacion["tipo"], { solicitada: strin
   TERMINAR: { solicitada: "terminacion.solicitada", autorizada: "terminacion.autorizada" },
 };
 
+/** Operaciones del módulo de pagos (ADR 0030); las demás forman el registro del contrato. */
+const OPERACIONES_DE_PAGO: ReadonlySet<ParametrosOperacion["tipo"]> = new Set([
+  "REGISTRAR_PAGO",
+  "MARCAR_MORA",
+  "LIQUIDAR_DEUDA",
+]);
+
+export function pagosHabilitados(d: Dependencias): boolean {
+  return d.opciones.pagosHabilitados === true;
+}
+
 /** Base de los casos de uso del contrato: carga, permisos, autorización firmada y vista. */
 abstract class CasoContrato {
   constructor(protected readonly d: Dependencias) {}
 
   protected get cadena() {
     const { leaseManager, exploradorUrl } = this.d.opciones;
-    return { ...(leaseManager ? { leaseManager } : {}), ...(exploradorUrl ? { exploradorUrl } : {}) };
+    return {
+      ...(leaseManager ? { leaseManager } : {}),
+      ...(exploradorUrl ? { exploradorUrl } : {}),
+      pagosHabilitados: pagosHabilitados(this.d),
+    };
+  }
+
+  /** Pagos, mora y multas solo con el módulo de pagos encendido (ADR 0030). */
+  protected exigirPagos(tipo: ParametrosOperacion["tipo"]): void {
+    if (OPERACIONES_DE_PAGO.has(tipo) && !pagosHabilitados(this.d)) throw new PagosDeshabilitados();
   }
 
   /** Bloquea el contrato: sus operaciones se deciden de a una. */
@@ -412,6 +438,7 @@ export class RegistrarPago extends CasoContrato {
     contratoId: string,
     datos: { periodo: string; monto: Dinero; fechaPago: Fecha; referenciaExterna?: string },
   ): Promise<PagoVista> {
+    this.exigirPagos("REGISTRAR_PAGO");
     const { uow, reloj } = this.d;
     return uow.ejecutar(async (r) => {
       const [contrato, expediente] = await this.cargar(r, contratoId);
@@ -456,6 +483,7 @@ export class RegistrarPagoMulta extends CasoContrato {
     contratoId: string,
     datos: { monto: Dinero; fechaPago: Fecha; referenciaExterna?: string },
   ): Promise<ContratoVista> {
+    this.exigirPagos("LIQUIDAR_DEUDA");
     const { uow, reloj } = this.d;
     return uow.ejecutar(async (r) => {
       const [contrato, expediente] = await this.cargar(r, contratoId);
@@ -568,6 +596,8 @@ export class DecidirSolicitud extends CasoContrato {
         return this.vista(r, contrato);
       }
 
+      // Un pago pedido antes de apagar el módulo se puede rechazar, pero no aprobar (ADR 0030).
+      this.exigirPagos(solicitud.parametros.tipo);
       validarEnvio(contrato, solicitud.parametros, await r.operaciones.listarPorContrato(contrato.id), ahora);
       const { decision, firmada } = await this.autorizar(admin, contrato, solicitud, datos.motivo, ahora);
       const aprobada: OperacionContrato = { ...solicitud, estado: "ENVIADA", decision, actualizadaEn: ahora };

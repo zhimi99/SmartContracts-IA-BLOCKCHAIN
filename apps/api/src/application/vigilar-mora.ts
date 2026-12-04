@@ -1,6 +1,7 @@
 import { periodoEnMora } from "../domain/contrato.js";
 import { Conflicto } from "../domain/errores.js";
 import type { OperacionContrato } from "../domain/modelos.js";
+import { pagosHabilitados } from "./contratos.js";
 import type { Dependencias } from "./dependencias.js";
 import { pedirOperacion } from "./salida.js";
 
@@ -16,12 +17,15 @@ const ESPERA_TRAS_RECHAZO_MS = 24 * 60 * 60 * 1000;
  *
  * Omite el contrato si tiene otra operación en vuelo o un pago del período esperando aprobación, porque ese
  * pago puede haber llegado a tiempo.
+ *
+ * Es parte del módulo de pagos (ADR 0030): con el módulo apagado no marca nada.
  */
 export class VigilarMora {
   constructor(private readonly d: Dependencias) {}
 
   /** Devuelve cuántos contratos se enviaron a marcar en mora. */
   async ejecutar(): Promise<number> {
+    if (!pagosHabilitados(this.d)) return 0;
     const { uow } = this.d;
     const candidatos = await uow.ejecutar((r) => r.contratos.listarActivos());
     let marcados = 0;

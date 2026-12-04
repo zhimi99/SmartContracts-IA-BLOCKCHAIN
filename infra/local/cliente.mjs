@@ -435,10 +435,18 @@ async function demo(cfg, opciones) {
   await api(`/v1/contratos/${contratoId}/activacion`, {
     metodo: "POST",
     token: t.ADMIN,
-    json: { fechaRecepcion: inicio, referenciaExterna: "DEMO-LOCAL-DEPOSITO" },
+    json: { fechaRecepcion: inicio, referenciaExterna: validado.pagosHabilitados ? "DEMO-LOCAL-DEPOSITO" : "DEMO-LOCAL-ACTA" },
     esperado: [202],
   });
-  await cuando("ACTIVO");
+  const activo = await cuando("ACTIVO");
+  if (!activo.pagosHabilitados) {
+    // ADR 0030: sin el módulo de pagos, la cadena es el registro del contrato aprobado y termina aquí.
+    console.log("  ACTIVO      el administrador confirmó la entrada en vigencia (sin depósito: módulo de pagos apagado)");
+    console.log("\n✔ Flujo de punta a punta completado: documentos atestados y contrato registrado on-chain.");
+    console.log(`  Tokens para seguir probando a mano: node infra/local/cliente.mjs token ADMIN`);
+    console.log(`  Expediente ${expediente.id} · contrato ${contratoId}`);
+    return;
+  }
   console.log("  ACTIVO      el administrador confirmó el depósito");
 
   console.log("\n6. Pago del primer período: lo informa el arrendatario y lo aprueba el administrador");

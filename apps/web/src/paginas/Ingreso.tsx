@@ -16,9 +16,9 @@ import { useSesion } from "../sesion/sesion";
 const ROLES = Object.keys(ROLES_GOBERNANZA) as RolGobernanza[];
 
 const DESCRIPCION_ROL: Record<RolGobernanza, string> = {
-  ADMIN: "Revisa casos dudosos, revoca, activa contratos y aprueba pagos",
+  ADMIN: "Revisa casos dudosos, revoca, activa y termina contratos",
   ARRENDADOR: "Crea el expediente, invita al arrendatario y firma",
-  ARRENDATARIO: "Sube sus documentos, firma e informa pagos",
+  ARRENDATARIO: "Sube sus documentos y firma el contrato",
   AUDITOR: "Consulta expedientes y la bitácora completa",
 };
 
@@ -52,7 +52,7 @@ export function Ingreso() {
             {[
               [BrainCircuit, "Motor IDP: OCR, VLM, NER verificador y forense de imagen"],
               [BadgeCheck, "Oráculo con firmas EIP-712 y atestaciones EAS"],
-              [Blocks, "LeaseManager: firmas, depósito en custodia, pagos y mora"],
+              [Blocks, "LeaseManager: registro de cada contrato aprobado y sus firmas"],
             ].map(([Icono, texto]) => {
               const I = Icono as typeof BrainCircuit;
               return (

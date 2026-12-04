@@ -66,7 +66,8 @@ export interface DocumentoSimulado extends Documento {
   nombreArchivo: string;
 }
 
-export interface ContratoSimulado extends Contrato {
+/** `pagosHabilitados` no se guarda: lo decide la configuración del simulador al responder (ADR 0030). */
+export interface ContratoSimulado extends Omit<Contrato, "pagosHabilitados"> {
   solicitudesPendientes: SolicitudContrato[];
 }
 

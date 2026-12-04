@@ -23,12 +23,12 @@ Los roles humanos llegan como claim `gobernanza_role` en el JWT; los técnicos s
 | Generar contrato | C | C | — | — | — | — |
 | Firmar contrato | — | F | F | — | — | — |
 | Registrar atestación y contrato on-chain | — | — | — | — | — | E |
-| Activar contrato (depósito recibido) | A | L | L | L | — | E |
+| Activar contrato (entrada en vigencia; con pagos, depósito recibido) | A | L | L | L | — | E |
 | Revocar la atestación de un documento | A | — | — | L | — | E |
-| Registrar pago | A | L | C | L | — | E |
-| Registrar pago de multas | A | L | C | L | — | E |
-| Aplicar penalización por mora | — | — | — | — | — | E (automática) |
-| Terminar contrato y liberar depósito | A | C | C | L | — | E |
+| Registrar pago (solo con el módulo de pagos) | A | L | C | L | — | E |
+| Registrar pago de multas (solo con el módulo de pagos) | A | L | C | L | — | E |
+| Aplicar penalización por mora (solo con el módulo de pagos) | — | — | — | — | — | E (automática) |
+| Terminar contrato (con pagos, liberar el depósito) | A | C | C | L | — | E |
 | Configurar políticas (umbrales IA, mora) | C | — | — | L | — | — |
 | Consultar bitácora de auditoría | L | L (propia) | L (propia) | L | — | — |
 
@@ -40,3 +40,5 @@ Los roles humanos llegan como claim `gobernanza_role` en el JWT; los técnicos s
    - la mora, que sale del calendario fijado al crear el arriendo.
 3. Toda decisión humana sobre un caso en revisión, y toda revocación, exige motivo y queda en la bitácora. On-chain y en el oráculo solo queda su hash, firmado con EIP-712 por la cuenta custodiada del administrador ([ADR 0015](../adr/0015-revision-humana-y-revocacion.md)).
 4. Las políticas (umbrales, porcentaje de mora, días de gracia) son versionadas; cada contrato guarda la versión con la que nació.
+
+Desde la v0.19.0 el módulo de pagos está apagado por defecto ([ADR 0030](../adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). Las filas marcadas «solo con el módulo de pagos» no se ofrecen: la API responde 409, el oráculo las rechaza y el `AccessManager` no da al oráculo permiso sobre esas funciones del `LeaseManager`.

@@ -165,7 +165,9 @@ La demo recorre el flujo completo:
 5. Comprueba la verificación pública de un documento.
 6. Genera el contrato (canon de 450 USD y depósito de 900 USD) y espera a que quede VALIDADO on-chain.
 7. Firman ambas partes y el administrador activa el contrato.
-8. El arrendatario informa el pago del primer período, el administrador lo aprueba y el pago queda registrado on-chain.
+8. Solo con el módulo de pagos (ADR 0030): el arrendatario informa el pago del primer período, el administrador lo aprueba y el pago queda registrado on-chain. Por defecto el módulo está apagado y la demo termina en el paso 7: la cadena queda como registro de los documentos validados y del contrato aprobado.
+
+Para encender el módulo de pagos, despliega con `PAGOS_HABILITADOS=true pnpm red:desplegar`, pon `API_PAGOS_HABILITADOS=true` y `ORACULO_PAGOS_HABILITADOS=true` en `infra/local/.env.local` y vuelve a preparar la pila como en «La cadena se reinició».
 
 Imprime la decisión y el score de cada documento, el UID de cada atestación y las transacciones, con enlace a Blockscout si está levantado.
 

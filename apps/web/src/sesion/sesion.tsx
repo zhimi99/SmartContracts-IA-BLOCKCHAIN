@@ -89,7 +89,13 @@ export function ProveedorSesion({ children }: { readonly children: ReactNode }) 
       ? "simulado"
       : ((leer(globalThis.localStorage, CLAVE_MODO) as Modo | null) ?? configuracion.modoInicial),
   );
-  const [simulador] = useState(() => new SimuladorApi({ retardoMs: configuracion.retardoSimuladorMs }));
+  const [simulador] = useState(
+    () =>
+      new SimuladorApi({
+        retardoMs: configuracion.retardoSimuladorMs,
+        pagosHabilitados: configuracion.pagosHabilitados,
+      }),
+  );
   const supabase = SUPABASE;
   const [supa, setSupa] = useState<Session | null>(null);
   const [rolSimulado, setRolSimulado] = useState<RolGobernanza | null>(

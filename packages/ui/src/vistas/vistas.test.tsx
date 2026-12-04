@@ -254,6 +254,49 @@ describe("contrato", () => {
   });
 });
 
+describe("contrato sin módulo de pagos (ADR 0030)", () => {
+  const registro = (estado: string) => ({ ...CONTRATO, estado, pagosHabilitados: false, firmas: [] });
+  const montarRegistro = (
+    contrato: unknown,
+    post: Record<string, { status?: number; json: unknown }> = {},
+  ) => {
+    const api = apiFalsa({
+      [`GET /v1/contratos/${CONTRATO.id}`]: { json: contrato },
+      [`GET /v1/expedientes/${EXPEDIENTE.id}`]: { json: EXPEDIENTE },
+      ...post,
+    });
+    montar(<DetalleContrato contratoId={CONTRATO.id} />, { fetch: api.fetch, usuario: ADMIN });
+    return api;
+  };
+
+  it("no ofrece pagos ni multas y muestra la cadena como registro", async () => {
+    const api = montarRegistro(registro("ACTIVO"));
+    expect(await screen.findByText("Calendario")).toBeInTheDocument();
+    expect(screen.getByText(/Registro inmutable del contrato aprobado/)).toBeInTheDocument();
+    expect(screen.getByText("En vigencia, token emitido")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registrar pago" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pagar multas" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Deuda por multas")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Terminar contrato" })).toBeInTheDocument();
+    expect(api.peticiones.some((p) => p.ruta.endsWith("/pagos"))).toBe(false);
+  });
+
+  it("activa con la confirmación de la entrada en vigencia, sin depósito", async () => {
+    const api = montarRegistro(registro("FIRMADO"), {
+      [`POST /v1/contratos/${CONTRATO.id}/activacion`]: { status: 202, json: CONTRATO },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar y activar" }));
+    const dialogo = screen.getByRole("dialog", { name: "Confirmar la entrada en vigencia" });
+    await userEvent.type(within(dialogo).getByLabelText("Referencia del acta o de la entrega"), "ACTA-0001");
+    await userEvent.click(within(dialogo).getByRole("button", { name: "Activar arriendo" }));
+    await waitFor(() =>
+      expect(api.peticiones.find((p) => p.metodo === "POST")?.cuerpo).toMatchObject({
+        referenciaExterna: "ACTA-0001",
+      }),
+    );
+  });
+});
+
 describe("operaciones del administrador sobre el contrato", () => {
   const conEstado = (estado: string, extra: Record<string, unknown> = {}) => ({
     ...CONTRATO,

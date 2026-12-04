@@ -6,6 +6,20 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **La cadena es solo el registro de los contratos aprobados** ([ADR 0030](docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). El módulo de pagos (depósito en custodia, pagos del canon, mora, multas y liquidación) queda apagado por defecto y pasa a trabajo futuro. El código se conserva y se enciende con `PAGOS_HABILITADOS`, `ORACULO_PAGOS_HABILITADOS` y `API_PAGOS_HABILITADOS`:
+  - contratos: `DeployGobernanza.s.sol` ya no despliega `GuaranteeToken` ni el rol `GUARANTEE_MINTER`, y el oráculo solo puede crear, firmar, activar y terminar arriendos. Sin token, el `LeaseManager` activa sin custodiar depósito, termina sin liquidar y revierte `recordPayment`, `markDelinquent` y `settleDebt` con `PaymentsDisabled`. Nueva consulta `paymentsEnabled()`;
+  - oráculo: rechaza pagos, mora y multas con el motivo `PAGOS_DESHABILITADOS`;
+  - API: `registrarPago` y `registrarPagoMulta` responden 409 (`pagos-deshabilitados`), la vigilancia de mora no corre y cada `Contrato` informa `pagosHabilitados`;
+  - módulo React y consola: sin pagos, multas, deuda ni mora; la activación confirma la entrada en vigencia del contrato. El modo simulado vuelve a sembrar (`gobernanza.simulador.v5`) y se enciende con `VITE_PAGOS_HABILITADOS=true`;
+  - pila local: la demo termina con el contrato activo on-chain y `red.sh verificar` comprueba el modo del `LeaseManager`.
+- El hallazgo H-01 de la auditoría v0.13.0, corregido en la 0.15.0, no aplica con el módulo apagado: no hay depósito en custodia.
+
+### Añadido
+
+- Pruebas del modo registro: 8 en Foundry (`LeaseManagerRegistro.t.sol`, 55 en total), el rechazo del oráculo, el flujo de la API sin pagos, el contrato sin pagos en el módulo React y el recorrido de punta a punta de la consola.
+
 ## [0.18.0] - 2026-11-14
 
 ### Añadido

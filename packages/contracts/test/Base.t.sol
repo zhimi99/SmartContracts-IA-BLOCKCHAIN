@@ -35,7 +35,12 @@ abstract contract BaseTest is Test {
         startsAt = uint64(block.timestamp);
 
         DeployGobernanza deployer = new DeployGobernanza();
-        d = deployer.deploy(address(deployer), admin, oracle);
+        d = deployer.deploy(address(deployer), admin, oracle, _paymentsEnabled());
+    }
+
+    /// @dev Las pruebas del módulo de pagos lo despliegan; las del registro (ADR 0030) lo dejan apagado.
+    function _paymentsEnabled() internal pure virtual returns (bool) {
+        return true;
     }
 
     function _terms() internal view returns (LeaseManager.Terms memory) {
