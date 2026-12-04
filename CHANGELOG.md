@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.19.0] - 2026-12-04
+
 ### Cambiado
 
 - **La cadena es solo el registro de los contratos aprobados** ([ADR 0030](docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). El módulo de pagos (depósito en custodia, pagos del canon, mora, multas y liquidación) queda apagado por defecto y pasa a trabajo futuro. El código se conserva y se enciende con `PAGOS_HABILITADOS`, `ORACULO_PAGOS_HABILITADOS` y `API_PAGOS_HABILITADOS`:
@@ -496,7 +498,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.18.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.1...v0.16.0
