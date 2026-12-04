@@ -20,7 +20,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ### Seguridad
 
-- Dependencias con avisos publicados desde la 0.18.0: `react-router` 7.18.7 en la consola y el módulo React (GHSA-2rq8-3rm6-2w8f y GHSA-qhgm-jj2j-75wj), y por `overrides` `ws` ≥ 8.23.0 (vía viem), `cross-spawn` ≥ 7.1.0 y `effect` ≥ 3.22.1 (vía Prisma) y `minimatch` ≥ 11.0.8 (generador del SDK). En el motor IDP, `opentelemetry-api` 1.45.3 (GHSA-mf5v-w3w3-f6cg).
+- Dependencias con avisos publicados desde la 0.18.0: `react-router` 7.18.7 en la consola y el módulo React (GHSA-2rq8-3rm6-2w8f y GHSA-qhgm-jj2j-75wj), y por `overrides` `ws` ≥ 8.23.0 (vía viem), `cross-spawn` ≥ 7.1.0 y `effect` ≥ 3.22.1 (vía Prisma) y `minimatch` ≥ 11.0.8 (generador del SDK). En el motor IDP, `opentelemetry-api` 1.45.3 (GHSA-mf5v-w3w3-f6cg), y en el firmante de Vault, `go.opentelemetry.io/otel` 1.47.0 (GO-2026-6974).
 
 ### Corregido
 
