@@ -29,7 +29,9 @@ const TERMINOS = {
 };
 
 beforeAll(async () => {
-  e = await EntornoApi.iniciar();
+  // El ciclo de vida completo recorre pagos, mora y multas (ADR 0030); el registro sin pagos está en
+  // flujo-registro.test.ts.
+  e = await EntornoApi.iniciar({ API_PAGOS_HABILITADOS: "true" });
   admin = await e.administrador();
   auditor = await e.supabase.usuario("AUDITOR");
   const token = await e.llamar<{ access_token: string }>({
@@ -419,7 +421,8 @@ describe("ciclo de vida del arriendo", () => {
       operacion: "activarContrato",
     });
     expect(r.codigo).toBe(202);
-    await contratoCuando(id, (c) => c.estado === "ACTIVO", "contrato ACTIVO");
+    const activo = await contratoCuando(id, (c) => c.estado === "ACTIVO", "contrato ACTIVO");
+    expect(activo.pagosHabilitados).toBe(true);
     await e.receptor.esperar("contrato.activo", id);
     const activar = e.oraculo.operaciones.find((o) => o.contratoId === id && o.operacion === "ACTIVAR");
     expect(activar?.decisionAdministrador?.leaseId).toBe(e.oraculo.arriendos.get(id)?.leaseId);

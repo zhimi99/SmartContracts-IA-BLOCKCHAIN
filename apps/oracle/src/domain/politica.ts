@@ -1,5 +1,6 @@
 import {
   type Arriendo,
+  esOperacionDePago,
   type RechazoOperacion,
   requiereDecision,
   type SolicitudOperacion,
@@ -43,6 +44,11 @@ export interface ConfiguracionPolitica {
   /** Antigüedad máxima de un resultado en revisión humana, que espera la decisión de una persona. */
   readonly plazoRevisionSegundos?: number;
   readonly vigenciaDias?: Partial<Record<CodigoTipoDocumento, number>>;
+  /**
+   * Módulo de pagos (ADR 0030): pagos, mora y multas. Apagado por defecto: el oráculo solo registra documentos
+   * validados y el ciclo de vida de cada contrato aprobado.
+   */
+  readonly pagosHabilitados?: boolean;
 }
 
 /** Lo que el oráculo comprobó criptográficamente antes de aplicar la política. */
@@ -152,6 +158,13 @@ export class PoliticaOraculo {
     const { instruccion } = solicitud;
     const { arriendo } = contexto;
     const segundos = enSegundos(ahora);
+
+    if (esOperacionDePago(instruccion) && !this.config.pagosHabilitados) {
+      return {
+        motivo: "PAGOS_DESHABILITADOS",
+        detalle: `${instruccion.operacion} es del módulo de pagos, que está deshabilitado (ORACULO_PAGOS_HABILITADOS)`,
+      };
+    }
 
     if (!requiereDecision(instruccion) && solicitud.decisionAdministrador) {
       return {

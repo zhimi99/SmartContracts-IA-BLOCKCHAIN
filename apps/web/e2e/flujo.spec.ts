@@ -102,34 +102,38 @@ test("recorre el arriendo de punta a punta con cada rol", async ({ page }) => {
   }
   await expect(page.getByText("Firmado por ambas partes")).toBeVisible();
 
-  // Administrador: confirma el depósito y activa el arriendo.
+  // Administrador: confirma la entrada en vigencia y activa el arriendo; la cadena es solo el registro (ADR 0030).
   await como(page, "Administrador");
   await page.goto(urlContrato);
-  await expect(page.getByRole("button", { name: "Confirmar depósito y activar" })).toBeVisible();
-  await page.getByRole("button", { name: "Confirmar depósito y activar" }).click();
-  const activar = page.getByRole("dialog", { name: "Confirmar el depósito" });
-  await activar.getByLabel("Referencia de la transferencia o del recibo").fill("TRF-E2E-0001");
+  await expect(page.getByRole("button", { name: "Confirmar y activar" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirmar y activar" }).click();
+  const activar = page.getByRole("dialog", { name: "Confirmar la entrada en vigencia" });
+  await activar.getByLabel("Referencia del acta o de la entrega").fill("ACTA-E2E-0001");
   await activar.getByRole("button", { name: "Activar arriendo" }).click();
-  await expect(page.getByRole("button", { name: "Registrar pago" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Terminar contrato" })).toBeVisible();
+  await expect(page.getByText(/Registro inmutable del contrato aprobado/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Registrar pago" })).toHaveCount(0);
 
-  // Arrendatario: informa el primer pago; queda pendiente de aprobación.
+  // Arrendatario: no informa pagos; solicita la terminación y queda pendiente de aprobación.
   await como(page, "Arrendatario");
   await page.goto(urlContrato);
-  await page.getByRole("button", { name: "Informar pago" }).click();
+  await expect(page.getByRole("button", { name: "Informar pago" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Solicitar terminación" }).click();
   await page
-    .getByRole("dialog", { name: "Pago mensual" })
-    .getByRole("button", { name: "Registrar pago" })
+    .getByRole("dialog", { name: "Terminar el contrato" })
+    .getByRole("button", { name: "Terminar" })
     .click();
   await expect(page.getByText("Solicitudes pendientes")).toBeVisible();
 
-  // Administrador: aprueba la solicitud y el pago queda registrado on-chain.
+  // Administrador: aprueba la solicitud y la cadena registra la terminación.
   await como(page, "Administrador");
   await page.goto(urlContrato);
   await page.getByRole("button", { name: "Decidir" }).click();
   const decidir = page.getByRole("dialog", { name: /Decidir/ });
-  await decidir.getByLabel("Motivo").fill("Transferencia verificada en el banco");
+  await decidir.getByLabel("Motivo").fill("Las partes acordaron terminar el arriendo");
   await decidir.getByRole("button", { name: "Aprobar" }).click();
-  await expect(page.getByText("Registrado on-chain")).toBeVisible();
+  await expect(page.getByText("No hay acciones disponibles para su rol en este estado.")).toBeVisible();
+  await expect(page.getByText("Terminación registrada")).toBeVisible();
 
   // Auditor: la bitácora completa enlaza cada evento con el anterior.
   await como(page, "Auditor");
@@ -322,16 +326,16 @@ test("siembra un historial de prueba que no pasa de diez registros por listado",
   for (const inmueble of inmuebles) await expect(page.getByText(inmueble)).toBeVisible();
   await expect(page.getByText(/^bemani-/)).toHaveCount(inmuebles.length);
 
-  // El arriendo en mora: dos pagos al día, uno tardío con su multa y el último período sin pagar.
+  // Sin el módulo de pagos (ADR 0030) el segundo arriendo está activo: la cadena registra el contrato, sin pagos.
   await page.getByText("bemani-torre-c-305").click();
   await page
     .getByRole("link", { name: /contrato/i })
     .first()
     .click();
-  await expect(page.getByText("En mora").first()).toBeVisible();
-  await expect(page.getByText("Registrado on-chain").first()).toBeVisible();
-  expect(await page.getByText("Registrado on-chain").count()).toBeLessThanOrEqual(10);
-  await expect(page.getByText("$19,00").first()).toBeVisible();
+  await expect(page.getByText("En vigencia, token emitido")).toBeVisible();
+  await expect(page.getByText(/Registro inmutable del contrato aprobado/)).toBeVisible();
+  await expect(page.getByText("En mora")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Calendario" })).toBeVisible();
 
   // La bitácora trae diez hitos con fechas pasadas, encadenados desde el primero.
   await page.getByRole("link", { name: "Auditoría" }).click();

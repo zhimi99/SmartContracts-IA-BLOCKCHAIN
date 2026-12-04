@@ -197,6 +197,9 @@ API_NIVEL_REGISTRO=info
 API_LEASE_MANAGER=${lease}
 # Con 'pnpm red:iniciar --explorador' (Blockscout), los contratos traen el enlace de cada transacción
 API_EXPLORADOR_URL=http://localhost:3001
+# Módulo de pagos (ADR 0030): apagado, la cadena es solo el registro de documentos y contratos aprobados.
+# Para encenderlo: true aquí y en ORACULO_PAGOS_HABILITADOS, y 'PAGOS_HABILITADOS=true pnpm red:desplegar'
+API_PAGOS_HABILITADOS=false
 API_VIGILANCIA_MORA_S=600
 IDP_TOKEN_SERVICIO=$(hex 32)
 
@@ -226,6 +229,7 @@ ORACULO_FIRMANTE=local
 ORACULO_CLAVE_PRIVADA=${ORACULO_KEY}
 ORACULO_DIRECCION=${ORACULO_ADDRESS}
 ORACULO_FIRMANTES_IDP=${idp_direccion}
+ORACULO_PAGOS_HABILITADOS=false
 ORACULO_PUERTO=8081
 VARIABLES
 

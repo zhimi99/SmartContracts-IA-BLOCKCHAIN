@@ -67,10 +67,11 @@ esperar() {
 desplegar() {
   cargar_env
   cd "$RAIZ/packages/contracts"
-  BEMANI_ADMIN="$ADMIN_ADDRESS" ORACLE_ADDRESS="$ORACULO_ADDRESS" \
+  # Módulo de pagos (ADR 0030): apagado salvo PAGOS_HABILITADOS=true; sin él no se despliega el token de garantía.
+  BEMANI_ADMIN="$ADMIN_ADDRESS" ORACLE_ADDRESS="$ORACULO_ADDRESS" PAGOS_HABILITADOS="${PAGOS_HABILITADOS:-false}" \
     forge script script/DeployGobernanza.s.sol --rpc-url "$RPC" --broadcast \
     --private-key "$DESPLEGADOR_KEY" --legacy --with-gas-price 1gwei --slow ${FORGE_FLAGS:-}
-  echo "Direcciones en packages/contracts/deployments/${CHAIN_ID}.json"
+  echo "Direcciones en packages/contracts/deployments/${CHAIN_ID}.json (pagos: ${PAGOS_HABILITADOS:-false})"
 }
 
 verificar() {
@@ -88,7 +89,10 @@ verificar() {
     || { echo "El desplegador conserva ADMIN_ROLE" >&2; exit 1; }
   [[ "$(cast call "$leases" 'name()(string)' --rpc-url "$RPC")" != "" ]] \
     || { echo "LeaseManager no responde" >&2; exit 1; }
-  echo "Roles on-chain correctos"
+  local pagos; pagos=$(jq -r .paymentsEnabled "$despliegue")
+  [[ "$(cast call "$leases" 'paymentsEnabled()(bool)' --rpc-url "$RPC")" == "$pagos" ]] \
+    || { echo "El LeaseManager no coincide con el despliegue en el módulo de pagos" >&2; exit 1; }
+  echo "Roles on-chain correctos; módulo de pagos: $pagos"
 
   # Una cuenta fuera de la lista no puede transaccionar aunque tenga saldo.
   local intrusa intrusa_dir

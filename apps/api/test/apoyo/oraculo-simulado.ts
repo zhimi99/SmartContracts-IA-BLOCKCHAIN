@@ -119,7 +119,11 @@ export class OraculoSimulado {
   readonly operaciones: Operar[] = [];
   /** Arriendos por contrato. */
   readonly arriendos = new Map<string, Arriendo>();
-  private siguienteLease = 1;
+  /**
+   * Los archivos de integración comparten la base de datos y `lease_id` es único: cada oráculo simulado numera sus
+   * arriendos desde un punto distinto, como lo haría otro `LeaseManager`.
+   */
+  private siguienteLease = Date.now();
   private rechazo: string | undefined;
   private readonly trabajador: Worker;
   private readonly resultados: Queue;

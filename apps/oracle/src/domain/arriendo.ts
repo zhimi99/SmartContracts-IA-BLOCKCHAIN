@@ -54,6 +54,13 @@ export type Instruccion =
 
 const AUTORIZADAS = ["ACTIVAR", "REGISTRAR_PAGO", "LIQUIDAR_DEUDA", "TERMINAR"] as const;
 
+/** Operaciones del módulo de pagos (ADR 0030); las demás forman el registro del contrato. */
+const DE_PAGO = ["REGISTRAR_PAGO", "MARCAR_MORA", "LIQUIDAR_DEUDA"] as const;
+
+export function esOperacionDePago(instruccion: Instruccion): boolean {
+  return (DE_PAGO as readonly string[]).includes(instruccion.operacion);
+}
+
 /** Instrucciones con efecto económico, que exigen la decisión firmada de un administrador. */
 export type InstruccionAutorizada = Extract<Instruccion, { operacion: (typeof AUTORIZADAS)[number] }>;
 
@@ -121,6 +128,7 @@ export type MotivoRechazoOperacion =
   | "ADMINISTRADOR_NO_AUTORIZADO"
   | "DECISION_INVALIDA"
   | "DECISION_VENCIDA"
+  | "PAGOS_DESHABILITADOS"
   | "TRANSACCION_REVERTIDA";
 
 export type RechazoOperacion = Rechazo<MotivoRechazoOperacion>;

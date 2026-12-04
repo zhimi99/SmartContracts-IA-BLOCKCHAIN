@@ -18,10 +18,16 @@ import {GuaranteeToken} from "./GuaranteeToken.sol";
 import {IERC5192} from "./interfaces/IERC5192.sol";
 
 /// @title Gestor de contratos de arrendamiento
-/// @notice Máquina de estados de cada arriendo, custodia del depósito en garantía y registro de pagos.
+/// @notice Máquina de estados de cada arriendo: registro inmutable de cada contrato aprobado por las partes.
 ///         Cada arriendo es un token ERC-721 intransferible (ERC-5192) emitido al arrendador. El calendario
 ///         de vencimientos queda fijado on-chain al registrar el arriendo y las partes lo firman con los
-///         términos (ADR 0026): con él se verifica cada pago y se cobra del depósito el canon vencido e impago.
+///         términos (ADR 0026).
+///
+///         El módulo de pagos es opcional (ADR 0030). Se habilita al inicializar el contrato con un token de
+///         garantía: entonces custodia el depósito, registra pagos, mora y multas, y al terminar cobra del
+///         depósito el canon vencido e impago. Inicializado sin token (`address(0)`), el contrato es solo un
+///         registro: crea, firma, activa y termina arriendos sin mover ningún valor, y las funciones de pagos
+///         revierten con `PaymentsDisabled`.
 /// @dev    El estado "Borrador" vive solo off-chain: un arriendo nace on-chain como Validado, cuando
 ///         todos los documentos de ambas partes tienen atestación EAS del oráculo. Ningún dato personal
 ///         se guarda aquí (ADR 0005): solo direcciones seudónimas, montos y fechas.
@@ -129,12 +135,16 @@ contract LeaseManager is
     error DueDateMismatch(uint256 leaseId, uint64 expected);
     error PaymentInFuture(uint256 leaseId, uint64 paidAt);
     error Soulbound();
+    /// @notice El contrato se desplegó como registro, sin módulo de pagos (ADR 0030).
+    error PaymentsDisabled();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
         _disableInitializers();
     }
 
+    /// @param guaranteeToken Token de garantía del módulo de pagos; `address(0)` despliega el contrato como
+    ///        registro, sin pagos (ADR 0030). No se puede cambiar después.
     function initialize(address authority, IEAS eas, bytes32 documentSchema_, GuaranteeToken guaranteeToken)
         external
         initializer
@@ -194,17 +204,20 @@ contract LeaseManager is
         if (lease.landlordSigned && lease.tenantSigned) lease.status = Status.Signed;
     }
 
-    /// @notice Activa el arriendo: registra el depósito recibido fuera de la cadena emitiendo su
-    ///         equivalente en token de garantía bajo custodia de este contrato, y emite el token del arriendo.
+    /// @notice Activa el arriendo y emite su token. Con el módulo de pagos, además registra el depósito
+    ///         recibido fuera de la cadena emitiendo su equivalente en token de garantía bajo custodia de este
+    ///         contrato; sin él no se custodia nada y el evento informa un depósito de cero.
     function activate(uint256 leaseId) external restricted {
         Lease storage lease = _requireStatus(leaseId, Status.Signed);
         lease.status = Status.Active;
 
-        _storage().guaranteeToken.mint(address(this), lease.terms.deposit);
+        GuaranteeToken token = _storage().guaranteeToken;
+        uint128 custodied = address(token) == address(0) ? 0 : lease.terms.deposit;
+        if (custodied > 0) token.mint(address(this), custodied);
         _mint(lease.terms.landlord, leaseId);
 
         emit Locked(leaseId);
-        emit LeaseActivated(leaseId, lease.terms.deposit);
+        emit LeaseActivated(leaseId, custodied);
     }
 
     /// @notice Registra el pago del siguiente período. Si llega fuera del plazo de gracia, la multa
@@ -212,6 +225,7 @@ contract LeaseManager is
     /// @param dueAt Vencimiento del período; debe coincidir con el calendario fijado on-chain.
     /// @param paidAt Fecha del pago; no puede ser posterior al bloque.
     function recordPayment(uint256 leaseId, uint64 dueAt, uint64 paidAt) external restricted {
+        _requirePayments();
         Lease storage lease = _requireActiveOrDelinquent(leaseId);
         if (lease.paidPeriods >= lease.terms.periods) revert NoPendingPeriods(leaseId);
         _requireDueAt(leaseId, lease.paidPeriods, dueAt);
@@ -228,6 +242,7 @@ contract LeaseManager is
     /// @notice Marca el arriendo en mora cuando el período pendiente superó el plazo de gracia.
     /// @param dueAt Vencimiento del período pendiente; debe coincidir con el calendario fijado on-chain.
     function markDelinquent(uint256 leaseId, uint64 dueAt) external restricted {
+        _requirePayments();
         Lease storage lease = _requireStatus(leaseId, Status.Active);
         if (lease.paidPeriods >= lease.terms.periods) revert NoPendingPeriods(leaseId);
         _requireDueAt(leaseId, lease.paidPeriods, dueAt);
@@ -239,19 +254,26 @@ contract LeaseManager is
 
     /// @notice Registra el pago fuera de la cadena de multas acumuladas.
     function settleDebt(uint256 leaseId, uint128 amount) external restricted {
+        _requirePayments();
         Lease storage lease = _requireActiveOrDelinquent(leaseId);
         if (amount > lease.debt) revert DebtExceeded(leaseId, lease.debt);
         lease.debt -= amount;
         emit DebtSettled(leaseId, amount);
     }
 
-    /// @notice Termina el arriendo y liquida el depósito (ADR 0026). Primero imputa a la deuda el canon de los
-    ///         períodos vencidos e impagos; el arrendador recibe min(depósito, canon impago + multas) y el resto
-    ///         vuelve al arrendatario. Lo que el depósito no cubre queda en `debt` para cobrarlo fuera de la cadena.
+    /// @notice Termina el arriendo. Con el módulo de pagos liquida el depósito (ADR 0026): primero imputa a la
+    ///         deuda el canon de los períodos vencidos e impagos; el arrendador recibe min(depósito, canon impago
+    ///         + multas) y el resto vuelve al arrendatario. Lo que el depósito no cubre queda en `debt` para
+    ///         cobrarlo fuera de la cadena. Sin el módulo de pagos solo registra la terminación y su motivo.
     function terminate(uint256 leaseId, TerminationReason reason) external restricted {
         Lease storage lease = _requireActiveOrDelinquent(leaseId);
         if (reason == TerminationReason.EndOfTerm && block.timestamp < lease.terms.endsAt) {
             revert TermNotOver(leaseId);
+        }
+        if (!paymentsEnabled()) {
+            lease.status = Status.Terminated;
+            emit LeaseTerminated(leaseId, reason, 0, 0);
+            return;
         }
 
         (uint32 overdue, uint128 unpaidRent) = _unpaidRent(leaseId, lease);
@@ -279,6 +301,11 @@ contract LeaseManager is
         return _storage().leases[leaseId];
     }
 
+    /// @notice Si el contrato se desplegó con el módulo de pagos (ADR 0030).
+    function paymentsEnabled() public view returns (bool) {
+        return address(_storage().guaranteeToken) != address(0);
+    }
+
     /// @notice Calendario de vencimientos del arriendo, en segundos Unix.
     function getSchedule(uint256 leaseId) external view returns (uint64[] memory) {
         return _storage().schedules[leaseId];
@@ -286,7 +313,8 @@ contract LeaseManager is
 
     /// @notice Lo que el arrendatario debe hoy: períodos vencidos e impagos, su canon y la deuda registrada
     ///         (multas; tras terminar, el saldo que el depósito no cubrió). En un arriendo vigente es lo que
-    ///         `terminate` cobraría del depósito si se ejecutara en este bloque.
+    ///         `terminate` cobraría del depósito si se ejecutara en este bloque. Sin el módulo de pagos no se
+    ///         lleva cuenta de pagos y devuelve ceros.
     function outstanding(uint256 leaseId)
         external
         view
@@ -294,7 +322,7 @@ contract LeaseManager is
     {
         Lease storage lease = _storage().leases[leaseId];
         debt = lease.debt;
-        if (lease.status == Status.Active || lease.status == Status.Delinquent) {
+        if (paymentsEnabled() && (lease.status == Status.Active || lease.status == Status.Delinquent)) {
             (overduePeriods, unpaidRent) = _unpaidRent(leaseId, lease);
         }
     }
@@ -359,6 +387,10 @@ contract LeaseManager is
                 revert InvalidSchedule();
             }
         }
+    }
+
+    function _requirePayments() private view {
+        if (!paymentsEnabled()) revert PaymentsDisabled();
     }
 
     function _requireDueAt(uint256 leaseId, uint32 period, uint64 dueAt) private view {

@@ -14,8 +14,22 @@ const DESCRIPCION: Record<EstadoContrato, string> = {
   TERMINADO: "Depósito liquidado",
 };
 
+/** Sin el módulo de pagos (ADR 0030) la cadena solo registra el ciclo de vida: no hay depósito en custodia. */
+const DESCRIPCION_REGISTRO: Partial<Record<EstadoContrato, string>> = {
+  ACTIVO: "En vigencia, token emitido",
+  TERMINADO: "Terminación registrada",
+};
+
 /** Máquina de estados del LeaseManager (ADR 0011): EN_MORA se muestra sobre el paso Activo. */
-export function LineaContrato({ estado }: { readonly estado: EstadoContrato }) {
+export function LineaContrato({
+  estado,
+  pagosHabilitados = false,
+}: {
+  readonly estado: EstadoContrato;
+  readonly pagosHabilitados?: boolean;
+}) {
+  const descripcion = (paso: EstadoContrato) =>
+    (!pagosHabilitados && DESCRIPCION_REGISTRO[paso]) || DESCRIPCION[paso];
   const actual = PASOS.indexOf(estado === "EN_MORA" ? "ACTIVO" : estado);
   return (
     <ol className="grid grid-cols-2 gap-3 sm:grid-cols-5" aria-label="Estado del contrato">
@@ -42,7 +56,7 @@ export function LineaContrato({ estado }: { readonly estado: EstadoContrato }) {
               >
                 {mora ? ESTADOS_CONTRATO.EN_MORA : ESTADOS_CONTRATO[paso]}
               </p>
-              <p className="text-xs text-slate-500">{mora ? DESCRIPCION.EN_MORA : DESCRIPCION[paso]}</p>
+              <p className="text-xs text-slate-500">{mora ? DESCRIPCION.EN_MORA : descripcion(paso)}</p>
             </div>
           </li>
         );

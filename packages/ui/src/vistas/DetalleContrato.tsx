@@ -52,7 +52,10 @@ import {
 } from "../formato";
 import { useRutas } from "../rutas";
 
-/** Contrato de arriendo: estado on-chain, firmas, activación, pagos, multas, terminación y solicitudes. */
+/**
+ * Contrato de arriendo: estado on-chain, firmas, activación, terminación y solicitudes. Pagos, multas y deuda solo
+ * con el módulo de pagos (ADR 0030); sin él, la cadena es el registro del contrato aprobado.
+ */
 export function DetalleContrato({ contratoId }: { readonly contratoId?: string }) {
   const params = useParams();
   const id = contratoId ?? params.contratoId ?? "";
@@ -83,7 +86,11 @@ function ContenidoContrato({ contrato }: { readonly contrato: Contrato }) {
   )?.rol;
   const enCurso = contratoEnCurso(contrato);
   const vigente = contrato.estado === "ACTIVO" || contrato.estado === "EN_MORA";
-  const pagos = usePagos(contrato.id, contrato.estado !== "BORRADOR" && contrato.estado !== "VALIDADO");
+  const conPagos = contrato.pagosHabilitados === true;
+  const pagos = usePagos(
+    contrato.id,
+    conPagos && contrato.estado !== "BORRADOR" && contrato.estado !== "VALIDADO",
+  );
 
   return (
     <>
@@ -107,7 +114,7 @@ function ContenidoContrato({ contrato }: { readonly contrato: Contrato }) {
           </Link>
         </div>
         <div className="mt-5">
-          <LineaContrato estado={contrato.estado} />
+          <LineaContrato estado={contrato.estado} pagosHabilitados={conPagos} />
         </div>
         {contrato.motivoRechazo && (
           <p className="mt-4 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800">
@@ -122,14 +129,17 @@ function ContenidoContrato({ contrato }: { readonly contrato: Contrato }) {
           {contrato.solicitudesPendientes && contrato.solicitudesPendientes.length > 0 && (
             <Solicitudes contrato={contrato} />
           )}
-          {(vigente || contrato.estado === "TERMINADO" || contrato.estado === "FIRMADO") && (
-            <Pagos
-              contrato={contrato}
-              pagos={pagos.data?.items ?? []}
-              cargando={pagos.isPending}
-              error={pagos.error}
-            />
-          )}
+          {(vigente || contrato.estado === "TERMINADO" || contrato.estado === "FIRMADO") &&
+            (conPagos ? (
+              <Pagos
+                contrato={contrato}
+                pagos={pagos.data?.items ?? []}
+                cargando={pagos.isPending}
+                error={pagos.error}
+              />
+            ) : (
+              <Calendario contrato={contrato} />
+            ))}
         </div>
         <div className="space-y-6">
           <Terminos contrato={contrato} />
@@ -183,18 +193,24 @@ function OnChain({ contrato }: { readonly contrato: Contrato }) {
               <EnlaceExplorador tipo="tx" valor={onChain.txHash} url={onChain.explorerUrl} />
             </Dato>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <Dato etiqueta="Períodos pagados">{onChain.periodosPagados ?? 0}</Dato>
-            <Dato
-              etiqueta={
-                contrato.estado === "TERMINADO" ? "Saldo que el depósito no cubrió" : "Deuda por multas"
-              }
-            >
-              <span className={Number(onChain.deuda?.monto ?? 0) > 0 ? "font-medium text-rose-700" : ""}>
-                {formatearDinero(onChain.deuda ?? { monto: "0", moneda: "USD" })}
-              </span>
+          {contrato.pagosHabilitados ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Dato etiqueta="Períodos pagados">{onChain.periodosPagados ?? 0}</Dato>
+              <Dato
+                etiqueta={
+                  contrato.estado === "TERMINADO" ? "Saldo que el depósito no cubrió" : "Deuda por multas"
+                }
+              >
+                <span className={Number(onChain.deuda?.monto ?? 0) > 0 ? "font-medium text-rose-700" : ""}>
+                  {formatearDinero(onChain.deuda ?? { monto: "0", moneda: "USD" })}
+                </span>
+              </Dato>
+            </div>
+          ) : (
+            <Dato etiqueta="Uso de la cadena">
+              Registro inmutable del contrato aprobado. Sin pagos ni custodia de depósito.
             </Dato>
-          </div>
+          )}
         </dl>
       )}
     </Tarjeta>
@@ -247,8 +263,9 @@ function Acciones({
   const puedoFirmar =
     contrato.estado === "VALIDADO" && (miRol === "ARRENDADOR" || miRol === "ARRENDATARIO") && !yaFirme;
   const vigente = contrato.estado === "ACTIVO" || contrato.estado === "EN_MORA";
+  const conPagos = contrato.pagosHabilitados === true;
   const deuda = Number(contrato.onChain?.deuda?.monto ?? 0);
-  const puedoPagar = vigente && (esAdmin || miRol === "ARRENDATARIO");
+  const puedoPagar = conPagos && vigente && (esAdmin || miRol === "ARRENDATARIO");
   const puedoTerminar = vigente && (esAdmin || miRol === "ARRENDADOR" || miRol === "ARRENDATARIO");
 
   const nada = !puedoFirmar && !(esAdmin && contrato.estado === "FIRMADO") && !puedoPagar && !puedoTerminar;
@@ -286,14 +303,19 @@ function Acciones({
       )}
       {contrato.estado === "FIRMADO" && !esAdmin && (
         <p className="text-sm text-slate-600">
-          Firmado por ambas partes. Falta que el administrador confirme el depósito para activar el arriendo.
+          Firmado por ambas partes. Falta que el administrador confirme{" "}
+          {conPagos ? "el depósito" : "la entrada en vigencia"} para activar el arriendo.
         </p>
       )}
       {esAdmin && contrato.estado === "FIRMADO" && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-indigo-50 p-4">
-          <p className="text-sm text-slate-700">Confirme que recibió el depósito para activar el arriendo.</p>
+          <p className="text-sm text-slate-700">
+            {conPagos
+              ? "Confirme que recibió el depósito para activar el arriendo."
+              : "Confirme la entrada en vigencia del contrato para activar el arriendo on-chain."}
+          </p>
           <Boton icono={<Landmark className="size-4" />} onClick={() => setDialogo("activar")}>
-            Confirmar depósito y activar
+            {conPagos ? "Confirmar depósito y activar" : "Confirmar y activar"}
           </Boton>
         </div>
       )}
@@ -333,7 +355,9 @@ function Acciones({
       {nada && !(contrato.estado === "VALIDADO" && yaFirme) && contrato.estado !== "FIRMADO" && (
         <p className="text-sm text-slate-500">No hay acciones disponibles para su rol en este estado.</p>
       )}
-      {dialogo === "activar" && <DialogoActivar contratoId={contrato.id} alCerrar={() => setDialogo(null)} />}
+      {dialogo === "activar" && (
+        <DialogoActivar contratoId={contrato.id} conPagos={conPagos} alCerrar={() => setDialogo(null)} />
+      )}
       {dialogo === "pago" && <DialogoPago contrato={contrato} alCerrar={() => setDialogo(null)} />}
       {dialogo === "multa" && <DialogoMulta contrato={contrato} alCerrar={() => setDialogo(null)} />}
       {dialogo === "terminar" && <DialogoTerminar contrato={contrato} alCerrar={() => setDialogo(null)} />}
@@ -343,9 +367,11 @@ function Acciones({
 
 function DialogoActivar({
   contratoId,
+  conPagos,
   alCerrar,
 }: {
   readonly contratoId: string;
+  readonly conPagos: boolean;
   readonly alCerrar: () => void;
 }) {
   const activar = useActivarContrato(contratoId);
@@ -355,8 +381,12 @@ function DialogoActivar({
     <Dialogo
       abierto
       alCerrar={alCerrar}
-      titulo="Confirmar el depósito"
-      descripcion="La confirmación se firma con EIP-712 (DecisionArriendo) y el oráculo deja el depósito en custodia como token de garantía."
+      titulo={conPagos ? "Confirmar el depósito" : "Confirmar la entrada en vigencia"}
+      descripcion={
+        conPagos
+          ? "La confirmación se firma con EIP-712 (DecisionArriendo) y el oráculo deja el depósito en custodia como token de garantía."
+          : "La confirmación se firma con EIP-712 (DecisionArriendo) y el oráculo activa el arriendo on-chain. No se registra ni custodia dinero."
+      }
     >
       <form
         className="space-y-4"
@@ -368,13 +398,15 @@ function DialogoActivar({
           );
         }}
       >
-        <Campo etiqueta="Fecha de recepción">
+        <Campo etiqueta={conPagos ? "Fecha de recepción" : "Fecha de entrada en vigencia"}>
           {(p) => (
             <input {...p} type="date" max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} />
           )}
         </Campo>
         <Campo
-          etiqueta="Referencia de la transferencia o del recibo"
+          etiqueta={
+            conPagos ? "Referencia de la transferencia o del recibo" : "Referencia del acta o de la entrega"
+          }
           ayuda="Sin datos personales: on-chain viaja solo su hash."
         >
           {(p) => (
@@ -546,7 +578,11 @@ function DialogoTerminar({
       abierto
       alCerrar={alCerrar}
       titulo="Terminar el contrato"
-      descripcion="Del depósito se cobran el canon de los meses vencidos e impagos y las multas; el resto vuelve al arrendatario. Fin de plazo exige que haya llegado la fecha de fin."
+      descripcion={
+        contrato.pagosHabilitados
+          ? "Del depósito se cobran el canon de los meses vencidos e impagos y las multas; el resto vuelve al arrendatario. Fin de plazo exige que haya llegado la fecha de fin."
+          : "La cadena registra la terminación y su motivo. Fin de plazo exige que haya llegado la fecha de fin."
+      }
     >
       <form
         className="space-y-4"
@@ -679,6 +715,26 @@ function DialogoSolicitud({
         </div>
       </form>
     </Dialogo>
+  );
+}
+
+/** Vencimientos acordados, sin pagos: el módulo de pagos está apagado (ADR 0030). */
+function Calendario({ contrato }: { readonly contrato: Contrato }) {
+  return (
+    <Tarjeta
+      titulo="Calendario"
+      icono={<CalendarDays className="size-5" />}
+      descripcion="Vencimientos acordados y fijados on-chain al registrar el contrato. Los pagos se gestionan fuera del módulo (ADR 0030)."
+    >
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {(contrato.calendario ?? []).map((v) => (
+          <li key={v.periodo} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+            <span className="font-medium text-slate-900">{v.periodo}</span>
+            <span className="block text-xs text-slate-500">vence {formatearFecha(v.vence)}</span>
+          </li>
+        ))}
+      </ul>
+    </Tarjeta>
   );
 }
 

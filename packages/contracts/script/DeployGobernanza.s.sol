@@ -16,10 +16,15 @@ import {OracleAttesterResolver} from "../src/OracleAttesterResolver.sol";
 import {Roles} from "../src/Roles.sol";
 
 /// @title Despliegue del módulo de gobernanza
-/// @notice Despliega AccessManager, EAS con el esquema DocumentoValidado, el token de garantía y el
-///         LeaseManager detrás de un proxy UUPS, y configura los permisos de la matriz de gobernanza.
-/// @dev    Uso: BEMANI_ADMIN=0x... ORACLE_ADDRESS=0x... forge script script/DeployGobernanza.s.sol \
-///         --rpc-url $BESU_RPC_URL --broadcast --private-key $DEPLOYER_KEY
+/// @notice Despliega AccessManager, EAS con el esquema DocumentoValidado y el LeaseManager detrás de un proxy
+///         UUPS, y configura los permisos de la matriz de gobernanza.
+///
+///         Por defecto la cadena es solo un registro de documentos validados y contratos aprobados (ADR 0030):
+///         no se despliega el token de garantía y el oráculo solo puede crear, firmar, activar y terminar
+///         arriendos. Con `PAGOS_HABILITADOS=true` se despliega además el módulo de pagos: el token de garantía,
+///         el rol GUARANTEE_MINTER y los permisos del oráculo para pagos, mora y multas.
+/// @dev    Uso: BEMANI_ADMIN=0x... ORACLE_ADDRESS=0x... [PAGOS_HABILITADOS=true] forge script \
+///         script/DeployGobernanza.s.sol --rpc-url $BESU_RPC_URL --broadcast --private-key $DEPLOYER_KEY
 contract DeployGobernanza is Script {
     string public constant DOCUMENT_SCHEMA =
         "bytes32 docHash,uint8 docType,uint16 score,bytes32 modelVersion";
@@ -30,17 +35,20 @@ contract DeployGobernanza is Script {
         EAS eas;
         OracleAttesterResolver resolver;
         bytes32 documentSchema;
+        /// @dev `address(0)` sin el módulo de pagos.
         GuaranteeToken guaranteeToken;
         LeaseManager leaseManager;
+        bool paymentsEnabled;
     }
 
     function run() external returns (Deployment memory d) {
         address admin = vm.envAddress("BEMANI_ADMIN");
         address oracle = vm.envAddress("ORACLE_ADDRESS");
+        bool paymentsEnabled = vm.envOr("PAGOS_HABILITADOS", false);
         (, address deployer,) = vm.readCallers();
 
         vm.startBroadcast();
-        d = deploy(deployer, admin, oracle);
+        d = deploy(deployer, admin, oracle, paymentsEnabled);
         vm.stopBroadcast();
 
         _writeDeployment(d);
@@ -48,14 +56,19 @@ contract DeployGobernanza is Script {
 
     /// @param deployer Cuenta que envía las transacciones; administra temporalmente el AccessManager
     ///        y renuncia a ese rol al final si no es el administrador BEMANI.
-    function deploy(address deployer, address admin, address oracle) public returns (Deployment memory d) {
+    /// @param paymentsEnabled Despliega el módulo de pagos (ADR 0030); sin él la cadena es solo un registro.
+    function deploy(address deployer, address admin, address oracle, bool paymentsEnabled)
+        public
+        returns (Deployment memory d)
+    {
         d.manager = new AccessManager(deployer);
         d.schemaRegistry = new SchemaRegistry();
         d.eas = new EAS(ISchemaRegistry(address(d.schemaRegistry)));
         d.resolver = new OracleAttesterResolver(d.eas, d.manager);
         d.documentSchema =
             d.schemaRegistry.register(DOCUMENT_SCHEMA, ISchemaResolver(address(d.resolver)), true);
-        d.guaranteeToken = new GuaranteeToken(address(d.manager));
+        d.paymentsEnabled = paymentsEnabled;
+        if (paymentsEnabled) d.guaranteeToken = new GuaranteeToken(address(d.manager));
 
         LeaseManager implementation = new LeaseManager();
         bytes memory init = abi.encodeCall(
@@ -69,24 +82,30 @@ contract DeployGobernanza is Script {
 
     function _configureRoles(Deployment memory d, address oracle) private {
         d.manager.labelRole(Roles.ORACLE, "ORACLE");
-        d.manager.labelRole(Roles.GUARANTEE_MINTER, "GUARANTEE_MINTER");
         d.manager.grantRole(Roles.ORACLE, oracle, 0);
+
+        bytes4[] memory registrySelectors = new bytes4[](4);
+        registrySelectors[0] = LeaseManager.createLease.selector;
+        registrySelectors[1] = LeaseManager.sign.selector;
+        registrySelectors[2] = LeaseManager.activate.selector;
+        registrySelectors[3] = LeaseManager.terminate.selector;
+        d.manager.setTargetFunctionRole(address(d.leaseManager), registrySelectors, Roles.ORACLE);
+        // upgradeToAndCall queda con el rol por defecto ADMIN_ROLE (Administrador BEMANI).
+
+        if (!d.paymentsEnabled) return;
+        // Módulo de pagos (ADR 0030): sin él, el oráculo ni siquiera tiene permiso para estas funciones.
+        d.manager.labelRole(Roles.GUARANTEE_MINTER, "GUARANTEE_MINTER");
         d.manager.grantRole(Roles.GUARANTEE_MINTER, address(d.leaseManager), 0);
 
         bytes4[] memory mintSelectors = new bytes4[](1);
         mintSelectors[0] = GuaranteeToken.mint.selector;
         d.manager.setTargetFunctionRole(address(d.guaranteeToken), mintSelectors, Roles.GUARANTEE_MINTER);
 
-        bytes4[] memory oracleSelectors = new bytes4[](7);
-        oracleSelectors[0] = LeaseManager.createLease.selector;
-        oracleSelectors[1] = LeaseManager.sign.selector;
-        oracleSelectors[2] = LeaseManager.activate.selector;
-        oracleSelectors[3] = LeaseManager.recordPayment.selector;
-        oracleSelectors[4] = LeaseManager.markDelinquent.selector;
-        oracleSelectors[5] = LeaseManager.settleDebt.selector;
-        oracleSelectors[6] = LeaseManager.terminate.selector;
-        d.manager.setTargetFunctionRole(address(d.leaseManager), oracleSelectors, Roles.ORACLE);
-        // upgradeToAndCall queda con el rol por defecto ADMIN_ROLE (Administrador BEMANI).
+        bytes4[] memory paymentSelectors = new bytes4[](3);
+        paymentSelectors[0] = LeaseManager.recordPayment.selector;
+        paymentSelectors[1] = LeaseManager.markDelinquent.selector;
+        paymentSelectors[2] = LeaseManager.settleDebt.selector;
+        d.manager.setTargetFunctionRole(address(d.leaseManager), paymentSelectors, Roles.ORACLE);
     }
 
     function _handOverAdmin(AccessManager manager, address deployer, address admin) private {
@@ -103,6 +122,7 @@ contract DeployGobernanza is Script {
         vm.serializeAddress(key, "resolver", address(d.resolver));
         vm.serializeBytes32(key, "documentSchema", d.documentSchema);
         vm.serializeAddress(key, "guaranteeToken", address(d.guaranteeToken));
+        vm.serializeBool(key, "paymentsEnabled", d.paymentsEnabled);
         string memory json = vm.serializeAddress(key, "leaseManager", address(d.leaseManager));
         vm.writeJson(json, string.concat("./deployments/", vm.toString(block.chainid), ".json"));
     }

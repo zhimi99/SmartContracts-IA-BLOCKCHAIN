@@ -31,8 +31,14 @@ describe("leerConfiguracion", () => {
       redisUrl: "redis://localhost:6379",
       puerto: 8081,
       firma: { tipo: "local", clavePrivada: `0x${"c".repeat(64)}` },
+      pagosHabilitados: false,
     });
     expect(config.direccionOraculo).toBeUndefined();
+  });
+
+  it("enciende el módulo de pagos con ORACULO_PAGOS_HABILITADOS (ADR 0030)", () => {
+    expect(leerConfiguracion({ ...valida, ORACULO_PAGOS_HABILITADOS: "true" }).pagosHabilitados).toBe(true);
+    expect(leerConfiguracion({ ...valida, ORACULO_PAGOS_HABILITADOS: "no" }).pagosHabilitados).toBe(false);
   });
 
   it("lee la vigencia por tipo como JSON", () => {

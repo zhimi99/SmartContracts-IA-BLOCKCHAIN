@@ -4,7 +4,7 @@ Frontend para probar y mostrar todo el ecosistema de la tesis: monta el módulo 
 
 - ingreso con los usuarios de prueba de cada rol y cambio de rol sin volver a escribir la clave;
 - el estado de la API, el motor IDP, el oráculo y Supabase, con enlaces a Blockscout y a Supabase Studio;
-- un recorrido guiado del flujo: expediente → documentos validados por la IA → revisión humana → atestación EAS → contrato → firmas → depósito → pagos → verificación pública.
+- un recorrido guiado del flujo: expediente → documentos validados por la IA → revisión humana → atestación EAS → contrato → firmas → activación → verificación pública. La cadena es el registro de los contratos aprobados; depósito y pagos solo con el módulo de pagos ([ADR 0030](../../docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)).
 - **Evidencia de la tesis**: los resultados medidos de cada objetivo específico (OE2, OE3 y OE4), con su fuente y la versión en que se midieron, y la comprobación en vivo del encadenamiento de la bitácora de auditoría;
 - **Así se monta en BEMANI**: una maqueta de plataforma sin React Router que monta `@gobernanza/ui` como una pantalla más y traduce los roles de BEMANI a roles de gobernanza.
 
@@ -28,7 +28,7 @@ El servidor de Vite reenvía `/api`, `/idp` y `/oraculo` a los puertos de la pil
 
 ## En modo simulado
 
-Sin la pila (o sin `VITE_SUPABASE_ANON_KEY`), elija **Simulado** en el ingreso. Un simulador de la API en el navegador responde con el mismo contrato y reproduce la IA, el oráculo, el contrato y la mora, con un catálogo de siete inmuebles y cuatro postulaciones con su puntaje BEMANI, y seis expedientes con su historial (contratos, pagos y bitácora con fechas pasadas; ningún listado pasa de diez registros). El estado queda en `localStorage` y se reinicia desde el ingreso.
+Sin la pila (o sin `VITE_SUPABASE_ANON_KEY`), elija **Simulado** en el ingreso. Un simulador de la API en el navegador responde con el mismo contrato y reproduce la IA, el oráculo y el contrato (los pagos y la mora, solo con `VITE_PAGOS_HABILITADOS=true`), con un catálogo de siete inmuebles y cuatro postulaciones con su puntaje BEMANI, y seis expedientes con su historial (contratos, pagos y bitácora con fechas pasadas; ningún listado pasa de diez registros). El estado queda en `localStorage` y se reinicia desde el ingreso.
 
 El motor IA simulado decide por el nombre del archivo:
 

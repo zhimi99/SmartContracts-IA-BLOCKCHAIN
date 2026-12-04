@@ -28,6 +28,7 @@ describe("configuración de la API", () => {
       webhooksHttp: false,
       nivelRegistro: "info",
       vigilanciaMoraMs: 3_600_000,
+      pagosHabilitados: false,
     });
     expect(c.supabase.jwtSecreto).toBeUndefined();
     expect(c.leaseManager).toBeUndefined();
@@ -48,6 +49,7 @@ describe("configuración de la API", () => {
       API_CUENTAS_SERVICIO: JSON.stringify(cuentas),
       API_EXIGIR_MFA_ADMIN: "true",
       API_WEBHOOKS_HTTP: "sí",
+      API_PAGOS_HABILITADOS: "true",
     });
     expect(c.supabase).toEqual({
       jwtSecreto: "secreto-heredado",
@@ -63,6 +65,7 @@ describe("configuración de la API", () => {
     expect(c.tokensServicio.cuentas).toEqual(cuentas);
     expect(c.exigirMfaAdmin).toBe(true);
     expect(c.webhooksHttp).toBe(true);
+    expect(c.pagosHabilitados).toBe(true);
   });
 
   it("lee el LeaseManager, el explorador de bloques y el intervalo de la vigilancia de mora", () => {

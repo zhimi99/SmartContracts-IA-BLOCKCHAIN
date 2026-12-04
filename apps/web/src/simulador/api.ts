@@ -42,8 +42,13 @@ const DIA_MS = 86_400_000;
 const MULTA_BPS = 500n;
 const LEASE_MANAGER = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 /** Cambia con el formato o con los datos sembrados: un navegador con datos anteriores vuelve a sembrar. */
-const CLAVE_ALMACEN = "gobernanza.simulador.v4";
-const CLAVES_ANTERIORES = ["gobernanza.simulador.v1", "gobernanza.simulador.v2", "gobernanza.simulador.v3"];
+const CLAVE_ALMACEN = "gobernanza.simulador.v5";
+const CLAVES_ANTERIORES = [
+  "gobernanza.simulador.v1",
+  "gobernanza.simulador.v2",
+  "gobernanza.simulador.v3",
+  "gobernanza.simulador.v4",
+];
 
 class Problema extends Error {
   constructor(
@@ -97,6 +102,11 @@ export interface OpcionesSimulador {
   readonly retardoMs?: number;
   /** Guardar el estado en `localStorage` para sobrevivir a una recarga. */
   readonly persistir?: boolean;
+  /**
+   * Módulo de pagos (ADR 0030): pagos, mora y multas. Apagado por defecto, como en la API: la cadena es el registro
+   * de los documentos validados y de cada contrato aprobado.
+   */
+  readonly pagosHabilitados?: boolean;
 }
 
 /**
@@ -107,12 +117,14 @@ export class SimuladorApi {
   private estado: EstadoSimulador;
   private readonly retardoMs: number;
   private readonly persistir: boolean;
+  private readonly pagosHabilitados: boolean;
   private siembra: Promise<void> | null = null;
   private readonly archivos: AlmacenArchivos;
 
   constructor(opciones: OpcionesSimulador = {}) {
     this.retardoMs = opciones.retardoMs ?? 1500;
     this.persistir = opciones.persistir ?? true;
+    this.pagosHabilitados = opciones.pagosHabilitados ?? false;
     this.archivos = new AlmacenArchivos(this.persistir);
     this.estado = { ...estadoVacio(), ...this.cargar() };
     for (const tarea of this.estado.tareas) this.agendar(tarea);
@@ -155,6 +167,7 @@ export class SimuladorApi {
    * Datos sintéticos de partida, con historial: seis expedientes que cubren los desenlaces del flujo (arriendo
    * terminado, en mora, activo, listo para contratar, en revisión humana y con un documento rechazado), tres
    * contratos, sus pagos y diez hitos en la bitácora con fechas pasadas. Ningún listado supera los diez registros.
+   * Sin el módulo de pagos (ADR 0030) no hay pagos ni mora: el segundo arriendo queda activo.
    */
   sembrar(): Promise<void> {
     // Una sola siembra a la vez: el ingreso y la verificación pública pueden pedirla al mismo tiempo.
@@ -238,7 +251,9 @@ export class SimuladorApi {
     const terminado = await abrir("bemani-torre-a-402", new Date(inicioTerminado.getTime() - 6 * DIA_MS));
     await completo(terminado, new Date(inicioTerminado.getTime() - 4 * DIA_MS));
     const contratoTerminado = contratar(terminado, inicioTerminado, "520.00", "1040.00");
-    for (const v of vencidos(contratoTerminado, hace(9).getTime())) pagar(contratoTerminado, v);
+    if (this.pagosHabilitados) {
+      for (const v of vencidos(contratoTerminado, hace(9).getTime())) pagar(contratoTerminado, v);
+    }
     contratoTerminado.estado = "TERMINADO";
     terminado.estado = "CERRADO";
     terminado.actualizadoEn = hace(9).toISOString();
@@ -255,9 +270,19 @@ export class SimuladorApi {
     await completo(moroso, new Date(inicioMora.getTime() - 5 * DIA_MS));
     const contratoMoroso = contratar(moroso, inicioMora, "380.00", "760.00");
     const fueraDeGracia = vencidos(contratoMoroso, ahora - (DIAS_GRACIA + 1) * DIA_MS);
-    const impago = fueraDeGracia.pop();
-    for (const [i, v] of fueraDeGracia.entries()) {
-      pagar(contratoMoroso, v, i === fueraDeGracia.length - 1 ? 9 : 0);
+    const impago = this.pagosHabilitados ? fueraDeGracia.pop() : undefined;
+    if (this.pagosHabilitados) {
+      for (const [i, v] of fueraDeGracia.entries()) {
+        pagar(contratoMoroso, v, i === fueraDeGracia.length - 1 ? 9 : 0);
+      }
+    } else {
+      // Sin pagos, la cadena registra la activación del contrato aceptado.
+      hitos.push({
+        cuando: new Date(inicioMora.getTime() - DIA_MS),
+        usuario: admin,
+        accion: "contrato.activado",
+        entidad: `contrato:${contratoMoroso.id}`,
+      });
     }
     if (impago) {
       const enMora = new Date(Date.parse(impago.vence) + (DIAS_GRACIA + 1) * DIA_MS);
@@ -277,7 +302,7 @@ export class SimuladorApi {
     const inicioActivo = new Date(Date.UTC(hace(35).getUTCFullYear(), hace(35).getUTCMonth(), 1));
     const contrato = contratar(activo, inicioActivo, "450.00", "900.00");
     const primerPeriodo = contrato.calendario?.[0];
-    if (primerPeriodo) pagar(contrato, primerPeriodo);
+    if (primerPeriodo && this.pagosHabilitados) pagar(contrato, primerPeriodo);
     hitos.push({
       cuando: hace(33),
       usuario: admin,
@@ -1018,7 +1043,7 @@ export class SimuladorApi {
           ...(s.datos as object),
         })),
     ];
-    return { ...c, solicitudesPendientes: pendientes };
+    return { ...c, pagosHabilitados: this.pagosHabilitados, solicitudesPendientes: pendientes };
   }
 
   private rolEn(usuario: UsuarioSimulado, c: ContratoSimulado): RolParte | undefined {
@@ -1049,7 +1074,18 @@ export class SimuladorApi {
     return this.vistaContrato(c);
   }
 
+  /** Como la API: pagos y multas responden 409 sin el módulo de pagos (ADR 0030). */
+  private exigirPagos() {
+    if (!this.pagosHabilitados)
+      throw new Problema(
+        409,
+        "Módulo de pagos deshabilitado",
+        "La cadena registra solo los contratos aprobados y su ciclo de vida (ADR 0030)",
+      );
+  }
+
   private async pagar(usuario: UsuarioSimulado, contratoId: string, datos: Record<string, unknown>) {
+    this.exigirPagos();
     const c = this.contrato(contratoId);
     const rol = this.rolEn(usuario, c);
     if (usuario.rol !== "ADMIN" && rol !== "ARRENDATARIO")
@@ -1112,6 +1148,7 @@ export class SimuladorApi {
   }
 
   private async pagarMulta(usuario: UsuarioSimulado, contratoId: string, datos: Record<string, unknown>) {
+    this.exigirPagos();
     const c = this.contrato(contratoId);
     const monto = datos.monto as Dinero;
     if (aCentavos(monto) > aCentavos(c.onChain?.deuda ?? aDinero(0n)))

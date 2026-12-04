@@ -23,6 +23,11 @@ export interface Opciones {
   readonly leaseManager?: Hex;
   /** Explorador de bloques para los enlaces `explorerUrl` del contrato. */
   readonly exploradorUrl?: string;
+  /**
+   * Módulo de pagos (ADR 0030): pagos del canon, mora y multas. Apagado por defecto: la cadena registra solo los
+   * documentos validados y el ciclo de vida de cada contrato aprobado.
+   */
+  readonly pagosHabilitados?: boolean;
 }
 
 export interface Dependencias {

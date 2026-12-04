@@ -40,6 +40,8 @@ export interface Configuracion {
   readonly plazoRevisionSegundos: number;
   readonly esperaConfirmacionMs: number;
   readonly vigenciaDias: Partial<Record<CodigoTipoDocumento, number>>;
+  /** Módulo de pagos (ADR 0030); apagado por defecto. */
+  readonly pagosHabilitados: boolean;
   readonly databaseUrl: string;
   readonly redisUrl: string;
   readonly puerto: number;
@@ -110,6 +112,9 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     plazoRevisionSegundos: entero("ORACULO_PLAZO_REVISION_S", 30 * 86_400),
     esperaConfirmacionMs: entero("ORACULO_ESPERA_CONFIRMACION_MS", 30_000),
     vigenciaDias,
+    pagosHabilitados: ["1", "true", "si", "sí"].includes(
+      (env.ORACULO_PAGOS_HABILITADOS ?? "").trim().toLowerCase(),
+    ),
     databaseUrl: texto("DATABASE_URL"),
     redisUrl: texto("REDIS_URL", "redis://localhost:6379"),
     puerto: entero("ORACULO_PUERTO", 8081),

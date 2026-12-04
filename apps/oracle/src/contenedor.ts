@@ -100,6 +100,7 @@ export async function crearOraculo(config: Configuracion, reloj: Reloj = relojDe
       toleranciaFuturoSegundos: config.toleranciaFuturoSegundos,
       plazoRevisionSegundos: config.plazoRevisionSegundos,
       vigenciaDias: config.vigenciaDias,
+      pagosHabilitados: config.pagosHabilitados,
     }),
     ledger: new LedgerEas(cuentaOraculo, { eas: config.eas, esquema: config.esquemaDocumento }),
     repositorio: new RepositorioAtestacionesPg(pool),
@@ -131,7 +132,12 @@ export async function crearOraculo(config: Configuracion, reloj: Reloj = relojDe
       );
       void trabajador.run();
       registro.info(
-        { cuenta: cuenta.address, chainId: config.chainId, firmante: config.firma.tipo },
+        {
+          cuenta: cuenta.address,
+          chainId: config.chainId,
+          firmante: config.firma.tipo,
+          pagosHabilitados: config.pagosHabilitados,
+        },
         "oráculo iniciado",
       );
     },

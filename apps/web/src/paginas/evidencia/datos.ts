@@ -39,9 +39,9 @@ const PRUEBAS: Fuente = {
   url: `${REPO}/docs/pruebas/README.md`,
 };
 const CAMBIOS: Fuente = { texto: "Registro de cambios", url: `${REPO}/CHANGELOG.md` };
-const ADR_0026: Fuente = {
-  texto: "ADR 0026: calendario on-chain y cobro del canon impago",
-  url: `${REPO}/docs/adr/0026-calendario-on-chain-y-canon-impago.md`,
+const ADR_0030: Fuente = {
+  texto: "ADR 0030: la cadena como registro de contratos; pagos como trabajo futuro",
+  url: `${REPO}/docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md`,
 };
 
 export const EVIDENCIA: readonly GrupoEvidencia[] = [
@@ -92,17 +92,17 @@ export const EVIDENCIA: readonly GrupoEvidencia[] = [
     objetivo: "OE3",
     titulo: "Contratos inteligentes en Hyperledger Besu",
     resumen:
-      "El ciclo de vida completo del arriendo (firmas, depósito, pagos, mora, multas y terminación) está cubierto por pruebas sobre la cadena y revisado con análisis estático. Desde la v0.15.0, el calendario firmado por las partes vive on-chain y una invariante comprueba que el depósito cubre el canon impago y las multas.",
+      "La cadena es el registro inmutable de cada documento validado por la IA y de cada contrato aprobado: creación, firmas de ambas partes, activación y terminación, cubiertos por pruebas y revisados con análisis estático. Desde la v0.19.0 el módulo de pagos (depósito, pagos, mora y multas) queda apagado y pasa a trabajo futuro; su código y sus pruebas se conservan.",
     indicadores: [
       {
-        valor: "47",
+        valor: "55",
         etiqueta: "Pruebas de los contratos",
-        detalle: "Unitarias, de fuzz e invariantes con Foundry (v0.15.0)",
+        detalle: "Unitarias, de fuzz e invariantes con Foundry; 8 del modo registro (v0.19.0)",
       },
       {
         valor: "99 %",
         etiqueta: "Cobertura de líneas de los contratos",
-        detalle: "156 de 157 líneas; 100 % de funciones (v0.15.0)",
+        detalle: "169 de 170 líneas; 100 % de funciones (v0.19.0)",
       },
       {
         valor: "161",
@@ -117,7 +117,7 @@ export const EVIDENCIA: readonly GrupoEvidencia[] = [
     ],
     fuentes: [
       { texto: "Pruebas de los contratos", url: `${REPO}/packages/contracts/test` },
-      ADR_0026,
+      ADR_0030,
       PRUEBAS,
       CAMBIOS,
     ],

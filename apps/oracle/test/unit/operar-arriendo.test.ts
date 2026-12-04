@@ -47,6 +47,7 @@ describe("OperarArriendo", () => {
         administradoresAutorizados: [ADMIN],
         antiguedadMaximaSegundos: 3_600,
         toleranciaFuturoSegundos: 120,
+        pagosHabilitados: true,
       }),
       ledger,
       repositorio,

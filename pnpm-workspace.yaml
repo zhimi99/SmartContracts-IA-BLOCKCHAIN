@@ -11,7 +11,13 @@ onlyBuiltDependencies:
 # Se quita para no instalar sus dependencias vulnerables (OSV-Scanner, ADR 0020).
 overrides:
   "@ethereum-attestation-service/eas-contracts>hardhat": "-"
-# minimatch < 11.0.1 tiene GHSA-g3hv-75wg-m249 (denegación de servicio con patrones). @redocly/openapi-core 1.x, que el
-# generador del SDK usa solo en desarrollo, lo llama únicamente para cabeceras de referencias remotas por URL; el
-# contrato es local, así que esa ruta no se ejecuta.
-  "@redocly/openapi-core>minimatch": "^11.0.1"
+# minimatch < 11.0.8 tiene GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 y GHSA-hqmv-qgp3-jx75. @redocly/openapi-core
+# 1.x, que el generador del SDK usa solo en desarrollo, lo llama únicamente para cabeceras de referencias remotas por URL;
+# el contrato es local, así que esa ruta no se ejecuta.
+  "@redocly/openapi-core>minimatch": "^11.0.8"
+# Dependencias transitivas con avisos publicados en 2026-11/12, fijadas en la misma versión mayor:
+# ws < 8.23.0 (GHSA-37g9-w4hg-h9qr, vía viem), cross-spawn 7 < 7.1.0 (GHSA-ghv9-86vm-4v8m y GHSA-m6qr-m48x-3xhh, vía
+# @prisma/dev) y effect <= 3.22.0 (GHSA-7589-6fvf-x4pw, vía @prisma/config).
+  "ws@^8": "^8.23.0"
+  "cross-spawn@^7": "^7.1.0"
+  "@prisma/config>effect": "^3.22.1"

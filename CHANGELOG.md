@@ -6,6 +6,30 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.19.0] - 2026-12-04
+
+### Cambiado
+
+- **La cadena es solo el registro de los contratos aprobados** ([ADR 0030](docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). El módulo de pagos (depósito en custodia, pagos del canon, mora, multas y liquidación) queda apagado por defecto y pasa a trabajo futuro. El código se conserva y se enciende con `PAGOS_HABILITADOS`, `ORACULO_PAGOS_HABILITADOS` y `API_PAGOS_HABILITADOS`:
+  - contratos: `DeployGobernanza.s.sol` ya no despliega `GuaranteeToken` ni el rol `GUARANTEE_MINTER`, y el oráculo solo puede crear, firmar, activar y terminar arriendos. Sin token, el `LeaseManager` activa sin custodiar depósito, termina sin liquidar y revierte `recordPayment`, `markDelinquent` y `settleDebt` con `PaymentsDisabled`. Nueva consulta `paymentsEnabled()`;
+  - oráculo: rechaza pagos, mora y multas con el motivo `PAGOS_DESHABILITADOS`;
+  - API: `registrarPago` y `registrarPagoMulta` responden 409 (`pagos-deshabilitados`), la vigilancia de mora no corre y cada `Contrato` informa `pagosHabilitados`;
+  - módulo React y consola: sin pagos, multas, deuda ni mora; la activación confirma la entrada en vigencia del contrato. El modo simulado vuelve a sembrar (`gobernanza.simulador.v5`) y se enciende con `VITE_PAGOS_HABILITADOS=true`;
+  - pila local: la demo termina con el contrato activo on-chain y `red.sh verificar` comprueba el modo del `LeaseManager`.
+- El hallazgo H-01 de la auditoría v0.13.0, corregido en la 0.15.0, no aplica con el módulo apagado: no hay depósito en custodia.
+
+### Seguridad
+
+- Dependencias con avisos publicados desde la 0.18.0: `react-router` 7.18.7 en la consola y el módulo React (GHSA-2rq8-3rm6-2w8f y GHSA-qhgm-jj2j-75wj), y por `overrides` `ws` ≥ 8.23.0 (vía viem), `cross-spawn` ≥ 7.1.0 y `effect` ≥ 3.22.1 (vía Prisma) y `minimatch` ≥ 11.0.8 (generador del SDK). En el motor IDP, `opentelemetry-api` 1.45.3 (GHSA-mf5v-w3w3-f6cg), y en el firmante de Vault, `go.opentelemetry.io/otel` 1.47.0 (GO-2026-6974).
+
+### Corregido
+
+- `pnpm-lock.yaml` vuelve a resolver `forge-std` por HTTPS; la 0.18.0 lo dejó por SSH y la instalación fallaba en CI.
+
+### Añadido
+
+- Pruebas del modo registro: 8 en Foundry (`LeaseManagerRegistro.t.sol`, 55 en total), el rechazo del oráculo, el flujo de la API sin pagos, el contrato sin pagos en el módulo React y el recorrido de punta a punta de la consola.
+
 ## [0.18.0] - 2026-11-14
 
 ### Añadido
@@ -482,7 +506,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.18.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.15.1...v0.16.0

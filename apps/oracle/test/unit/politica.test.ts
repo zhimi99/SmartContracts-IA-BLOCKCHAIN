@@ -30,6 +30,7 @@ const politica = new PoliticaOraculo({
   antiguedadMaximaSegundos: 3_600,
   toleranciaFuturoSegundos: 120,
   plazoRevisionSegundos: 7 * 86_400,
+  pagosHabilitados: true,
 });
 const delIdp: Firmantes = { idp: IDP };
 const revisada = (administrador = ADMIN): Firmantes => ({
@@ -224,5 +225,39 @@ describe("PoliticaOraculo.evaluarOperacion (ADR 0016)", () => {
     expect(motivo(operacion({ operacion: "LIQUIDAR_DEUDA", monto: "1" }), { arriendo }, AHORA)).toBe(
       "DECISION_REQUERIDA",
     );
+  });
+});
+
+describe("PoliticaOraculo sin módulo de pagos (ADR 0030)", () => {
+  const registro = new PoliticaOraculo({
+    firmantesAutorizados: [IDP],
+    administradoresAutorizados: [ADMIN],
+    antiguedadMaximaSegundos: 3_600,
+    toleranciaFuturoSegundos: 120,
+  });
+  const arriendo: Arriendo = { contratoId: CONTRATO, leaseId: "1", calendario: CALENDARIO };
+  const decision = { administrador: ADMIN, parametrosHash: PARAMETROS };
+  const conDecision = { decisionAdministrador: decisionArriendo() };
+
+  it.each([
+    { operacion: "REGISTRAR_PAGO", periodo: 0, pagadoEn: EMITIDO_EN },
+    { operacion: "MARCAR_MORA", periodo: 0 },
+    { operacion: "LIQUIDAR_DEUDA", monto: "1" },
+  ] as const)("rechaza $operacion con PAGOS_DESHABILITADOS, aunque traiga la decisión", (instruccion) => {
+    const solicitud = operacion(instruccion, instruccion.operacion === "MARCAR_MORA" ? {} : conDecision);
+    const rechazo = registro.evaluarOperacion(solicitud, { arriendo, decision, periodosPagados: 0 }, AHORA);
+    expect(rechazo?.motivo).toBe("PAGOS_DESHABILITADOS");
+  });
+
+  it("sigue registrando el ciclo de vida del contrato", () => {
+    expect(registro.evaluarOperacion(operacion(crear()), { arriendo: null }, AHORA)).toBeNull();
+    for (const instruccion of [
+      { operacion: "ACTIVAR" },
+      { operacion: "TERMINAR", motivo: "MUTUO_ACUERDO" },
+    ] as const) {
+      expect(
+        registro.evaluarOperacion(operacion(instruccion, conDecision), { arriendo, decision }, AHORA),
+      ).toBeNull();
+    }
   });
 });

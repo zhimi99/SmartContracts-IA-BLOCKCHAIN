@@ -560,6 +560,7 @@ contract LeaseManagerTest is BaseTest {
 
     function test_ConfiguracionDelDespliegue() public view {
         assertEq(d.guaranteeToken.decimals(), 2);
+        assertTrue(d.leaseManager.paymentsEnabled());
         assertEq(d.leaseManager.documentSchema(), d.documentSchema);
         assertEq(address(d.schemaRegistry.getSchema(d.documentSchema).resolver), address(d.resolver));
     }

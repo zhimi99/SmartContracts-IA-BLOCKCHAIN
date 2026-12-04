@@ -37,6 +37,8 @@ export interface Configuracion {
   readonly exploradorUrl?: string;
   /** Cada cuánto se buscan contratos en mora, en milisegundos; 0 la desactiva (ADR 0019). */
   readonly vigilanciaMoraMs: number;
+  /** Módulo de pagos, mora y multas (ADR 0030); apagado por defecto. */
+  readonly pagosHabilitados: boolean;
   readonly exigirMfaAdmin: boolean;
   readonly webhooksHttp: boolean;
   readonly nivelRegistro: string;
@@ -130,6 +132,7 @@ export function leerConfiguracion(env: NodeJS.ProcessEnv = process.env): Configu
     ...(leaseManager ? { leaseManager: leaseManager as Hex } : {}),
     ...(exploradorUrl ? { exploradorUrl } : {}),
     vigilanciaMoraMs: vigilanciaMora * 1000,
+    pagosHabilitados: booleano("API_PAGOS_HABILITADOS"),
     exigirMfaAdmin: booleano("API_EXIGIR_MFA_ADMIN"),
     webhooksHttp: booleano("API_WEBHOOKS_HTTP"),
     nivelRegistro: texto("API_NIVEL_REGISTRO", "info"),

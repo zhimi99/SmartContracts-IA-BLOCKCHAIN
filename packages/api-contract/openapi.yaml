@@ -11,6 +11,7 @@ info:
     - Cabecera `Idempotency-Key` obligatoria en todo `POST` (salvo `/v1/oauth/token`). Repetirla con la misma petición devuelve la respuesta guardada con `Idempotent-Replayed: true`; con otra petición responde 422, y mientras la primera sigue en curso, 409.
     - Paginación por cursor (`cursor`, `limit`).
     - Las operaciones largas (validación IA, registro on-chain) responden `202 Accepted` y notifican por webhook.
+    - Módulo de pagos (ADR 0030): por defecto la cadena es solo el registro inmutable de los documentos validados por la IA y de cada contrato aprobado (creación, firmas, activación y terminación). Los pagos del canon, la mora, las multas y la custodia del depósito están deshabilitados: `registrarPago` y `registrarPagoMulta` responden 409 con el problema `pagos-deshabilitados`, y cada contrato informa `pagosHabilitados: false`. Se encienden con `API_PAGOS_HABILITADOS`, `ORACULO_PAGOS_HABILITADOS` y un despliegue con `PAGOS_HABILITADOS=true`.
     - El tráfico entra por el API Gateway (ADR 0020): solo HTTPS y límite de peticiones por cliente, que responde 429 con `Retry-After`. El cuerpo admite hasta 1 MiB, o 16 MiB al subir un documento; si lo excede, el gateway responde 413. Mientras la API falla de forma sostenida, el gateway responde 503 durante 10 segundos.
   license:
     name: Propietario - Smartuz
@@ -30,7 +31,7 @@ tags:
   - name: Validaciones
     description: Revisión humana de casos con score intermedio.
   - name: Contratos
-    description: Contrato inteligente de arriendo, firmas, pagos y terminación.
+    description: Contrato inteligente de arriendo, firmas, activación y terminación; pagos solo con el módulo de pagos (ADR 0030).
   - name: Catalogo
     description: Inmuebles que publican los arrendadores y navegan los arrendatarios (ADR 0028).
   - name: Postulaciones
@@ -501,7 +502,7 @@ paths:
       tags: [Contratos]
       operationId: registrarPago
       summary: Registrar un pago mensual y evaluar mora
-      description: Roles permitidos - Arrendatario, Admin. El oráculo registra el pago on-chain solo con la decisión firmada de un administrador (EIP-712 DecisionArriendo, ADR 0016). El pago que informa un arrendatario queda PENDIENTE_APROBACION y aparece en solicitudesPendientes del contrato hasta que un administrador lo decide con POST /v1/solicitudes/{solicitudId}/decision (el id de la solicitud es el del pago); el que registra un administrador pasa directo a PENDIENTE_ONCHAIN. El monto debe ser el canon completo, los períodos se registran en orden y la fecha de pago no puede ser futura. El vencimiento de cada período sale del calendario fijado al crear el contrato on-chain, y la multa por mora se calcula on-chain. Con el pago registrado se notifica el webhook pago.registrado.
+      description: Roles permitidos - Arrendatario, Admin. Solo con el módulo de pagos (ADR 0030); sin él responde 409 con el problema pagos-deshabilitados. El oráculo registra el pago on-chain solo con la decisión firmada de un administrador (EIP-712 DecisionArriendo, ADR 0016). El pago que informa un arrendatario queda PENDIENTE_APROBACION y aparece en solicitudesPendientes del contrato hasta que un administrador lo decide con POST /v1/solicitudes/{solicitudId}/decision (el id de la solicitud es el del pago); el que registra un administrador pasa directo a PENDIENTE_ONCHAIN. El monto debe ser el canon completo, los períodos se registran en orden y la fecha de pago no puede ser futura. El vencimiento de cada período sale del calendario fijado al crear el contrato on-chain, y la multa por mora se calcula on-chain. Con el pago registrado se notifica el webhook pago.registrado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -536,8 +537,8 @@ paths:
     post:
       tags: [Contratos]
       operationId: activarContrato
-      summary: Activar el contrato al recibir el depósito
-      description: Roles permitidos - Admin. Requiere el contrato FIRMADO. El administrador confirma que recibió el depósito fuera del sistema; la confirmación se firma con EIP-712 (DecisionArriendo) con su cuenta custodiada, y el oráculo activa el arriendo y deja el depósito en custodia como token de garantía (ADR 0016). Responde 202; el desenlace llega por el webhook contrato.activo.
+      summary: Activar el contrato aceptado por las partes
+      description: Roles permitidos - Admin. Requiere el contrato FIRMADO. El administrador confirma fuera del sistema la entrada en vigencia del contrato (con el módulo de pagos, la recepción del depósito); la confirmación se firma con EIP-712 (DecisionArriendo) con su cuenta custodiada, y el oráculo activa el arriendo on-chain y emite su token (ADR 0016). Solo con el módulo de pagos el depósito queda en custodia como token de garantía (ADR 0030). Responde 202; el desenlace llega por el webhook contrato.activo.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -573,7 +574,7 @@ paths:
       tags: [Contratos]
       operationId: registrarPagoMulta
       summary: Registrar el pago de multas acumuladas
-      description: Roles permitidos - Arrendatario, Admin. Descuenta de la deuda por mora un pago hecho fuera del sistema. Igual que un pago mensual, el oráculo lo registra on-chain solo con la decisión firmada de un administrador (ADR 0016); el que informa un arrendatario queda en solicitudesPendientes hasta esa decisión. El monto no puede superar la deuda vigente. Con el pago registrado se notifica el webhook pago.registrado.
+      description: Roles permitidos - Arrendatario, Admin. Solo con el módulo de pagos (ADR 0030); sin él responde 409 con el problema pagos-deshabilitados. Descuenta de la deuda por mora un pago hecho fuera del sistema. Igual que un pago mensual, el oráculo lo registra on-chain solo con la decisión firmada de un administrador (ADR 0016); el que informa un arrendatario queda en solicitudesPendientes hasta esa decisión. El monto no puede superar la deuda vigente. Con el pago registrado se notifica el webhook pago.registrado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -608,8 +609,8 @@ paths:
     post:
       tags: [Contratos]
       operationId: terminarContrato
-      summary: Terminar el contrato y liquidar el depósito
-      description: Roles permitidos - Arrendador, Arrendatario, Admin. El oráculo ejecuta la terminación on-chain solo con la decisión firmada de un administrador (ADR 0016); la que solicita una parte queda en solicitudesPendientes hasta que un administrador la decide con POST /v1/solicitudes/{solicitudId}/decision. FIN_DE_PLAZO exige que haya llegado la fecha de fin. Del depósito se cobran primero el canon de los períodos vencidos e impagos según el calendario fijado on-chain y luego la deuda por multas (ADR 0026); el resto vuelve al arrendatario y lo que el depósito no cubre queda como deuda. El desenlace llega por el webhook contrato.terminado.
+      summary: Terminar el contrato
+      description: Roles permitidos - Arrendador, Arrendatario, Admin. El oráculo ejecuta la terminación on-chain solo con la decisión firmada de un administrador (ADR 0016); la que solicita una parte queda en solicitudesPendientes hasta que un administrador la decide con POST /v1/solicitudes/{solicitudId}/decision. FIN_DE_PLAZO exige que haya llegado la fecha de fin. Sin el módulo de pagos (ADR 0030) la cadena solo registra la terminación y su motivo. Con el módulo, del depósito se cobran primero el canon de los períodos vencidos e impagos según el calendario fijado on-chain y luego la deuda por multas (ADR 0026); el resto vuelve al arrendatario y lo que el depósito no cubre queda como deuda. El desenlace llega por el webhook contrato.terminado.
       parameters:
         - $ref: '#/components/parameters/ContratoId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -625,7 +626,7 @@ paths:
                   $ref: '#/components/schemas/MotivoTerminacion'
       responses:
         '202':
-          description: Terminación pendiente de aprobación o liquidación en curso
+          description: Terminación pendiente de aprobación o en registro on-chain
           content:
             application/json:
               schema:
@@ -1623,7 +1624,7 @@ components:
           description: Día del mes en que vence cada período; el primero que cae desde el inicio del período.
     Contrato:
       type: object
-      required: [id, expedienteId, estado, canonMensual, deposito, inicio, fin]
+      required: [id, expedienteId, estado, canonMensual, deposito, inicio, fin, pagosHabilitados]
       properties:
         id:
           type: string
@@ -1655,6 +1656,9 @@ components:
           description: Vencimiento de cada período, fijado on-chain al registrar el contrato (ADR 0016).
           items:
             $ref: '#/components/schemas/Vencimiento'
+        pagosHabilitados:
+          type: boolean
+          description: Si el módulo acepta pagos, mora y multas del contrato (ADR 0030). En false, el canon, el depósito y el calendario son términos del contrato registrados on-chain, pero no se registran pagos ni se custodia el depósito.
         motivoRechazo:
           type: string
           description: Por qué el oráculo rechazó registrar el contrato on-chain (solo en BORRADOR).
@@ -1673,7 +1677,7 @@ components:
               minimum: 0
             deuda:
               $ref: '#/components/schemas/Dinero'
-              description: Multas por mora pendientes. En un contrato TERMINADO, el saldo de canon impago y multas que el depósito no cubrió (ADR 0026).
+              description: Multas por mora pendientes; siempre cero sin el módulo de pagos (ADR 0030). En un contrato TERMINADO, el saldo de canon impago y multas que el depósito no cubrió (ADR 0026).
             txHash:
               type: string
               description: Transacción que registró el arriendo.
@@ -1775,11 +1779,12 @@ components:
         fechaRecepcion:
           type: string
           format: date
+          description: Fecha en que se recibió el depósito o, sin el módulo de pagos (ADR 0030), en que el contrato entra en vigencia. No puede ser futura.
         referenciaExterna:
           type: string
           minLength: 3
           maxLength: 200
-          description: Referencia de la transferencia o del recibo. Queda en la bitácora y on-chain solo viaja su hash; no debe contener datos personales.
+          description: Referencia de la transferencia, del recibo o del acta de entrega. Queda en la bitácora y on-chain solo viaja su hash; no debe contener datos personales.
     RegistrarPagoMulta:
       type: object
       required: [monto, fechaPago]

@@ -200,11 +200,11 @@ export function Ecosistema() {
               ],
               [
                 "ARRENDATARIO",
-                "Ambas partes firman. El administrador confirma el depósito y activa el arriendo.",
+                "Ambas partes firman con EIP-712 y el administrador confirma la entrada en vigencia: la cadena registra el contrato aceptado.",
               ],
               [
-                "ARRENDATARIO",
-                "Informa los pagos mensuales; el administrador los aprueba y el oráculo calcula la mora on-chain.",
+                "ADMIN",
+                "Al terminar, la cadena registra la terminación y su motivo. Los pagos quedan fuera del módulo (ADR 0030).",
               ],
               [
                 "AUDITOR",
@@ -235,7 +235,7 @@ export function Ecosistema() {
             [
               Blocks,
               "OE3 · Contratos inteligentes",
-              "Hyperledger Besu QBFT de 4 validadores, LeaseManager UUPS (ERC-5192), EAS con resolver del oráculo y token de garantía ERC-20.",
+              "Hyperledger Besu QBFT de 4 validadores, LeaseManager UUPS (ERC-5192) como registro de contratos y EAS con resolver del oráculo. El token de garantía queda como trabajo futuro.",
             ],
             [
               ShieldCheck,

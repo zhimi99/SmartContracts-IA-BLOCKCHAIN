@@ -33,6 +33,11 @@ export const configuracion = {
     : env.VITE_DEMO === "1"
       ? "memoria"
       : "navegador") as "navegador" | "memoria",
+  /**
+   * Módulo de pagos del simulador (ADR 0030); apagado por defecto, como en la API. En modo local lo decide la API
+   * con `API_PAGOS_HABILITADOS`, y la consola lo lee de cada contrato.
+   */
+  pagosHabilitados: env.VITE_PAGOS_HABILITADOS === "true",
   /** Milisegundos por paso del simulador (IA y oráculo). */
   retardoSimuladorMs: Number(env.VITE_SIMULADOR_RETARDO_MS ?? 1500),
 };

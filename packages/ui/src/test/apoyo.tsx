@@ -160,6 +160,8 @@ export const CONTRATO = {
     { periodo: "2026-11", vence: "2026-11-05" },
     { periodo: "2026-12", vence: "2026-12-05" },
   ],
+  // Las pruebas de pagos y multas lo encienden; las del registro sin pagos (ADR 0030) lo apagan.
+  pagosHabilitados: true,
   onChain: {
     leaseAddress: `0x${"c".repeat(40)}`,
     tokenId: "7",
