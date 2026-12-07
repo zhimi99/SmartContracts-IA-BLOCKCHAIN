@@ -18,6 +18,10 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
   - la consola de demostración quita los textos de pagos del ecosistema y del panel de evidencia.
 - El nivel `MEDIO` del puntaje BEMANI se muestra como «Con condiciones», y las sugerencias proponen un garante, sin depósito adicional.
 
+### Seguridad
+
+- `filelock` 4.3.3 en el motor IDP y en el laboratorio `idp-ml`: corrige 30 avisos publicados desde la 0.19.0 (OSV-Scanner). El workflow «Seguridad» imprime ahora el informe también en el registro del job.
+
 ## [0.19.0] - 2026-12-04
 
 ### Cambiado
