@@ -65,7 +65,7 @@ export const EVIDENCIA: readonly GrupoEvidencia[] = [
       {
         valor: "0,4 %",
         etiqueta: "Falsas alarmas por campo",
-        detalle: "2 de 486 campos sobre Tesseract; antes 3,3 %",
+        detalle: "2 de 486 valores sobre Tesseract; antes 3,3 % (16 de 486)",
       },
       {
         valor: "100 %",
@@ -75,12 +75,13 @@ export const EVIDENCIA: readonly GrupoEvidencia[] = [
       {
         valor: "95,7 %",
         etiqueta: "Documentos válidos aprobados sin revisión",
-        detalle: "Igual que la v2; el modelo desde cero bajaba a 80,4 %",
+        detalle: "44 de 46 válidos sin alterar, igual que la v2; el modelo desde cero bajaba a 80,4 %",
       },
       {
-        valor: "69,2 %",
+        valor: "72 %",
         etiqueta: "Fraudes detectados de punta a punta",
-        detalle: "Documentos alterados; el forense de imagen es el siguiente frente de mejora",
+        detalle:
+          "18 de 25 en la partición de prueba; 69,2 % (9 de 13) en la corrida con alucinaciones simuladas",
         tono: "limite",
       },
     ],

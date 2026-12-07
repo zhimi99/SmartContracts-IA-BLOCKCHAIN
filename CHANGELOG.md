@@ -16,6 +16,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
   - el formulario de contrato y la publicación de inmuebles no piden depósito; envían cero y fijan los períodos desde el día de inicio;
   - la ficha del inmueble no muestra el depósito;
   - la consola de demostración quita los textos de pagos del ecosistema y del panel de evidencia.
+- Panel de evidencia: la detección de fraude de punta a punta muestra el 72 % (18 de 25) de la partición de prueba, como la tesis, y deja el 69,2 % (9 de 13) como la corrida con alucinaciones simuladas. Los indicadores muestran sus denominadores.
 - El nivel `MEDIO` del puntaje BEMANI se muestra como «Con condiciones», y las sugerencias proponen un garante, sin depósito adicional.
 
 ### Seguridad
