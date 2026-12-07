@@ -158,7 +158,7 @@ test("publica un inmueble, recibe una postulación y decide con el puntaje BEMAN
   await publicar.getByLabel("Descripción").fill("Dos habitaciones, balcón y parqueadero cubierto.");
   await publicar.getByLabel("Sector o torre").fill("BEMANI · Torre E2E");
   await publicar.getByLabel("Canon mensual (USD)").fill("420.00");
-  await publicar.getByLabel("Depósito (USD)").fill("420.00");
+  await expect(publicar.getByLabel("Depósito (USD)")).toHaveCount(0);
   await publicar.getByRole("button", { name: "Publicar" }).click();
   await expect(page.getByRole("heading", { name: titulo })).toBeVisible();
   const urlInmueble = page.url();
@@ -335,7 +335,8 @@ test("siembra un historial de prueba que no pasa de diez registros por listado",
   await expect(page.getByText("En vigencia, token emitido")).toBeVisible();
   await expect(page.getByText(/Registro inmutable del contrato aprobado/)).toBeVisible();
   await expect(page.getByText("En mora")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Calendario" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Calendario" })).toHaveCount(0);
+  await expect(page.getByText("Depósito", { exact: true })).toHaveCount(0);
 
   // La bitácora trae diez hitos con fechas pasadas, encadenados desde el primero.
   await page.getByRole("link", { name: "Auditoría" }).click();

@@ -37,6 +37,8 @@ jobs:
             --format markdown > osv-dependencias.md \
             || estado=$?
           cat osv-dependencias.md >> "$GITHUB_STEP_SUMMARY"
+          # También en el registro del job, para leer el hallazgo sin abrir el resumen.
+          cat osv-dependencias.md
           exit "${estado:-0}"
 
   imagenes:

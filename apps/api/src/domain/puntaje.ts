@@ -134,7 +134,7 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
   } else if (verificacion === "COMPLETA" && nivel === "MEDIO") {
     sugerencias.push({
       tipo: "ACCION",
-      mensaje: "Perfil aceptable con garantías: considere pedir un garante o un depósito adicional.",
+      mensaje: "Perfil aceptable con condiciones: considere pedir un garante.",
     });
   } else if (verificacion === "COMPLETA") {
     sugerencias.push({
@@ -278,7 +278,7 @@ function componenteCapacidad(
   } else if (relacion <= maximo) {
     sugerencias.push({
       tipo: "ACCION",
-      mensaje: `${texto}: considere pedir un garante o un depósito de dos meses.`,
+      mensaje: `${texto}: considere pedir un garante.`,
     });
   } else {
     sugerencias.push({

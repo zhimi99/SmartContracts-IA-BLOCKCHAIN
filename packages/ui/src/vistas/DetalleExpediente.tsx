@@ -788,6 +788,7 @@ function SeccionContrato({ expediente }: { readonly expediente: Expediente }) {
 
 function FormularioContrato({ expedienteId }: { readonly expedienteId: string }) {
   const generar = useGenerarContrato(expedienteId);
+  const { pagosHabilitados } = useGobernanza();
   const navegar = useNavigate();
   const rutas = useRutas();
   const inicioPorOmision = hoy();
@@ -799,19 +800,19 @@ function FormularioContrato({ expedienteId }: { readonly expedienteId: string })
   const valido =
     esMonto(canon) &&
     Number(canon) > 0 &&
-    esMonto(deposito) &&
+    (!pagosHabilitados || esMonto(deposito)) &&
     fin > inicio &&
-    Number(dia) >= 1 &&
-    Number(dia) <= 28;
+    (!pagosHabilitados || (Number(dia) >= 1 && Number(dia) <= 28));
   const enviar = (e: FormEvent) => {
     e.preventDefault();
     generar.mutate(
       {
         canonMensual: { monto: canon.trim(), moneda: "USD" },
-        deposito: { monto: deposito.trim(), moneda: "USD" },
+        // Sin el módulo de pagos (ADR 0030) no hay depósito: el contrato fija sus períodos desde el día de inicio.
+        deposito: { monto: pagosHabilitados ? deposito.trim() : "0.00", moneda: "USD" },
         inicio,
         fin,
-        diaDePago: Number(dia),
+        diaDePago: pagosHabilitados ? Number(dia) : Math.min(Number(inicio.slice(8, 10)), 28),
       },
       { onSuccess: (contrato) => navegar(rutas.contrato(contrato.id)) },
     );
@@ -819,8 +820,9 @@ function FormularioContrato({ expedienteId }: { readonly expedienteId: string })
   return (
     <form onSubmit={enviar} className="space-y-3">
       <p className="text-sm text-slate-600">
-        El expediente está aprobado. La API fija el calendario con la política vigente y el oráculo registra
-        el arriendo on-chain.
+        {pagosHabilitados
+          ? "El expediente está aprobado. La API fija el calendario con la política vigente y el oráculo registra el arriendo on-chain."
+          : "El expediente está aprobado. El oráculo registra el contrato on-chain con sus términos, y luego lo firman ambas partes."}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Canon mensual (USD)">
@@ -828,34 +830,38 @@ function FormularioContrato({ expedienteId }: { readonly expedienteId: string })
             <input {...p} inputMode="decimal" value={canon} onChange={(e) => setCanon(e.target.value)} />
           )}
         </Campo>
-        <Campo etiqueta="Depósito (USD)">
-          {(p) => (
-            <input
-              {...p}
-              inputMode="decimal"
-              value={deposito}
-              onChange={(e) => setDeposito(e.target.value)}
-            />
-          )}
-        </Campo>
+        {pagosHabilitados && (
+          <Campo etiqueta="Depósito (USD)">
+            {(p) => (
+              <input
+                {...p}
+                inputMode="decimal"
+                value={deposito}
+                onChange={(e) => setDeposito(e.target.value)}
+              />
+            )}
+          </Campo>
+        )}
         <Campo etiqueta="Inicio">
           {(p) => <input {...p} type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} />}
         </Campo>
         <Campo etiqueta="Fin">
           {(p) => <input {...p} type="date" value={fin} onChange={(e) => setFin(e.target.value)} />}
         </Campo>
-        <Campo etiqueta="Día de pago (1 a 28)">
-          {(p) => (
-            <input
-              {...p}
-              type="number"
-              min={1}
-              max={28}
-              value={dia}
-              onChange={(e) => setDia(e.target.value)}
-            />
-          )}
-        </Campo>
+        {pagosHabilitados && (
+          <Campo etiqueta="Día de pago (1 a 28)">
+            {(p) => (
+              <input
+                {...p}
+                type="number"
+                min={1}
+                max={28}
+                value={dia}
+                onChange={(e) => setDia(e.target.value)}
+              />
+            )}
+          </Campo>
+        )}
       </div>
       <AvisoError error={generar.error} />
       <Boton

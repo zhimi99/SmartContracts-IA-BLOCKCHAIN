@@ -69,3 +69,7 @@ H-01 (el depósito no cubría el canon impago al terminar) se corrigió en la v0
   - Se agregan pruebas del rechazo `PAGOS_DESHABILITADOS` en el oráculo, del 409 y de la vigilancia de mora apagada en la API, y del contrato sin pagos en el módulo React y en la prueba de punta a punta de la consola.
 - El mensaje interno `oraculo.resultado-operacion` admite el motivo `PAGOS_DESHABILITADOS`, y el esquema `Contrato` de la API agrega `pagosHabilitados`. Ambos cambios son aditivos.
 - La consola en modo simulado vuelve a sembrar (`gobernanza.simulador.v5`). Sin pagos, `bemani-torre-c-305` queda activo en lugar de en mora.
+
+## Actualización (2026-12-07, v0.20.0)
+
+Con el módulo de pagos apagado, la interfaz tampoco muestra depósito, día de pago ni calendario de vencimientos, y los formularios no los piden: el contrato envía un depósito de cero y fija sus períodos desde el día de inicio. El contrato de la API no cambia; los campos siguen siendo obligatorios para que el módulo de pagos pueda encenderse sin migraciones. El módulo React recibe la propiedad `pagosHabilitados`, apagada por omisión.

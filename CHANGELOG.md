@@ -6,6 +6,23 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+## [0.20.0] - 2026-12-07
+
+### Cambiado
+
+- **Consola con identidad propia**: se quitan el logotipo y las menciones de Smartuz de la barra lateral, del ingreso, del título y del favicon. La consola usa un emblema propio del módulo (`Emblema.tsx`, `favicon.svg`).
+- **Sin depósito ni vencimientos en la interfaz con el módulo de pagos apagado** ([ADR 0030](docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md)). El módulo React recibe `pagosHabilitados` (apagado por omisión):
+  - el detalle del contrato ya no muestra depósito, día de pago ni calendario;
+  - el formulario de contrato y la publicación de inmuebles no piden depósito; envían cero y fijan los períodos desde el día de inicio;
+  - la ficha del inmueble no muestra el depósito;
+  - la consola de demostración quita los textos de pagos del ecosistema y del panel de evidencia.
+- Panel de evidencia: la detección de fraude de punta a punta muestra el 72 % (18 de 25) de la partición de prueba, como la tesis, y deja el 69,2 % (9 de 13) como la corrida con alucinaciones simuladas. Los indicadores muestran sus denominadores.
+- El nivel `MEDIO` del puntaje BEMANI se muestra como «Con condiciones», y las sugerencias proponen un garante, sin depósito adicional.
+
+### Seguridad
+
+- `filelock` 4.3.3 en el motor IDP y en el laboratorio `idp-ml`: corrige 30 avisos publicados desde la 0.19.0 (OSV-Scanner). El workflow «Seguridad» imprime ahora el informe también en el registro del job.
+
 ## [0.19.0] - 2026-12-04
 
 ### Cambiado
@@ -506,7 +523,8 @@ Arquitectura y gobernanza (OE1).
 - Contrato de API v1: OpenAPI 3.1 validado con Redocly y JSON Schema de los eventos de webhook, con pruebas.
 - Docker Compose local (PostgreSQL y Redis) y CI en GitHub Actions.
 
-[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.19.0...HEAD
+[Sin publicar]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/zhimi99/SmartContracts-IA-BLOCKCHAIN/compare/v0.16.0...v0.17.0

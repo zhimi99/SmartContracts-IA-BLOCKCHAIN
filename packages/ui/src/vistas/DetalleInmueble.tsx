@@ -29,7 +29,7 @@ import { Caracteristicas } from "./Catalogo";
 /** Ficha del inmueble: el arrendatario postula; su arrendador y la supervisión ven a los postulantes. */
 export function DetalleInmueble() {
   const { inmuebleId = "" } = useParams();
-  const { usuario } = useGobernanza();
+  const { usuario, pagosHabilitados } = useGobernanza();
   const rutas = useRutas();
   const consulta = useInmueble(inmuebleId);
   if (consulta.isPending) return <Cargando texto="Cargando inmueble…" />;
@@ -60,7 +60,9 @@ export function DetalleInmueble() {
             </div>
             <div className="text-right">
               <p className="text-2xl font-semibold text-slate-900">{formatearDinero(i.canonMensual)}</p>
-              <p className="text-xs text-slate-500">al mes · depósito {formatearDinero(i.deposito)}</p>
+              <p className="text-xs text-slate-500">
+                al mes{pagosHabilitados ? ` · depósito ${formatearDinero(i.deposito)}` : ""}
+              </p>
             </div>
           </div>
           <Caracteristicas inmueble={i} />

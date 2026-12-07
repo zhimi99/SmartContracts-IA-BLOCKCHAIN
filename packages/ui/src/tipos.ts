@@ -37,4 +37,9 @@ export interface ConfiguracionGobernanza {
   readonly directorio?: (texto: string) => Promise<readonly EntradaDirectorio[]>;
   /** Milisegundos entre consultas mientras una operación asíncrona (IA u oráculo) sigue en curso. */
   readonly intervaloSeguimientoMs?: number;
+  /**
+   * Módulo de pagos (ADR 0030). Apagado por omisión: la cadena es solo el registro del contrato aprobado y la
+   * interfaz no muestra depósito, día de pago ni vencimientos.
+   */
+  readonly pagosHabilitados?: boolean;
 }

@@ -16,6 +16,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { NavLink } from "react-router";
 import { useSesion } from "../sesion/sesion";
+import { Emblema } from "./Emblema";
 
 interface Enlace {
   readonly a: string;
@@ -105,18 +106,12 @@ export function Marco({ children }: { readonly children: ReactNode }) {
 export function Marca({ compacta = false }: { readonly compacta?: boolean }) {
   return (
     <div className={`flex items-center gap-3 ${compacta ? "" : "border-b border-white/10 px-5 py-5"}`}>
-      <img
-        src={`${import.meta.env.BASE_URL}smartuz-logo.webp`}
-        alt="Smartuz Digital Transformation"
-        className="size-12 rounded-lg object-cover ring-1 ring-white/10"
-      />
+      <Emblema />
       <div className="min-w-0">
         <p className={`text-sm font-semibold ${compacta ? "text-slate-900" : "text-white"}`}>
           Gobernanza BEMANI
         </p>
-        <p className={`text-xs ${compacta ? "text-slate-500" : "text-slate-400"}`}>
-          IA + Blockchain · Smartuz
-        </p>
+        <p className={`text-xs ${compacta ? "text-slate-500" : "text-slate-400"}`}>IA + Blockchain</p>
       </div>
     </div>
   );
@@ -172,9 +167,6 @@ function Usuario() {
         </select>
         {error && <p className="mt-1 text-xs text-rose-300">{error}</p>}
       </div>
-      <p className="text-[11px] leading-snug text-slate-500">
-        Desarrollado por Smartuz, socio de desarrollo del software.
-      </p>
     </div>
   );
 }

@@ -22,6 +22,8 @@ interface ValorContexto {
   readonly seguimientoHasta: number;
   /** Pide consultar seguido durante `ms` para reflejar el desenlace de una operación asíncrona. */
   readonly seguir: (ms?: number) => void;
+  /** Módulo de pagos (ADR 0030); apagado por omisión. */
+  readonly pagosHabilitados: boolean;
 }
 
 const Contexto = createContext<ValorContexto | null>(null);
@@ -70,6 +72,7 @@ export function ProveedorGobernanza({ children, queryClient, ...config }: Propie
       intervaloSeguimientoMs: config.intervaloSeguimientoMs ?? 2_000,
       seguimientoHasta,
       seguir,
+      pagosHabilitados: config.pagosHabilitados === true,
     }),
     [
       api,
@@ -79,6 +82,7 @@ export function ProveedorGobernanza({ children, queryClient, ...config }: Propie
       config.intervaloSeguimientoMs,
       seguimientoHasta,
       seguir,
+      config.pagosHabilitados,
     ],
   );
   return (

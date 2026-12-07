@@ -120,7 +120,8 @@ describe("catálogo de inmuebles", () => {
     await userEvent.selectOptions(within(dialogo).getByLabelText("Tipo"), "SUITE");
     await userEvent.type(within(dialogo).getByLabelText("Sector o torre"), "BEMANI · Torre B");
     await userEvent.type(within(dialogo).getByLabelText("Canon mensual (USD)"), "380.00");
-    await userEvent.type(within(dialogo).getByLabelText("Depósito (USD)"), "380.00");
+    // Sin el módulo de pagos (ADR 0030) el formulario no pide depósito y envía cero.
+    expect(within(dialogo).queryByLabelText("Depósito (USD)")).not.toBeInTheDocument();
     await userEvent.click(within(dialogo).getByLabelText("Amoblado"));
     await userEvent.click(within(dialogo).getByLabelText("Admite mascotas"));
     await userEvent.click(publicar);
@@ -131,6 +132,7 @@ describe("catálogo de inmuebles", () => {
       anunciante: "Administración Torre B",
       tipo: "SUITE",
       canonMensual: { monto: "380.00", moneda: "USD" },
+      deposito: { monto: "0.00", moneda: "USD" },
       amoblado: true,
       admiteMascotas: true,
     });

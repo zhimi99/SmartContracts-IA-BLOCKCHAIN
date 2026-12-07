@@ -67,6 +67,7 @@ export function App() {
           path="/gobernanza/*"
           element={
             <ModuloGobernanza
+              pagosHabilitados={configuracion.pagosHabilitados}
               navegacion={false}
               api={{
                 baseUrl: configuracion.apiUrl,
