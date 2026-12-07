@@ -193,7 +193,7 @@ describe("puntaje BEMANI", () => {
       entrada({ ingresoDeclarado: 100_000n, ingresoVerificado: 100_000n, ocupantes: 4, mascotas: true }),
     );
     expect(medio.nivel).toBe("MEDIO");
-    expect(medio.sugerencias.some((s) => s.mensaje.startsWith("Perfil aceptable con garantías"))).toBe(true);
+    expect(medio.sugerencias.some((s) => s.mensaje.startsWith("Perfil aceptable con condiciones"))).toBe(true);
     const bajo = calcularPuntaje(
       entrada({
         ingresoDeclarado: 120_000n,

@@ -262,6 +262,7 @@ function DialogoPublicar({
   readonly alCerrar: () => void;
 }) {
   const [f, setF] = useState(VACIO);
+  const { pagosHabilitados } = useGobernanza();
   const publicar = usePublicarInmueble();
   const navegar = useNavigate();
   const rutas = useRutas();
@@ -273,7 +274,7 @@ function DialogoPublicar({
     f.sector.trim().length >= 2 &&
     esMonto(f.canon) &&
     Number(f.canon) > 0 &&
-    esMonto(f.deposito);
+    (!pagosHabilitados || esMonto(f.deposito));
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
@@ -286,7 +287,7 @@ function DialogoPublicar({
       sector: f.sector.trim(),
       ciudad: f.ciudad.trim(),
       canonMensual: { monto: f.canon.trim(), moneda: "USD" },
-      deposito: { monto: f.deposito.trim(), moneda: "USD" },
+      deposito: { monto: pagosHabilitados ? f.deposito.trim() : "0.00", moneda: "USD" },
       habitaciones: Number(f.habitaciones),
       banos: Number(f.banos),
       areaM2: Number(f.areaM2),
@@ -438,18 +439,20 @@ function DialogoPublicar({
               />
             )}
           </Campo>
-          <Campo etiqueta="Depósito (USD)">
-            {(p) => (
-              <input
-                {...p}
-                required
-                inputMode="decimal"
-                value={f.deposito}
-                onChange={(e) => cambiar("deposito", e.target.value)}
-                placeholder="900.00"
-              />
-            )}
-          </Campo>
+          {pagosHabilitados && (
+            <Campo etiqueta="Depósito (USD)">
+              {(p) => (
+                <input
+                  {...p}
+                  required
+                  inputMode="decimal"
+                  value={f.deposito}
+                  onChange={(e) => cambiar("deposito", e.target.value)}
+                  placeholder="900.00"
+                />
+              )}
+            </Campo>
+          )}
           <Campo etiqueta="Disponible desde">
             {(p) => (
               <input

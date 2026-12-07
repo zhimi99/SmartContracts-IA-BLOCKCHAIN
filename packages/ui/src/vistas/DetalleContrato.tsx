@@ -137,9 +137,7 @@ function ContenidoContrato({ contrato }: { readonly contrato: Contrato }) {
                 cargando={pagos.isPending}
                 error={pagos.error}
               />
-            ) : (
-              <Calendario contrato={contrato} />
-            ))}
+            ) : null)}
         </div>
         <div className="space-y-6">
           <Terminos contrato={contrato} />
@@ -156,10 +154,10 @@ function Terminos({ contrato }: { readonly contrato: Contrato }) {
     <Tarjeta titulo="Términos" icono={<CalendarDays className="size-5" />}>
       <dl className="grid grid-cols-2 gap-4">
         <Dato etiqueta="Canon mensual">{formatearDinero(contrato.canonMensual)}</Dato>
-        <Dato etiqueta="Depósito">{formatearDinero(contrato.deposito)}</Dato>
+        {contrato.pagosHabilitados && <Dato etiqueta="Depósito">{formatearDinero(contrato.deposito)}</Dato>}
         <Dato etiqueta="Inicio">{formatearFecha(contrato.inicio)}</Dato>
         <Dato etiqueta="Fin">{formatearFecha(contrato.fin)}</Dato>
-        <Dato etiqueta="Día de pago">{contrato.diaDePago ?? "—"}</Dato>
+        {contrato.pagosHabilitados && <Dato etiqueta="Día de pago">{contrato.diaDePago ?? "—"}</Dato>}
         <Dato etiqueta="Política">v{contrato.politicaVersion ?? "—"}</Dato>
       </dl>
     </Tarjeta>
@@ -208,7 +206,7 @@ function OnChain({ contrato }: { readonly contrato: Contrato }) {
             </div>
           ) : (
             <Dato etiqueta="Uso de la cadena">
-              Registro inmutable del contrato aprobado. Sin pagos ni custodia de depósito.
+              Registro inmutable del contrato aprobado, con sus términos y las firmas de ambas partes.
             </Dato>
           )}
         </dl>
@@ -715,26 +713,6 @@ function DialogoSolicitud({
         </div>
       </form>
     </Dialogo>
-  );
-}
-
-/** Vencimientos acordados, sin pagos: el módulo de pagos está apagado (ADR 0030). */
-function Calendario({ contrato }: { readonly contrato: Contrato }) {
-  return (
-    <Tarjeta
-      titulo="Calendario"
-      icono={<CalendarDays className="size-5" />}
-      descripcion="Vencimientos acordados y fijados on-chain al registrar el contrato. Los pagos se gestionan fuera del módulo (ADR 0030)."
-    >
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {(contrato.calendario ?? []).map((v) => (
-          <li key={v.periodo} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
-            <span className="font-medium text-slate-900">{v.periodo}</span>
-            <span className="block text-xs text-slate-500">vence {formatearFecha(v.vence)}</span>
-          </li>
-        ))}
-      </ul>
-    </Tarjeta>
   );
 }
 

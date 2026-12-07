@@ -157,7 +157,7 @@ export const ESTADOS_POSTULACION: Readonly<Record<EstadoPostulacion, string>> = 
 
 export const NIVELES_PUNTAJE: Readonly<Record<PuntajeBemani["nivel"], string>> = {
   ALTO: "Recomendado",
-  MEDIO: "Con garantías",
+  MEDIO: "Con condiciones",
   BAJO: "No recomendado",
 };
 

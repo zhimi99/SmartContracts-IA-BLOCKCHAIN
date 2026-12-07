@@ -40,7 +40,7 @@ const PRUEBAS: Fuente = {
 };
 const CAMBIOS: Fuente = { texto: "Registro de cambios", url: `${REPO}/CHANGELOG.md` };
 const ADR_0030: Fuente = {
-  texto: "ADR 0030: la cadena como registro de contratos; pagos como trabajo futuro",
+  texto: "ADR 0030: la cadena como registro inmutable de contratos",
   url: `${REPO}/docs/adr/0030-cadena-como-registro-y-pagos-como-trabajo-futuro.md`,
 };
 
@@ -92,12 +92,12 @@ export const EVIDENCIA: readonly GrupoEvidencia[] = [
     objetivo: "OE3",
     titulo: "Contratos inteligentes en Hyperledger Besu",
     resumen:
-      "La cadena es el registro inmutable de cada documento validado por la IA y de cada contrato aprobado: creación, firmas de ambas partes, activación y terminación, cubiertos por pruebas y revisados con análisis estático. Desde la v0.19.0 el módulo de pagos (depósito, pagos, mora y multas) queda apagado y pasa a trabajo futuro; su código y sus pruebas se conservan.",
+      "La cadena es el registro inmutable de cada documento validado por la IA y de cada contrato aprobado: creación, firmas de ambas partes, activación y terminación, cubiertos por pruebas y revisados con análisis estático.",
     indicadores: [
       {
         valor: "55",
         etiqueta: "Pruebas de los contratos",
-        detalle: "Unitarias, de fuzz e invariantes con Foundry; 8 del modo registro (v0.19.0)",
+        detalle: "Unitarias, de fuzz e invariantes con Foundry",
       },
       {
         valor: "99 %",

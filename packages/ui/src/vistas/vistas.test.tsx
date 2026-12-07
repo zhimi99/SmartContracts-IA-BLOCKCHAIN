@@ -271,8 +271,10 @@ describe("contrato sin módulo de pagos (ADR 0030)", () => {
 
   it("no ofrece pagos ni multas y muestra la cadena como registro", async () => {
     const api = montarRegistro(registro("ACTIVO"));
-    expect(await screen.findByText("Calendario")).toBeInTheDocument();
-    expect(screen.getByText(/Registro inmutable del contrato aprobado/)).toBeInTheDocument();
+    expect(await screen.findByText(/Registro inmutable del contrato aprobado/)).toBeInTheDocument();
+    expect(screen.queryByText("Calendario")).not.toBeInTheDocument();
+    expect(screen.queryByText("Depósito")).not.toBeInTheDocument();
+    expect(screen.queryByText("Día de pago")).not.toBeInTheDocument();
     expect(screen.getByText("En vigencia, token emitido")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar pago" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pagar multas" })).not.toBeInTheDocument();

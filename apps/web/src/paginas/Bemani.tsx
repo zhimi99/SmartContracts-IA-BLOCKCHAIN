@@ -108,6 +108,7 @@ export function Bemani() {
       <Routes>
         <Route path="/gobernanza/*" element={
           <ModuloGobernanza
+pagosHabilitados={configuracion.pagosHabilitados}
             api={{ baseUrl, obtenerToken }}
             usuario={{ id, rol: jwt.gobernanza_role }}
           />

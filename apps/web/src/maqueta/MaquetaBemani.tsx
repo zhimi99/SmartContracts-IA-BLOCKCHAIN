@@ -7,6 +7,7 @@ import {
 import { Building2, Home, KeyRound, Megaphone, ShieldOff } from "lucide-react";
 import { useState } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { configuracion } from "../configuracion";
 import { USUARIOS_SIMULADOS } from "../simulador/estado";
 
 /**
@@ -146,6 +147,7 @@ export function MaquetaBemani(props: PropiedadesMaqueta) {
                     path="/gobernanza/*"
                     element={
                       <ModuloGobernanza
+                        pagosHabilitados={configuracion.pagosHabilitados}
                         api={{
                           baseUrl: props.baseUrl,
                           obtenerToken,
