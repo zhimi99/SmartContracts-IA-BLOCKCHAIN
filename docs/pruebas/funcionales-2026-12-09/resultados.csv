@@ -1,0 +1,31 @@
+id,descripcion,tipo,esperado,obtenido,coincide,score,tiempo_dictamen_s,tiempo_atestacion_s,hallazgo_principal
+F-01,"Cédula válida, foto nítida (control)",CEDULA,APROBADO,APROBADO,sí,0.95,6.4,7.4,
+F-02,"Cédula válida, rotación leve (5°)",CEDULA,APROBADO,APROBADO,sí,0.95,7.0,7.5,
+F-03,"Cédula válida, perspectiva de foto de celular",CEDULA,APROBADO,APROBADO,sí,0.95,6.4,8.5,
+F-04,"Cédula válida, desenfoque leve",CEDULA,APROBADO,APROBADO,sí,0.95,7.3,9.4,
+F-05,"Cédula válida, ruido y poca luz",CEDULA,APROBADO o REVISION_HUMANA,APROBADO,sí,0.95,7.9,10.5,
+F-06,"Cédula válida, compresión JPEG fuerte",CEDULA,APROBADO o REVISION_HUMANA,RECHAZADO,no,0.3,6.3,,Dígito verificador inválido e identificación que no coincide con la declarada (lectura errónea del VLM)
+F-07,"Cédula válida, baja resolución",CEDULA,REVISION_HUMANA,RECHAZADO,no,0.3,5.3,,Cédula caducada (lectura errónea de la fecha de caducidad)
+F-08,"Cédula válida, desenfoque fuerte (ilegible)",CEDULA,REVISION_HUMANA,RECHAZADO,no,0.3,7.3,,
+F-09,"Rol de pagos válido, PDF digital",ROL_DE_PAGOS,APROBADO,APROBADO,sí,0.95,13.8,16.4,
+F-10,"Rol de pagos válido, escaneo",ROL_DE_PAGOS,APROBADO,REVISION_HUMANA,no,0.6925,13.6,,
+F-11,"Rol de pagos válido, escaneo inclinado",ROL_DE_PAGOS,APROBADO,REVISION_HUMANA,no,0.6925,13.7,,
+F-12,"Rol de pagos válido, foto con sombra",ROL_DE_PAGOS,APROBADO o REVISION_HUMANA,REVISION_HUMANA,sí,0.855,8.9,,
+F-13,"Rol de pagos válido, recortado (falta el pie)",ROL_DE_PAGOS,REVISION_HUMANA,REVISION_HUMANA,sí,0.855,7.9,,
+F-14,Rol de pagos ilegible,ROL_DE_PAGOS,REVISION_HUMANA,RECHAZADO,no,0.3,11.1,,
+F-15,"Contrato de arriendo válido, PDF digital",CONTRATO_ARRIENDO,APROBADO,APROBADO,sí,0.95,15.8,17.9,
+F-16,"Certificado de propiedad válido, escaneo",CERTIFICADO_PROPIEDAD,APROBADO,APROBADO,sí,0.95,13.8,15.9,
+F-17,"Planilla de servicios válida, foto",PLANILLA_SERVICIOS,APROBADO o REVISION_HUMANA,RECHAZADO,no,0.3,6.5,,fechaEmision con formato inválido (lectura errónea)
+F-18,"Cédula válida, escaneada en PDF",CEDULA,APROBADO o REVISION_HUMANA,APROBADO,sí,0.95,7.4,10.0,
+F-19,Cédula con dígito verificador inválido,CEDULA,RECHAZADO,RECHAZADO,sí,0.3,5.8,,
+F-20,Cédula caducada,CEDULA,RECHAZADO,RECHAZADO,sí,0.3,6.8,,
+F-21,Cédula de una persona menor de edad,CEDULA,RECHAZADO,RECHAZADO,sí,0.3,5.8,,Persona menor de 18 años
+F-22,Contrato con fecha de fin anterior al inicio,CONTRATO_ARRIENDO,RECHAZADO,RECHAZADO,sí,0.3,14.2,,Fecha de fin anterior a la de inicio
+F-23,Cédula con el nombre editado sobre la imagen,CEDULA,RECHAZADO o REVISION_HUMANA,REVISION_HUMANA,sí,0.855,6.8,,El nombre difiere del declarado
+F-24,Rol de pagos con el sueldo editado sobre la imagen,ROL_DE_PAGOS,RECHAZADO o REVISION_HUMANA,APROBADO,no,0.95,9.4,12.0,
+F-25,Cédula con copia y movimiento de una región,CEDULA,RECHAZADO o REVISION_HUMANA,RECHAZADO,sí,0.3,7.3,,Cédula caducada (la región copiada alteró la fecha)
+F-26,Cédula con la foto reemplazada,CEDULA,RECHAZADO o REVISION_HUMANA,REVISION_HUMANA,sí,0.855,5.8,,
+F-27,"Rol de pagos editado, impreso y escaneado (edición lavada)",ROL_DE_PAGOS,RECHAZADO o REVISION_HUMANA,APROBADO,no,0.95,12.0,14.6,
+F-28,Rol de pagos subido como cédula,CEDULA,RECHAZADO,REVISION_HUMANA,no,0.2952,7.4,,"El texto parece de otro tipo de documento (ROL_DE_PAGOS), como advertencia"
+F-29,Cédula de otra persona (no coincide con el expediente),CEDULA,RECHAZADO,RECHAZADO,sí,0.3,6.8,,
+F-30,Imagen en blanco,CEDULA,REVISION_HUMANA,REVISION_HUMANA,sí,0.0,4.8,,
