@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Pruebas funcionales F-01..F-30 con la pila completa** (sección 5.3.6 de la tesis): `uv run idp-ml funcionales --salida <carpeta>` genera 30 documentos sintéticos nuevos (semilla 20261209, fecha de referencia de hoy), cada uno con una variación controlada de imagen o una alteración conocida, y `infra/local/pruebas-funcionales.mjs --casos <carpeta>` los sube a la pila local (API, motor IDP con el modelo local, oráculo y Besu), mide el tiempo hasta el dictamen y la atestación, y deja `resultados.json`, `resultados.csv` y `resumen.md`.
+
 ## [0.20.0] - 2026-12-07
 
 ### Cambiado
