@@ -19,6 +19,13 @@ def main(argv: list[str] | None = None) -> None:
     gen.add_argument("--semilla", type=int, default=20261030)
     gen.add_argument("--referencia", type=date.fromisoformat, default=date(2026, 11, 15))
 
+    fun = sub.add_parser("funcionales", help="Genera los 30 documentos de las pruebas funcionales F-01..F-30")
+    fun.add_argument("--salida", type=Path, required=True)
+    fun.add_argument("--semilla", type=int, default=20261209)
+    fun.add_argument(
+        "--referencia", type=date.fromisoformat, default=None, help="Por defecto, la fecha de hoy"
+    )
+
     def comunes(p: argparse.ArgumentParser) -> None:
         p.add_argument("--corpus", type=Path, required=True)
         p.add_argument("--local", type=Path, help="Escribe los resultados en esta carpeta en lugar de MLflow")
@@ -59,6 +66,8 @@ def main(argv: list[str] | None = None) -> None:
     match args.orden:
         case "generar":
             _generar(args)
+        case "funcionales":
+            _funcionales(args)
         case "calibrar-forense":
             _calibrar(args)
         case "evaluar":
@@ -74,6 +83,13 @@ def _generar(args: argparse.Namespace) -> None:
 
     muestras = generar(ConfigCorpus(args.salida, args.por_tipo, args.semilla, args.referencia))
     print(f"{len(muestras)} documentos en {args.salida}")
+
+
+def _funcionales(args: argparse.Namespace) -> None:
+    from idp_ml.sintetico.funcionales import generar
+
+    casos = generar(args.salida, args.semilla, args.referencia)
+    print(f"{len(casos)} casos en {args.salida} (casos.json)")
 
 
 def _parametros_corpus(raiz: Path) -> dict[str, Any]:

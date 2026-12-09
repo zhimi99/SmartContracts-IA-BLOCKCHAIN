@@ -1,0 +1,57 @@
+{
+  "fecha": "2026-12-09",
+  "inicio": "2026-12-09T14:56:46-05:00",
+  "fin": "2026-12-09T15:01:48-05:00",
+  "aciertos": 20,
+  "total": 30,
+  "decisiones": {
+    "APROBADO": 11,
+    "REVISION_HUMANA": 8,
+    "RECHAZADO": 11
+  },
+  "dictamen_s": {
+    "mediana": 7.3,
+    "p95": 14.02,
+    "min": 4.8,
+    "max": 15.8,
+    "n": 30
+  },
+  "atestacion_s": {
+    "mediana": 10.5,
+    "p95": 17.15,
+    "min": 7.4,
+    "max": 17.9,
+    "n": 11
+  },
+  "no_coinciden": [
+    "F-06",
+    "F-07",
+    "F-08",
+    "F-10",
+    "F-11",
+    "F-14",
+    "F-17",
+    "F-24",
+    "F-27",
+    "F-28"
+  ],
+  "entorno": {
+    "commit": "54d58fe",
+    "ollama": "0.40.19",
+    "modelo": "qwen2.5vl:7b (Q4_K_M, 8,3B parámetros, digest 5ced39dfa4ba…)",
+    "modelVersion": "qwen2.5vl:7b/p3",
+    "politica": "v3 con modelos de texto entrenados desde cero el 2026-12-04",
+    "ocr": "Tesseract",
+    "forense": true,
+    "red": "Besu QBFT 4 nodos, chainId 1337",
+    "docker": "29.6.1",
+    "equipo": "Portátil: NVIDIA RTX 5060 Laptop 8 GB, Intel Core 7 240H (10 núcleos, 16 hilos), 15,7 GB RAM; WSL Ubuntu 26.04 con 7,6 GiB",
+    "medicion": "Cliente Node 22 consulta /v1/documentos/{id}/validacion cada 0,5 s; calentamiento con F-01 (11,2 s) descartado"
+  },
+  "casos": {
+    "generador": "idp_ml.sintetico.funcionales",
+    "semilla": 20261209,
+    "referencia": "2026-12-09",
+    "generado": "2026-12-09T19:46:10+00:00"
+  }
+}

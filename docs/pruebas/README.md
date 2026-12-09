@@ -151,3 +151,7 @@ Un *override* de pnpm (`pnpm-workspace.yaml`) quita `hardhat`. Con eso, el lockf
 ## Reproducir
 
 Los comandos de [`pruebas/README.md`](../../pruebas/README.md) levantan la misma pila con Docker Compose. En GitHub, el workflow «Rendimiento» corre los perfiles largos bajo demanda, y CI corre en cada PR la prueba de humo, las 81 comprobaciones de seguridad, TLS y ZAP.
+
+## Pruebas funcionales F-01..F-30 (2026-12-09)
+
+Ejecución real de las 30 pruebas funcionales con la pila local completa (modelo local Qwen2.5-VL 7B, política v3, oráculo y Besu): **20 de 30** coinciden con lo esperado; dictamen con mediana de 7,3 s y p95 de 14,0 s; atestación de los 11 aprobados con mediana de 10,5 s. Detalle por caso y entorno en [`funcionales-2026-12-09`](funcionales-2026-12-09/LEEME.md).
